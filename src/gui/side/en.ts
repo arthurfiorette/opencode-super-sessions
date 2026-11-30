@@ -16,8 +16,6 @@ export const sideEn = {
   'side.working.all': 'All sessions…',
   // "Pinned" is the app sidebar's (packages/app/src/runtime/i18n/en.ts:920 at v2.4.3).
   'side.pinned': 'Pinned',
-  'side.pinned.none': 'Nothing pinned',
-  'side.pinned.tip': 'Pin a session with alt+f in the browser.',
   'side.age.now': 'now',
   'side.age.minutes': '{{count}}m',
   'side.age.hours': '{{count}}h',

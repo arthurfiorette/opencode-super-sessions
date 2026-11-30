@@ -170,9 +170,11 @@ async function showTab(routed) {
 }
 
 const lists = (client) => client.calls.filter((call) => call.name === 'session.list').length;
-const row = (id) => document.querySelector(`.ss-working [data-session="${id}"]`);
+// The Pinned section reuses the Working markup, so the Working rows are the ones outside it.
+const WORKING = '.ss-working:not(.ss-pinned)';
+const row = (id) => document.querySelector(`${WORKING} [data-session="${id}"]`);
 const rows = () =>
-  [...document.querySelectorAll('.ss-working [data-session]')].map((node) => node.dataset.session);
+  [...document.querySelectorAll(`${WORKING} [data-session]`)].map((node) => node.dataset.session);
 const current = (id) => row(id).getAttribute('aria-current') === 'page';
 
 test('Working lists waiting, then running, then unread from the last day, and no session list', async () => {
@@ -297,7 +299,7 @@ test('Pinned lists the pins in order with their numbers, and a click or alt+2 op
     ),
     ['1', '2']
   );
-  // Pinned sits above Working, and a pinned session may also list there.
+  // Pinned sits above Working.
   const sections = [...document.querySelectorAll('.ss-side-shelves > section')];
   assert.deepEqual(
     sections.map((node) => node.classList.contains('ss-pinned')),
@@ -311,6 +313,31 @@ test('Pinned lists the pins in order with their numbers, and a click or alt+2 op
   assert.deepEqual(gui.tabs.at(-1), { server: 'sidecar', id: 'ses_a', focus: true });
   // An empty slot declines its key, so the key reaches the focused field.
   assert.equal(gui.command('pin.open.3').run(), false);
+});
+
+// Listing a pinned session in both sections showed the same row twice.
+test('a pinned session that needs attention lists under Pinned only', async () => {
+  const { routed } = await start(undefined, { pins: [pin('ses_wait')], sessions: PIN_SESSIONS });
+  await showTab(routed);
+  await until(() => pinnedRows().length === 1, 'the pinned row');
+
+  assert.deepEqual(pinnedRows(), ['ses_wait']);
+  assert.ok(pinnedRow('ses_wait').querySelector('[data-marker="waiting"]'));
+  assert.deepEqual(rows(), ['ses_remote', 'ses_run', 'ses_unread']);
+});
+
+// An empty Pinned section was only a header over a note, taking room from Working.
+test('without pins the side tab shows no Pinned section, and the first pin brings it in', async () => {
+  const { routed } = await start(undefined, { pins: [], sessions: PIN_SESSIONS });
+  await showTab(routed);
+  await until(() => document.querySelector('.ss-side-shelves > section'), 'the shelves');
+  assert.equal(document.querySelector('.ss-pinned'), null);
+
+  await gui.ctx.stores.pins.update((draft) => {
+    draft.pins.push(pin('ses_a'));
+  });
+  await until(() => pinnedRows().length === 1, 'the pinned section');
+  assert.deepEqual(pinnedRows(), ['ses_a']);
 });
 
 test('a pin whose session is gone is dropped, and an archived pin is hidden but kept', async () => {

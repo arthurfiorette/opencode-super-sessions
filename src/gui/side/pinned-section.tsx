@@ -21,7 +21,7 @@ import { type ShelfEntry, ShelfHeader, WorkingRow } from './working-section.js';
 
 // The side tab's Pinned section, above Working: the window's pins in pin order, in the same shelf
 // markup (WORKING_SHELF in src/host/gui.ts), each with the key that opens it and an unpin button.
-// A session may list here and in Working, as the app's own Pinned rows and tabs may.
+// A pinned session lists only here: the Working section leaves it out.
 
 /** The published id of the command that opens the pin in `slot` (src/gui/index.tsx). */
 export function pinCommand(plugin: string, slot: number): string {
@@ -49,8 +49,8 @@ function sameMinute(a: number, b: number): boolean {
 }
 
 /**
- * The "Pinned" header, collapsible, over the pins, or a muted line with how to pin when there is
- * none. It sizes to its rows and scrolls past the room the tab gives it (side.css).
+ * The "Pinned" header, collapsible, over the pins. The side tab leaves it out while there is no
+ * pin. It sizes to its rows and scrolls past the room the tab gives it (side.css).
  */
 export function PinnedSection(props: PinnedSectionProps) {
   const ctx = usePlugin();
@@ -86,15 +86,7 @@ export function PinnedSection(props: PinnedSectionProps) {
         setCollapsed={props.setCollapsed}
       />
       <Show when={!props.collapsed}>
-        <Show
-          when={keys().length > 0}
-          fallback={
-            <p class="ss-working-none">
-              {ctx.t('side.pinned.none')}
-              <span class="ss-pinned-tip">{ctx.t('side.pinned.tip')}</span>
-            </p>
-          }
-        >
+        <Show when={keys().length > 0}>
           <div class="ss-working-rows">
             <For each={keys()}>
               {(key) => {

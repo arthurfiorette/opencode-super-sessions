@@ -143,12 +143,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ss-pinned-tip {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-}
-
 .ss-working-rule {
   position: absolute;
   inset-inline: 0;

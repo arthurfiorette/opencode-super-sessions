@@ -10,7 +10,7 @@ import {
   Style,
   usePlugin
 } from '@opencode/plugin/gui';
-import { createMemo, untrack } from 'solid-js';
+import { createMemo, Show, untrack } from 'solid-js';
 import { openSessionKeepingTab, PANEL_MENU, panelKey, togglePinnedTab } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import { LinkScopeProvider } from '../links.js';
@@ -151,6 +151,7 @@ function SidePanel(props: SidePanelProps) {
       else delete draft.pinnedCollapsed;
       return undefined;
     });
+  const pinnedKeys = createMemo(() => new Set(deps.pins.shown().map((pin) => pin.key)));
   /** Opens a pin as a Working row opens its session. */
   const openPin = (pin: ShownPin) => {
     const keep = ctx.layout.state(props.panelKey, props.session) === 'visible';
@@ -161,16 +162,19 @@ function SidePanel(props: SidePanelProps) {
       <div class="ss-side">
         <WorkSection refs={deps.refs} target={targetOf(props.session)} />
         <div class="ss-side-shelves">
-          <PinnedSection
-            pins={deps.pins}
-            machines={deps.machines}
-            session={props.session}
-            shown={shown()}
-            collapsed={pinnedCollapsed(deps.sidePrefs.value)}
-            setCollapsed={setPinnedCollapsed}
-            unpinIcon={deps.unpinIcon}
-            open={openPin}
-          />
+          {/* Without pins the section would be a header over an empty note, so it stays out. */}
+          <Show when={deps.pins.shown().length > 0}>
+            <PinnedSection
+              pins={deps.pins}
+              machines={deps.machines}
+              session={props.session}
+              shown={shown()}
+              collapsed={pinnedCollapsed(deps.sidePrefs.value)}
+              setCollapsed={setPinnedCollapsed}
+              unpinIcon={deps.unpinIcon}
+              open={openPin}
+            />
+          </Show>
           <WorkingSection
             machines={deps.machines}
             session={props.session}
@@ -179,6 +183,7 @@ function SidePanel(props: SidePanelProps) {
             collapsed={workingCollapsed(deps.sidePrefs.value)}
             setCollapsed={setCollapsed}
             browse={deps.browse}
+            pinned={pinnedKeys()}
           />
         </div>
       </div>

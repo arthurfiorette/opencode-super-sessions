@@ -43,6 +43,8 @@ export interface WorkingSectionProps {
   readonly setCollapsed: (collapsed: boolean) => void;
   /** Opens the session browser. */
   readonly browse: () => void;
+  /** Keys (`pinKey`) of the sessions the Pinned section above already lists. */
+  readonly pinned: ReadonlySet<string>;
 }
 
 /** Whether two times fall in the same minute, the finest unit an age shows. */
@@ -68,7 +70,12 @@ export function WorkingSection(props: WorkingSectionProps) {
   const entries = createWorking(props.machines, { shown: () => props.shown, now });
   // The rows are keyed by session, so a change of order moves them and a change of state updates
   // the one row.
-  const keys = createMemo(() => entries().map((entry) => entry.key), [], { equals: sameList });
+  // A pinned session already shows its state in Pinned, so it lists there only.
+  const keys = createMemo(
+    () => entries().flatMap((entry) => (props.pinned.has(entry.key) ? [] : [entry.key])),
+    [],
+    { equals: sameList }
+  );
   const byKey = createMemo(() => new Map(entries().map((entry) => [entry.key, entry])));
   // A string memo, so a route change reaches only the rows that were and become current.
   const routedKey = createMemo(() => `${props.session.server.id}\n${props.session.id}`);
