@@ -6,6 +6,8 @@ export const en = {
   ...statusEn,
   ...sideEn,
   'command.browse': 'Super Sessions: Browse sessions',
+  'command.pin.open': 'Super Sessions: Open pinned session {{slot}}',
+  'command.pin.toggle': 'Super Sessions: Pin or unpin this session',
   'browser.title': 'Super Sessions',
   'refs.empty': 'This session tracks no pull requests, issues or links.',
   'refs.none': 'Open a session to see what it tracks.',

@@ -415,6 +415,27 @@ test('the keys archive the selected session and open one in a focused tab', asyn
   assert.equal(document.querySelector('[role="dialog"]'), null);
 });
 
+test('alt+f pins the selected session into Pinned at the top of Active, and again unpins it', async () => {
+  await openBrowser();
+  press({ key: 'ArrowDown' });
+  await until(() => row('ses_plain')?.getAttribute('aria-selected') === 'true', 'the selection');
+  const day = groupOf('ses_plain');
+
+  // alt+f types `ƒ` on macOS, so the browser matches the key by its code.
+  press({ key: 'ƒ', code: 'KeyF', altKey: true });
+  await until(() => groupOf('ses_plain') === 'Pinned', 'the Pinned group');
+  assert.deepEqual(listed(), ['ses_plain', 'ses_busy']);
+  assert.equal(groupOf('ses_busy'), day);
+  assert.equal(document.querySelectorAll('[data-session="ses_plain"]').length, 1);
+  assert.ok(row('ses_plain').querySelector('[data-marker="pinned"]'));
+  assert.equal(row('ses_busy').querySelector('[data-marker="pinned"]'), null);
+
+  press({ key: 'ƒ', code: 'KeyF', altKey: true });
+  await until(() => groupOf('ses_plain') === day, 'the day group again');
+  assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
+  assert.equal(document.querySelector('[data-marker="pinned"]'), null);
+});
+
 /** Moves the pointer onto an element, as the window reports it: pointerenter does not bubble. */
 const enter = (element) => element.dispatchEvent(new PointerEvent('pointerenter'));
 /** Moves the pointer off an element. */

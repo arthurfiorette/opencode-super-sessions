@@ -30,3 +30,35 @@ test('the window reports its open session tabs, and again when they change', asy
   // One window, one client id, across its reports.
   assert.equal(new Set(reports.map((report) => report.clientID)).size, 1);
 });
+
+// Auto-archive and cleanup skip pinned sessions only as far as a client reports them, and each
+// server knows only its own session ids.
+test('each server gets the pins on it, in pin order, and again when they change', async () => {
+  const reports = { here: [], there: [] };
+  const serverOf = (id, builtin) =>
+    createServer({
+      id,
+      builtin,
+      client: createClient({
+        'rpc.presence': (input) => {
+          reports[id].push(input);
+          return {};
+        }
+      })
+    });
+  const pin = (server, sessionID) => ({ server, sessionID });
+  gui = await startGui({
+    servers: [serverOf('here', true), serverOf('there', false)],
+    stores: { pins: { pins: [pin('here', 'ses_b'), pin('there', 'ses_x'), pin('here', 'ses_a')] } }
+  });
+
+  await until(() => reports.here.length > 0 && reports.there.length > 0, 'the first reports');
+  assert.deepEqual(reports.here.at(-1).pinned, ['ses_b', 'ses_a']);
+  assert.deepEqual(reports.there.at(-1).pinned, ['ses_x']);
+
+  gui.ctx.stores.pins.update((draft) => {
+    draft.pins = draft.pins.filter((item) => item.sessionID !== 'ses_b');
+  });
+  await until(() => reports.here.at(-1).pinned.length === 1, 'the report after the unpin');
+  assert.deepEqual(reports.here.at(-1).pinned, ['ses_a']);
+});

@@ -80,7 +80,10 @@ afterEach(() => gui?.dispose());
  * runs. `refs` answers the `refs` RPC, by default at once. Returns both clients, this machine's
  * data, the routed session's getter, a route to another session, and the project list reads.
  */
-async function start(refs = ({ sessionIDs }) => viewsOf(sessionIDs)) {
+async function start(
+  refs = ({ sessionIDs }) => viewsOf(sessionIDs),
+  { pins, sessions, gone } = {}
+) {
   const client = createClient({
     'session.get': ({ sessionID }) => SESSIONS.find((item) => item.id === sessionID),
     'session.list': ({ archived, project }) => ({
@@ -94,7 +97,9 @@ async function start(refs = ({ sessionIDs }) => viewsOf(sessionIDs)) {
   });
   const data = createData({
     running: ['ses_wait', 'ses_run'],
-    permissions: { ses_wait: [PERMISSION] }
+    permissions: { ses_wait: [PERMISSION] },
+    sessions,
+    gone
   });
   // The synced projects, counted: rows must not look a project up each.
   let projectReads = 0;
@@ -138,7 +143,8 @@ async function start(refs = ({ sessionIDs }) => viewsOf(sessionIDs)) {
     session: routed(),
     servers: [server, remote],
     // Another session tab, whose side region the row click keeps open.
-    openSessions: [refOf('ses_unread')]
+    openSessions: [refOf('ses_unread')],
+    ...(pins === undefined ? {} : { stores: { pins: { pins } } })
   });
   return {
     client,
@@ -262,6 +268,64 @@ test('after a switch, Work shows what the browser holds before the refs answer',
   assert.equal(document.querySelector('.ss-side-work-count').textContent, ' · 1 PR');
   // Work is listed without a fold.
   assert.ok(document.querySelector('.ss-side-work-body [data-ref$="/pr/8"]'));
+});
+
+// Pins of this machine, in pin order: an archived one between them and one whose session is gone.
+const SHELVED = session('ses_shelved', 'Shelved idea', { idle: 30, viewed: 29 });
+const ARCHIVED_PIN = { ...SHELVED, time: { ...SHELVED.time, archived: NOW - HOUR } };
+const pin = (sessionID) => ({ server: 'sidecar', sessionID });
+const PINS = [pin('ses_b'), pin('ses_shelved'), pin('ses_deleted'), pin('ses_a')];
+const PIN_SESSIONS = [...SESSIONS, ARCHIVED_PIN];
+
+const pinnedRow = (id) => document.querySelector(`.ss-pinned [data-session="${id}"]`);
+const pinnedRows = () =>
+  [...document.querySelectorAll('.ss-pinned [data-session]')].map((node) => node.dataset.session);
+
+test('Pinned lists the pins in order with their numbers, and a click or alt+2 opens one focused', async () => {
+  const { routed } = await start(undefined, {
+    pins: PINS,
+    sessions: PIN_SESSIONS,
+    gone: ['ses_deleted']
+  });
+  await showTab(routed);
+  await until(() => pinnedRows().length === 2, 'the pinned rows');
+
+  assert.deepEqual(pinnedRows(), ['ses_b', 'ses_a']);
+  assert.deepEqual(
+    pinnedRows().map((id) =>
+      pinnedRow(id).closest('.ss-pinned-item').querySelector('.ss-pinned-key').textContent.trim()
+    ),
+    ['1', '2']
+  );
+  // Pinned sits above Working, and a pinned session may also list there.
+  const sections = [...document.querySelectorAll('.ss-side-shelves > section')];
+  assert.deepEqual(
+    sections.map((node) => node.classList.contains('ss-pinned')),
+    [true, false]
+  );
+
+  pinnedRow('ses_b').click();
+  assert.deepEqual(gui.tabs, [{ server: 'sidecar', id: 'ses_b', focus: true }]);
+
+  await gui.command('pin.open.2').run();
+  assert.deepEqual(gui.tabs.at(-1), { server: 'sidecar', id: 'ses_a', focus: true });
+  // An empty slot declines its key, so the key reaches the focused field.
+  assert.equal(gui.command('pin.open.3').run(), false);
+});
+
+test('a pin whose session is gone is dropped, and an archived pin is hidden but kept', async () => {
+  const { routed } = await start(undefined, {
+    pins: PINS,
+    sessions: PIN_SESSIONS,
+    gone: ['ses_deleted']
+  });
+  await showTab(routed);
+  const stored = () => gui.ctx.stores.pins.value.pins.map((item) => item.sessionID);
+  await until(() => !stored().includes('ses_deleted'), 'the gone pin to drop');
+
+  assert.deepEqual(stored(), ['ses_b', 'ses_shelved', 'ses_a']);
+  assert.equal(pinnedRow('ses_shelved'), null);
+  assert.deepEqual(pinnedRows(), ['ses_b', 'ses_a']);
 });
 
 test('a session that tracks nothing reads Nothing linked with a link action', async () => {

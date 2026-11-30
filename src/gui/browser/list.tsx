@@ -1,5 +1,11 @@
 import type { SessionInfo } from '@opencode/client';
-import { type Context, type Persisted, type ServerRef, usePlugin } from '@opencode/plugin/gui';
+import {
+  type Context,
+  type Persisted,
+  type PluginIconName,
+  type ServerRef,
+  usePlugin
+} from '@opencode/plugin/gui';
 import {
   createComputed,
   createMemo,
@@ -24,6 +30,7 @@ import {
   type PullRow,
   rowsOf
 } from '../../page/state.js';
+import type { Pins } from '../pins.js';
 import { rpcOn } from '../server.js';
 import type { Machines } from './machines.js';
 import type { BrowserPrefs } from './prefs.js';
@@ -405,21 +412,41 @@ export interface RowButtonsProps {
   readonly session: SessionInfo;
   readonly browser: BrowserView;
   readonly actions: RowActions;
+  /** The window's pins, which the pin button toggles. */
+  readonly pins: Pick<Pins, 'has' | 'toggle'>;
+  /** The icons of the pin button, which the bundle declares. */
+  readonly icons: { readonly pin: PluginIconName; readonly unpin: PluginIconName };
   /** The chord each button's tooltip shows, if the view has one. */
-  readonly keys?: (action: 'archive' | 'done') => string | undefined;
+  readonly keys?: (action: 'pin' | 'archive' | 'done') => string | undefined;
 }
 
-/** The hover buttons of a session row: archive or restore, and Done while not archived. */
+/**
+ * The hover buttons of a session row: pin or unpin, archive or restore, and Done while not
+ * archived.
+ */
 export function RowButtons(props: RowButtonsProps) {
   const ctx = usePlugin();
-  const keys = (action: 'archive' | 'done') => {
+  const keys = (action: 'pin' | 'archive' | 'done') => {
     const chord = props.keys?.(action);
     return chord === undefined ? [] : ctx.keybinds.keys(chord);
   };
   const archived = () => props.session.time.archived !== undefined;
   const done = () => props.browser.isDone(props.session.id);
+  const server = () => props.actions.serverOf(props.session.id).id;
+  const pinned = () => props.pins.has(server(), props.session.id);
   return (
     <>
+      <ctx.ui.Tooltip value={ctx.t(pinned() ? 'browser.unpin' : 'browser.pin')} keys={keys('pin')}>
+        <ctx.ui.IconButton
+          icon={pinned() ? props.icons.unpin : props.icons.pin}
+          size="small"
+          label={ctx.t(pinned() ? 'browser.unpin' : 'browser.pin')}
+          onClick={(event) => {
+            event.stopPropagation();
+            props.pins.toggle(server(), props.session.id);
+          }}
+        />
+      </ctx.ui.Tooltip>
       <ctx.ui.Tooltip
         value={ctx.t(archived() ? 'browser.restore' : 'browser.archive')}
         keys={keys('archive')}

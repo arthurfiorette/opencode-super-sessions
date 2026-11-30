@@ -45,6 +45,8 @@ export interface BrowserViewInput {
    * asks the forge only while it shows. Defaults to always.
    */
   readonly shown?: () => boolean;
+  /** The window's pins in pin order, which Active lists first as Pinned. Defaults to none. */
+  readonly pins?: () => readonly { readonly server: string; readonly sessionID: string }[];
 }
 
 /**
@@ -194,6 +196,13 @@ export function createBrowserView(machines: Machines, input: BrowserViewInput) {
   /** Whether the session or one of its subagents runs, by its own server's live status. */
   const running = (sessionID: string) => modelOf(sessionID)?.isRunning(sessionID) ?? false;
 
+  // The pinned ids of the sessions this view lists from the pin's own server: two servers share
+  // an id only when they are one server reached twice, and the merge keeps the first one's copy.
+  const pinnedIDs = createMemo(() =>
+    (input.pins?.() ?? []).flatMap((pin) =>
+      owners().get(pin.sessionID)?.server.id === pin.server ? [pin.sessionID] : []
+    )
+  );
   const groupsFor = (view: Exclude<PageView, 'pulls'>): Group[] =>
     groupSessions({
       view,
@@ -201,7 +210,7 @@ export function createBrowserView(machines: Machines, input: BrowserViewInput) {
       refs: refs(),
       extra: extra(),
       running,
-      pins: [],
+      pins: view === 'active' ? pinnedIDs() : [],
       now: now()
     });
   const activeGroups = createMemo(() => groupsFor('active'));

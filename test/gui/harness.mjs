@@ -127,17 +127,37 @@ export function rpcUnavailable() {
  * pending permission requests by session id, which `permission.asked` and `permission.replied`
  * events change as the app's data does. `models` is the model list of every Location. `synced`
  * records each session, permission and form sync, which asks the server over HTTP, as
- * `['session' | 'permission' | 'form', sessionID]`.
+ * `['session' | 'permission' | 'form', sessionID]`. `sessions` are the infos a session sync
+ * loads, which `get` returns from then on, as the app's data does; a sync of an id in `gone`
+ * rejects as the server's not-found answer and marks it `missing` (`evictMissing` in
+ * packages/client/src/solid/data.ts:798 at v2.4.3).
  */
-export function createData({ running = [], models = [], permissions = {} } = {}) {
+export function createData({
+  running = [],
+  models = [],
+  permissions = {},
+  sessions = [],
+  gone = []
+} = {}) {
   const listeners = new Map();
   const synced = [];
   const [requests, setRequests] = solid.createSignal(structuredClone(permissions));
+  const [loaded, setLoaded] = solid.createSignal({});
+  const [missing, setMissing] = solid.createSignal({});
   return {
     synced,
     session: {
-      get: () => undefined,
-      sync: async (id) => void synced.push(['session', id]),
+      get: (id) => loaded()[id],
+      missing: (id) => missing()[id] === true,
+      async sync(id) {
+        synced.push(['session', id]);
+        if (gone.includes(id)) {
+          setMissing((all) => ({ ...all, [id]: true }));
+          throw { _tag: 'SessionNotFoundError', sessionID: id, message: 'Session not found' };
+        }
+        const info = sessions.find((session) => session.id === id);
+        if (info !== undefined) setLoaded((all) => ({ ...all, [id]: structuredClone(info) }));
+      },
       status: (id) => (running.includes(id) ? 'running' : 'idle'),
       active: () => running,
       root: (id) => id,

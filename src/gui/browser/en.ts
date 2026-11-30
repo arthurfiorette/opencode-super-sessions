@@ -61,6 +61,12 @@ export const browserEn = {
   'browser.more': '{{count}} more',
   'browser.sessions.one': '{{count}} session',
   'browser.sessions.other': '{{count}} sessions',
+  // The app sidebar's words (packages/app/src/runtime/i18n/en.ts:920-929 at v2.4.3).
+  'browser.pin': 'Pin',
+  'browser.unpin': 'Unpin',
+  'browser.pinned': 'Pinned',
+  'browser.group.Pinned': 'Pinned',
+  'browser.hint.pin': 'pin',
   'browser.archive': 'Archive',
   'browser.restore': 'Restore',
   'browser.markDone': 'Mark Done',

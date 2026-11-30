@@ -1,6 +1,6 @@
 /* The Super Sessions side tab: the routed session's work, filling the tab and scrolling on its
-   own, over the Working section pinned to the bottom in the app sidebar's Working shelf style
-   (WORKING_SHELF in src/host/gui.ts). The Work list takes the status rules (../status/status.css)
+   own, over the Pinned and Working sections at the bottom in the app sidebar's Working shelf
+   style (WORKING_SHELF in src/host/gui.ts). The Work list takes the status rules (../status/status.css)
    and the status markers the browser's (../browser/browser.css). */
 
 .ss-side {
@@ -92,17 +92,61 @@
   overflow-y: auto;
 }
 
-/* Working: its rows' height up to 40% of the tab, 7px under a muted line across the whole tab,
-   8px between the header and the rows. It never shrinks below that, so Work gives way. */
-.ss-working {
-  position: relative;
+/* Pinned over Working at the bottom: together at most half the tab, so Work keeps the rest. Each
+   section takes its rows' height and gives way in proportion past that, scrolling its rows. */
+.ss-side-shelves {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
+  max-height: 50%;
+  min-height: 0;
+}
+
+/* A shelf section, Pinned or Working: 7px under a muted line across the whole tab, 8px between
+   the header and the rows. */
+.ss-working {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
   gap: 8px;
-  max-height: 40%;
   min-height: 0;
   padding-top: 7px;
+}
+
+/* A pinned row: the shelf's row with an unpin button over its end on hover. */
+.ss-pinned-item {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ss-pinned-actions {
+  position: absolute;
+  inset-inline-end: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  border-radius: 6px;
+  background: var(--v2-background-bg-base);
+  visibility: hidden;
+}
+
+.ss-pinned-item:hover .ss-pinned-actions,
+.ss-pinned-item:focus-within .ss-pinned-actions {
+  visibility: visible;
+}
+
+/* The key that opens the pin, or its slot while unbound, at the end of the title line. */
+.ss-pinned-key {
+  flex-shrink: 0;
+  color: var(--v2-text-text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-pinned-tip {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
 }
 
 .ss-working-rule {

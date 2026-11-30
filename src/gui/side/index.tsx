@@ -5,24 +5,27 @@ import {
   type PanelProps,
   type PanelTab,
   type Persisted,
+  type PluginIconName,
   type SessionRef,
   Style,
   usePlugin
 } from '@opencode/plugin/gui';
 import { createMemo, untrack } from 'solid-js';
-import { PANEL_MENU, panelKey, togglePinnedTab } from '../../host/gui.js';
+import { openSessionKeepingTab, PANEL_MENU, panelKey, togglePinnedTab } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import { LinkScopeProvider } from '../links.js';
 import { Octicon } from '../octicons.js';
+import type { Pins, ShownPin } from '../pins.js';
 import type { RefsStore, SessionTarget } from '../refs-store.js';
 import type { StatusIcons } from '../status/pill.js';
-import { type SidePrefs, workingCollapsed } from './prefs.js';
+import { PinnedSection } from './pinned-section.js';
+import { pinnedCollapsed, type SidePrefs, workingCollapsed } from './prefs.js';
 import css from './side.css?inline';
 import { WorkSection } from './work.js';
 import { WorkingSection } from './working-section.js';
 
-// The Super Sessions side tab: the routed session's work, and under it the sessions that need the
-// user on every machine, in a tab pinned to every session's strip.
+// The Super Sessions side tab: the routed session's work, and under it the window's pins and the
+// sessions that need the user on every machine, in a tab pinned to every session's strip.
 
 /** The panel's id, and its one tab's. */
 const SIDE = 'sessions';
@@ -36,6 +39,11 @@ export interface SideControls {
   shown(session: SessionRef): boolean;
   /** Shows the tab in the session, whose Work is always listed, or hides the side region while it shows. */
   toggleWork(session: SessionRef): void;
+  /**
+   * Opens a session focused, keeping this tab on screen there when it shows in the routed
+   * session (openSessionKeepingTab in src/host/gui.ts).
+   */
+  open(target: { server: string; id: string }): void;
 }
 
 /** What {@link addSidePanel} needs from the rest of the GUI. */
@@ -47,6 +55,10 @@ export interface SideDeps {
   readonly sidePrefs: Persisted<SidePrefs, SidePrefs>;
   /** Opens the session browser, as `cmd+shift+s` does. */
   readonly browse: () => void;
+  /** The window's pins, which the Pinned section lists. */
+  readonly pins: Pins;
+  /** The unpin button's icon, which the bundle declares. */
+  readonly unpinIcon: PluginIconName;
 }
 
 /** Where a session's refs are asked for. */
@@ -101,7 +113,12 @@ export function addSidePanel(ctx: Context, deps: SideDeps): SideControls {
 
   return {
     shown: (session) => ctx.layout.state(key, session) === 'visible',
-    toggleWork: (session) => togglePinnedTab(ctx.layout, key, session)
+    toggleWork: (session) => togglePinnedTab(ctx.layout, key, session),
+    open(target) {
+      const routed = ctx.sessions.current();
+      const keep = routed !== undefined && ctx.layout.state(key, routed) === 'visible';
+      openSessionKeepingTab(ctx, key, target, keep);
+    }
   };
 }
 
@@ -127,19 +144,43 @@ function SidePanel(props: SidePanelProps) {
       else delete draft.workingCollapsed;
       return undefined;
     });
+  /** The same for the Pinned section. */
+  const setPinnedCollapsed = (collapsed: boolean) =>
+    deps.sidePrefs.update((draft) => {
+      if (collapsed) draft.pinnedCollapsed = true;
+      else delete draft.pinnedCollapsed;
+      return undefined;
+    });
+  /** Opens a pin as a Working row opens its session. */
+  const openPin = (pin: ShownPin) => {
+    const keep = ctx.layout.state(props.panelKey, props.session) === 'visible';
+    openSessionKeepingTab(ctx, props.panelKey, { server: pin.server.id, id: pin.session.id }, keep);
+  };
   return (
     <LinkScopeProvider scope={{ session: () => props.session }}>
       <div class="ss-side">
         <WorkSection refs={deps.refs} target={targetOf(props.session)} />
-        <WorkingSection
-          machines={deps.machines}
-          session={props.session}
-          panelKey={props.panelKey}
-          shown={shown()}
-          collapsed={workingCollapsed(deps.sidePrefs.value)}
-          setCollapsed={setCollapsed}
-          browse={deps.browse}
-        />
+        <div class="ss-side-shelves">
+          <PinnedSection
+            pins={deps.pins}
+            machines={deps.machines}
+            session={props.session}
+            shown={shown()}
+            collapsed={pinnedCollapsed(deps.sidePrefs.value)}
+            setCollapsed={setPinnedCollapsed}
+            unpinIcon={deps.unpinIcon}
+            open={openPin}
+          />
+          <WorkingSection
+            machines={deps.machines}
+            session={props.session}
+            panelKey={props.panelKey}
+            shown={shown()}
+            collapsed={workingCollapsed(deps.sidePrefs.value)}
+            setCollapsed={setCollapsed}
+            browse={deps.browse}
+          />
+        </div>
       </div>
     </LinkScopeProvider>
   );

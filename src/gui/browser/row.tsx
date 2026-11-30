@@ -7,6 +7,7 @@ import type { PullRow } from '../../page/state.js';
 import { type Ref, refKey } from '../../refs/ref.js';
 import { rowRefs, type ShownLink, workLinks } from '../../refs/summary.js';
 import type { SessionRefView } from '../../rpc.js';
+import { Octicon } from '../octicons.js';
 import { ProjectAvatar } from '../project-avatar.js';
 import { RefLine, WorkLinkLine } from '../ref-view.js';
 
@@ -70,8 +71,7 @@ export interface RowStatusProps {
  * The status at a row's end, as the app's sidebar draws it beside a session
  * (packages/app/src/shell/titlebar/project-session-row.tsx:171-187 at v2.4.2): its dot while the
  * session waits on the user, which also hides the spinner, else the 14px activity ring while it
- * runs, else the dot while it is unread, else nothing. The tooltip says which. The TUI's pin
- * numbers have no source in the window: pins live in the TUI's own storage.
+ * runs, else the dot while it is unread, else nothing. The tooltip says which.
  */
 export function RowStatus(props: RowStatusProps) {
   const ctx = usePlugin();
@@ -134,6 +134,10 @@ export interface SessionRowProps {
   readonly now: number;
   /** Shows the archive age instead of the activity age, in the Archived view. */
   readonly archivedAge: boolean;
+  /** The session is pinned: a small filled pin before the age. */
+  readonly pinned: boolean;
+  /** The pin's slot, 1 to 9, which the Pinned group shows after the pin; else undefined. */
+  readonly slot?: number | undefined;
   /** The row's hover buttons. */
   readonly actions: JSX.Element;
   /** The session's project avatar, before the title as the app's session search draws it. */
@@ -263,6 +267,20 @@ export function SessionRow(props: SessionRowProps) {
           </Show>
         </span>
         <span class="ss-row-actions">{props.actions}</span>
+        <Show when={props.pinned}>
+          <span
+            class="ss-row-pin"
+            data-marker="pinned"
+            role="img"
+            aria-label={ctx.t('browser.pinned')}
+            title={ctx.t('browser.pinned')}
+          >
+            <Octicon name="pin-fill" size={12} />
+            <Show when={props.slot !== undefined && props.slot <= 9 ? props.slot : undefined}>
+              {(slot) => <span class="ss-row-slot">{slot()}</span>}
+            </Show>
+          </span>
+        </Show>
         <Show
           when={props.running && props.waiting === undefined}
           fallback={<span class="ss-row-meta">{age(time(), props.now)}</span>}

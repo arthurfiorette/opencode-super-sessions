@@ -4,18 +4,20 @@ import {
   createLatest,
   type DialogHandle,
   type Persisted,
+  type PluginIconName,
   type ServerRef,
   type SessionRef,
   usePlugin
 } from '@opencode/plugin/gui';
 import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js';
-import { openSession, openWebLink, PICKER_KEY, type ProjectLook } from '../../host/gui.js';
+import { openSession, openWebLink, PICKER_KEY, PIN_KEY, type ProjectLook } from '../../host/gui.js';
 import { type PageView, VIEWS } from '../../page/state.js';
 import { refUrl } from '../../refs/look.js';
 import { refKey } from '../../refs/ref.js';
 import { rowRefs, workLinks } from '../../refs/summary.js';
 import { type LinkScope, LinkScopeProvider } from '../links.js';
 import { Octicon, type OcticonName } from '../octicons.js';
+import type { Pins } from '../pins.js';
 import { createProjectLooks } from '../project-looks.js';
 import type { RefsStore } from '../refs-store.js';
 import { serverFor } from '../server.js';
@@ -51,7 +53,7 @@ interface BrowserTarget {
 // The session browser dialog: the TUI's browser (src/page/view.ts) in the window, on the same
 // controller and grouping. Keys, checked against the app's and the text field's (see `onKeyDown`):
 // up and down move, tab and shift+tab switch views, enter opens in a focused tab and mod+enter in
-// the background, alt+s archives or restores, alt+q marks Done or not Done, alt+g opens the
+// the background, alt+f pins or unpins, alt+s archives or restores, alt+q marks Done or not Done, alt+g opens the
 // session's pull request, issue or link, alt+p opens the project picker and f5 reloads the
 // session from its forge.
 
@@ -85,7 +87,7 @@ function previewShareOf(value: unknown): number {
 }
 
 /** What an `alt` chord does. */
-type AltAction = 'archive' | 'done' | 'web' | 'project';
+type AltAction = 'pin' | 'archive' | 'done' | 'web' | 'project';
 
 /**
  * The `alt` chords by physical key. On macOS `alt` turns a letter into another character
@@ -93,6 +95,7 @@ type AltAction = 'archive' | 'done' | 'web' | 'project';
  * position on every layout.
  */
 const ALT_CODES: Record<string, AltAction> = {
+  [PIN_KEY.code]: 'pin',
   KeyS: 'archive',
   KeyQ: 'done',
   KeyG: 'web',
@@ -101,6 +104,7 @@ const ALT_CODES: Record<string, AltAction> = {
 
 /** The physical key of each `alt` chord: the inverse of {@link ALT_CODES}. */
 const ALT_KEYS: Record<AltAction, string> = {
+  pin: PIN_KEY.code,
   archive: 'KeyS',
   done: 'KeyQ',
   web: 'KeyG',
@@ -131,14 +135,16 @@ function altChord(action: AltAction, layout: ReadonlyMap<string, string> | undef
  * Opens the browser over whatever the window shows. "This project" is the routed session's
  * project, so it is read once here; on Home the dialog lists every project. `refs` is the store
  * the side tab's Work section reads too, so the preview shares its entries and refreshes.
- * `machines` holds every server's browser model, which outlives the dialog. `closed` runs once
- * the dialog closes, however it closes.
+ * `machines` holds every server's browser model, which outlives the dialog, and `pinning` the
+ * window's pins with the pin button's icons. `closed` runs once the dialog closes, however it
+ * closes.
  */
 export function openBrowser(
   ctx: Context,
   prefs: Persisted<BrowserPrefs, BrowserPrefs>,
   refs: RefsStore,
   machines: Machines,
+  pinning: Pinning,
   closed: () => void = () => {}
 ): DialogHandle {
   const routed = ctx.sessions.current();
@@ -167,6 +173,7 @@ export function openBrowser(
               machines={machines}
               prefs={prefs}
               refs={refs}
+              pinning={pinning}
               close={dialog.close}
             />
           )}
@@ -183,7 +190,14 @@ interface SessionBrowserProps {
   readonly machines: Machines;
   readonly prefs: Persisted<BrowserPrefs, BrowserPrefs>;
   readonly refs: RefsStore;
+  readonly pinning: Pinning;
   readonly close: () => void;
+}
+
+/** The window's pins and the pin button's icons, which the bundle declares. */
+export interface Pinning {
+  readonly pins: Pins;
+  readonly icons: { readonly pin: PluginIconName; readonly unpin: PluginIconName };
 }
 
 /** The dialog's content: the header with the project picker, the list and the preview. */
@@ -213,10 +227,12 @@ function SessionBrowser(props: SessionBrowserProps) {
     const current = view();
     return current === 'projects' ? 'active' : current;
   };
+  const pins = untrack(() => props.pinning.pins);
   const browser = createBrowserView(machines, {
     target: () => ({ origin: target.origin, pick: machines.pick() }),
     view: sessionView,
-    query: () => (projectsView() ? '' : query())
+    query: () => (projectsView() ? '' : query()),
+    pins: pins.all
   });
   const store = browser.data;
   const pullView = () => view() === 'pulls';
@@ -436,6 +452,15 @@ function SessionBrowser(props: SessionBrowserProps) {
     if (url === undefined) ctx.toast.show({ title: ctx.t('browser.open.none') });
     else go(url);
   };
+  /** Pins the session on its own server at the end of the pins, or unpins it. */
+  const togglePin = (session: SessionInfo | undefined) => {
+    if (session !== undefined) pins.toggle(serverOf(session.id).id, session.id);
+  };
+  /** Whether a row's session is pinned, on the server the row came from. */
+  const pinnedRow = (session: SessionInfo) => pins.has(serverOf(session.id).id, session.id);
+  /** The slot a row's pin shows in the Active view, where Pinned lists the pins in order. */
+  const pinSlot = (session: SessionInfo) =>
+    view() === 'active' ? pins.slot(serverOf(session.id).id, session.id) : undefined;
   /** Refetches the selected session's refs, branch pull requests and checkout, past the caches. */
   const reload = async () => {
     const session = current();
@@ -488,7 +513,8 @@ function SessionBrowser(props: SessionBrowserProps) {
     else if (onlyAlt && ALT_CODES[event.code] !== undefined) {
       // Taken even when it does nothing, so the field does not type the key's `alt` symbol.
       const action = ALT_CODES[event.code];
-      if (action === 'archive') void archive(current());
+      if (action === 'pin') togglePin(current());
+      else if (action === 'archive') void archive(current());
       else if (action === 'done') void toggleDone(current());
       else if (action === 'project') setPicking(true);
       else if (!missing) openWeb();
@@ -614,8 +640,17 @@ function SessionBrowser(props: SessionBrowserProps) {
                         waiting={waiting(item.id)}
                         now={browser.now()}
                         archivedAge={view() === 'archived' && store.search === undefined}
+                        pinned={pinnedRow(item)}
+                        slot={pinSlot(item)}
                         actions={
-                          <RowButtons session={item} browser={browser} actions={row} keys={alt} />
+                          <RowButtons
+                            session={item}
+                            browser={browser}
+                            actions={row}
+                            pins={pins}
+                            icons={props.pinning.icons}
+                            keys={alt}
+                          />
                         }
                         project={projectOf(item)}
                         description={describe(item)}
@@ -702,6 +737,7 @@ function SessionBrowser(props: SessionBrowserProps) {
             fallback={
               projectsView() ? undefined : (
                 <>
+                  <Hint keys={alt('pin')} label={ctx.t('browser.hint.pin')} />
                   <Hint
                     keys={alt('archive')}
                     label={ctx.t(

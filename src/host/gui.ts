@@ -170,6 +170,67 @@ export const SEGMENTED_CONTROL = '[data-slot="segmented-control-v2"]';
  */
 export const PICKER_KEY = { code: 'KeyP', chord: 'alt+p' } as const;
 
+/**
+ * The browser's pin key, matched by its physical key since `alt+f` types `ƒ` on macOS. The app
+ * binds no command to `alt+f` (its only plain `alt` keys are `alt+arrowup` and `alt+arrowdown`,
+ * packages/app/src/shell/titlebar/tab-strip.tsx:64-66 at v2.4.3), and its keymap runs no command
+ * while a dialog is open (packages/app/src/shell/commands/command.tsx:437 at v2.4.3).
+ */
+export const PIN_KEY = { code: 'KeyF', chord: 'alt+f' } as const;
+
+/**
+ * The default chord of the command that opens the `slot`th pinned session (1 to 9). The app binds
+ * no `alt` and digit chord (its digit keys are `mod+1` to `mod+9` for tabs,
+ * packages/app/src/shell/titlebar/tab-strip.tsx:471 at v2.4.3). The commands are not `hidden`:
+ * Settings > Shortcuts skips hidden commands (packages/app/src/settings/keybinds/keybinds.tsx:186
+ * and :195 at v2.4.3), so a hidden one could not be rebound there.
+ */
+export function pinSlotChord(slot: number): string {
+  return `alt+${slot}`;
+}
+
+/** The parts of a DOM `KeyboardEvent` {@link pinSlotKey} reads; this file also builds without DOM types. */
+interface ChordEvent {
+  readonly code: string;
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+}
+
+/**
+ * The slot (1 to 9) of an `alt` and digit key by its physical key, or undefined for any other key.
+ *
+ * On macOS `alt+1` types `¡`, and the app matches a command keybind on the typed character: its
+ * `keyFromKeyboardEvent` falls back to the physical key only for letters (`Key*` codes) and for
+ * `[`, `]` and `.` (packages/app/src/shell/commands/keymap.ts:169-176 and :211-222 at v2.4.3).
+ * Both the keymap (keymap.ts:41-48) and `ctx.keybinds.matches` (`matchKeybind`,
+ * packages/app/src/shell/commands/command.tsx:222 and :557) read that key, so a `bind: "alt+1"`
+ * fires on Windows and Linux and never on macOS. The GUI therefore also claims the key by its
+ * `Digit*` code while the command keeps its default chord (src/gui/index.tsx).
+ */
+export function pinSlotKey(event: ChordEvent): number | undefined {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return undefined;
+  const match = /^Digit([1-9])$/.exec(event.code);
+  return match === null ? undefined : Number(match[1]);
+}
+
+/**
+ * Whether the app's data reports a session gone: deleted (`session.deleted`) or answered as not
+ * found by a `session.sync` (`markDeleted` and `evictMissing` in
+ * packages/client/src/solid/data.ts:781-801 and :927-929 at v2.4.3). The app's own sidebar pins
+ * drop a pin then, load each pin it has not synced once, and hide an archived pin while keeping it
+ * (`createPinnedSessions` in packages/app/src/shell/titlebar/sidebar-pins.tsx:136-181 at v2.4.3).
+ * Its pins live in the app's own `Persist.global("sidebar.recent")` (sidebar-pins.tsx:51), which
+ * no plugin API reads or writes, so the plugin keeps pins of its own by the same rules.
+ */
+export function sessionGone(
+  sessions: Pick<ServerRef['data']['session'], 'missing'>,
+  sessionID: string
+): boolean {
+  return sessions.missing(sessionID);
+}
+
 /** The copy {@link relativeTime} reads, in the app's words (packages/app/src/runtime/i18n/en.ts:829-832). */
 export interface RelativeTimeCopy {
   readonly justNow: string;
