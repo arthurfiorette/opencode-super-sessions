@@ -165,6 +165,15 @@ export function createRowWindow(options: {
   return { limit, remaining, watch };
 }
 
+/** A view's empty note, centred in the list like the loader and the error state. */
+function EmptyNote(props: { text: string }) {
+  return (
+    <div class="ss-state" data-empty>
+      <p class="ss-note">{props.text}</p>
+    </div>
+  );
+}
+
 /**
  * The room the rows a list has not mounted yet would take, so the scroll bar shows the whole
  * list; it asks for more rows as it nears the visible part.
@@ -652,10 +661,7 @@ export function ListBody(props: ListBodyProps) {
           </div>
         </Match>
         <Match when={pullView()}>
-          <Show
-            when={props.list.pulls().length > 0}
-            fallback={<p class="ss-note">{emptyNote()}</p>}
-          >
+          <Show when={props.list.pulls().length > 0} fallback={<EmptyNote text={emptyNote()} />}>
             <For each={[...shownPulls().keys()]}>
               {(group) => (
                 <GroupBlock group={group} rows={shownPulls().get(group)?.length ?? 0}>
@@ -669,7 +675,7 @@ export function ListBody(props: ListBodyProps) {
           </Show>
         </Match>
         <Match when={true}>
-          <Show when={props.list.rows().length > 0} fallback={<p class="ss-note">{emptyNote()}</p>}>
+          <Show when={props.list.rows().length > 0} fallback={<EmptyNote text={emptyNote()} />}>
             <For each={[...shownSessions().keys()]}>
               {(group) => (
                 <GroupBlock group={group} rows={shownSessions().get(group)?.length ?? 0}>

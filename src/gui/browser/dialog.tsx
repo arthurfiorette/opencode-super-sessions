@@ -666,7 +666,11 @@ function SessionBrowser(props: SessionBrowserProps) {
             >
               <Show
                 when={projectRows().length > 0 || projects.offline().length > 0}
-                fallback={<p class="ss-note ss-list-note">{ctx.t('browser.empty.projects')}</p>}
+                fallback={
+                  <div class="ss-state" data-empty>
+                    <p class="ss-note">{ctx.t('browser.empty.projects')}</p>
+                  </div>
+                }
               >
                 <ProjectList
                   projects={projectRows()}

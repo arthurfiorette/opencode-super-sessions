@@ -226,10 +226,6 @@
   overflow-y: auto;
 }
 
-.ss-list-note {
-  padding: 10px 8px;
-}
-
 /* A load over rows already on screen: a thin bar at the list's top that takes no room, and the
    view counts dimmed until it settles. The spinner is only for a list with nothing to show. */
 .ss-progress {
