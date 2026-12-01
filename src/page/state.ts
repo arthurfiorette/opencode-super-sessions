@@ -3,7 +3,7 @@ import { rpcMethodMissing } from '../host/rpc.js';
 import { activityTime } from '../host/session-info.js';
 import { type ProviderId, type Ref, type RefState, refKey } from '../refs/ref.js';
 import { rankSessions, searchLinks } from '../refs/search.js';
-import { doneAt, isDone, trackedRefs } from '../refs/summary.js';
+import { isDone, trackedRefs } from '../refs/summary.js';
 import type { DoneFact, SearchHit, SearchMatch, SessionRefView } from '../rpc.js';
 
 export type PageView = 'active' | 'done' | 'archived' | 'pulls';
@@ -219,37 +219,24 @@ export function sessionDone(
 export const RUNNING_GROUP = 'Running';
 
 /**
- * When a session became Done: the user's mark, else its last merge or close, else its latest
- * activity. The Done view orders and dates its rows by it, so the age a row shows follows the
- * list's order.
- */
-export function doneTime(session: SessionInfo, view: SessionRefView | undefined): number {
-  return (view === undefined ? undefined : doneAt(view)) ?? activityTime(session);
-}
-
-/**
- * Groups sessions for a view.
+ * Groups sessions for a view. Every view orders, groups and dates its rows by the latest activity
+ * (`activityTime`), so archiving, restoring or marking a session Done never moves or redates its
+ * row, and the ages read in order down every list.
  *
- * - Active: Pinned in pin order, then Running, then one group per day of the latest activity
- *   (`activityTime`). Done sessions are left out, except pinned ones: a pin is an explicit choice
- *   to keep it in sight.
- * - Done: one group per day the session became Done ({@link doneTime}), latest first.
- * - Archived: one group per day of `time.archived`, latest activity first within a day.
+ * - Active: Pinned in pin order, then Running, then one group per day of the latest activity.
+ *   Done sessions are left out, except pinned ones: a pin is an explicit choice to keep it in
+ *   sight.
+ * - Done and Archived: one group per day of the latest activity, latest first.
  */
 export function groupSessions(input: GroupInput): Group[] {
   const roots = input.sessions.filter((session) => session.parentID === undefined);
   const done = (session: SessionInfo) =>
     sessionDone(session, input.refs, input.extra, input.running(session.id));
   if (input.view === 'archived') {
-    const archivedAt = (session: SessionInfo) => session.time.archived ?? activityTime(session);
-    const day = (session: SessionInfo) => startOfDay(archivedAt(session));
-    const sorted = [...roots].sort((a, b) => day(b) - day(a) || byActivity(a, b));
-    return byDay(sorted, archivedAt, input.now);
+    return byDay([...roots].sort(byActivity), activityTime, input.now);
   }
   if (input.view === 'done') {
-    const at = (session: SessionInfo) => doneTime(session, input.refs[session.id]);
-    const sorted = roots.filter(done).sort((a, b) => at(b) - at(a));
-    return byDay(sorted, at, input.now);
+    return byDay(roots.filter(done).sort(byActivity), activityTime, input.now);
   }
   const byID = new Map(roots.map((session) => [session.id, session]));
   const pinned = input.pins.flatMap((id) => byID.get(id) ?? []);
@@ -319,7 +306,7 @@ function byDay(sessions: SessionInfo[], time: (session: SessionInfo) => number, 
   return groups;
 }
 
-/** Local midnight of a timestamp, so sessions archived on the same day share a group. */
+/** Local midnight of a timestamp, so rows of the same day sort as one group. */
 function startOfDay(time: number): number {
   const date = new Date(time);
   date.setHours(0, 0, 0, 0);

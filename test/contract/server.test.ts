@@ -7,6 +7,7 @@ import type { OpenCodeEvent, PluginInfo, SessionInfo, SessionMessageInfo } from 
 import { Plugin } from '@opencode/plugin';
 import { Rpc } from '@opencode/plugin/rpc';
 import { z } from 'zod';
+import { archiveKeepingDate } from '../../src/archive.js';
 import {
   assistantText,
   shellRun,
@@ -35,7 +36,7 @@ import { shellCall } from '../../src/host/tool-hook.js';
 import { projectWorktrees, removeWorktree } from '../../src/host/worktree.js';
 import { markScanned } from '../../src/refs/store.js';
 import { SuperSessions } from '../../src/rpc.js';
-import { createWriteQueue } from '../../src/server/queue.js';
+import { createWriteQueue, stampActivity } from '../../src/server/queue.js';
 import {
   ANSWER,
   createHost,
@@ -551,6 +552,41 @@ test('the HTTP client archives and restores, and the archived filter follows', a
   await setArchived(host, session.id, false);
   assert.deepEqual(await listed(false), [session.id]);
   assert.deepEqual(await listed(true), []);
+});
+
+// For a session without run times, `activityTime` reads `time.updated`, which archiving moves.
+test('archiving and restoring through archiveKeepingDate leave activityTime alone', async () => {
+  const location = { directory: directory('archive-keep') };
+  await until(
+    () => host.plugin.list({ location }),
+    (plugins) => plugins.data.length > 0
+  );
+  assert.ok(probe);
+  const context = probe;
+  const queue = createWriteQueue();
+  // What the `activity.keep` handler does, through the plugin's own queue.
+  const keep = (sessionIDs: string[]) =>
+    Promise.all(sessionIDs.map((id) => stampActivity(queue, context.session, id)));
+  const read = (sessionID: string) => host.sessions.get({ sessionID });
+
+  // Without the stamp the row would take the archive's time as its date.
+  const bare = await host.sessions.create({ location });
+  await setArchived(host, bare.id, true);
+  const archived = await read(bare.id);
+  assert.equal(archived.time.busy, undefined);
+  assert.equal(archived.time.idle, undefined);
+  assert.equal(activityTime(archived), archived.time.archived);
+
+  const session = await host.sessions.create({ location });
+  const before = activityTime(await read(session.id));
+  await archiveKeepingDate(host, keep, session.id, true);
+  const after = await read(session.id);
+  assert.equal(typeof after.time.archived, 'number');
+  assert.equal(activityTime(after), before);
+  await archiveKeepingDate(host, keep, session.id, false);
+  const restored = await read(session.id);
+  assert.equal(restored.time.archived, undefined);
+  assert.equal(activityTime(restored), before);
 });
 
 test('the HTTP client regenerates a title from an empty one and publishes renames', {

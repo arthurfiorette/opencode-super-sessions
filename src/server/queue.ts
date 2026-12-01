@@ -1,13 +1,16 @@
 import type { Plugin } from '@opencode/plugin';
-import { activityStamp } from '../host/session-api.js';
+import { type ActivityInfo, activityStamp } from '../host/session-api.js';
 import { METADATA_KEY, readSessionRefs, type SessionRefs, sessionRefsSchema } from '../refs/ref.js';
 import { type RefsUpdate, withSessionRefs } from '../refs/store.js';
 
 /** The part of a Location's session API the write queue needs. */
 export type SessionAccess = Pick<Plugin.Context['session'], 'get' | 'update'>;
 
-/** Pure change applied to a session's current refs. Returns `changed: false` to skip the write. */
-export type RefsMutation = (refs: SessionRefs) => RefsUpdate;
+/**
+ * Pure change applied to a session's current refs, given the session as the queue read it.
+ * Returns `changed: false` to skip the write.
+ */
+export type RefsMutation = (refs: SessionRefs, info: ActivityInfo) => RefsUpdate;
 
 export interface WriteQueue {
   /**
@@ -42,7 +45,7 @@ export function createWriteQueue(warn: (message: string) => void = () => {}): Wr
           warn(message);
           throw new Error(message);
         }
-        const result = mutate(readSessionRefs(info.metadata));
+        const result = mutate(readSessionRefs(info.metadata), info);
         if (!result.changed) return result.next;
         // This write moves `time.updated`, the only activity record of a session without run
         // times, so the value it had is kept for `activityTime`.
@@ -70,6 +73,24 @@ export function createWriteQueue(warn: (message: string) => void = () => {}): Wr
       return next;
     }
   };
+}
+
+/**
+ * Stamps a session's activity time before a host write the plugin asks for, such as an archive,
+ * a restore or a rename over HTTP: the host moves `time.updated` on each, the only activity
+ * record of a session without run times. A stamp-only write through the queue, which adds
+ * `activeAt`, and none when the session needs no stamp (see `activityStamp`). Resolves once the
+ * write is stored.
+ */
+export function stampActivity(
+  queue: WriteQueue,
+  session: SessionAccess,
+  sessionID: string
+): Promise<SessionRefs> {
+  return queue.update(session, sessionID, (refs, info) => ({
+    next: refs,
+    changed: activityStamp(info) !== undefined
+  }));
 }
 
 /** Ignores a previous step's outcome. */

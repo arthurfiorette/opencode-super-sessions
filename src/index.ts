@@ -73,6 +73,8 @@ async function registerInert(context: Plugin.Context): Promise<void> {
       throw new Error('The plugin options are invalid.');
     },
     // Defaults only, and nothing is stored: changing settings would suggest they apply.
+    // Nothing to stamp with: archiving goes ahead as it would without the server plugin.
+    'activity.keep': async () => ({}),
     'settings.get': async () => ({ values: defaults, defaults }),
     'settings.set': async () => ({ values: defaults, defaults }),
     presence: async () => ({}),

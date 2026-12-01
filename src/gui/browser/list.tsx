@@ -21,8 +21,9 @@ import {
   Switch,
   untrack
 } from 'solid-js';
+import { archiveKeepingDate, type KeepActivity } from '../../archive.js';
 import { closeSessionTab } from '../../host/gui.js';
-import { isBusy, isUnread, setArchived } from '../../host/session-info.js';
+import { isBusy, isUnread } from '../../host/session-info.js';
 import {
   keepSelection,
   moveSelection,
@@ -376,8 +377,14 @@ export function createRowActions(ctx: Context, browser: BrowserView, fallback: (
     const server = model?.server ?? fallback();
     // The row's own copy: the controller moves it between the lists right after each update.
     const archived = session.time.archived === undefined;
+    // A server without the server plugin has nothing to stamp with.
+    const keep: KeepActivity =
+      model === undefined || model.missing()
+        ? undefined
+        : async (sessionIDs) =>
+            rpcOn(server)['activity.keep']({ sessionIDs }, await model.rpcOptions());
     try {
-      await setArchived(server.client, session.id, archived);
+      await archiveKeepingDate(server.client, keep, session.id, archived);
     } catch {
       toast(ctx.t(archived ? 'browser.archive.failed' : 'browser.restore.failed'));
       return;

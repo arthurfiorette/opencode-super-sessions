@@ -578,19 +578,25 @@ test('a row lists every pull request, the open one above the merged branch PR', 
   delete refViews.multi;
 });
 
-// Done sorts by when a session became Done, while its rows showed the last activity, so the ages
-// read out of order down the list.
-test('the Done view dates each row from when it became Done, then its activity', async () => {
-  const shipped = { ...pr4930, number: 31000 };
-  refViews.shipped = {
-    links: [{ ref: shipped, source: 'agent', linkedAt: 1 }],
-    branchRefs: [],
-    states: {
-      [key(shipped)]: { status: 'merged', title: 'Ship it', url: 'u', mergedAt: NOW - 2 * HOUR }
-    }
+// Archiving or marking a session Done must not move or redate its row, so Done and Archived order
+// and date their rows by the latest activity, not by when the session became Done or was archived.
+test('Done and Archived rows show the latest activity and sort by it', async () => {
+  const merged = (number, mergedAt) => {
+    const ref = { ...pr4930, number };
+    return {
+      links: [{ ref, source: 'agent', linkedAt: 1 }],
+      branchRefs: [],
+      states: { [key(ref)]: { status: 'merged', title: 'Ship it', url: 'u', mergedAt } }
+    };
   };
+  // Merged later but worked on earlier than `closed`, so the two orders disagree.
+  refViews.shipped = merged(31000, NOW - 2 * HOUR);
+  refViews.closed = merged(31001, NOW - 6 * HOUR);
   const terminal = await host(undefined, undefined, [
-    session('shipped', 'Release the lanes page', { updated: NOW - 5 * HOUR })
+    session('shipped', 'Release the lanes page', { updated: NOW - 5 * HOUR }),
+    session('closed', 'Close the stale lanes', { updated: NOW - HOUR }),
+    // Archived before the fixture's archived session, but worked on since.
+    session('shelved', 'Shelved lanes spike', { archived: NOW - 3 * DAY, updated: NOW - 2 * HOUR })
   ]);
   const rendered = await openBrowser(terminal);
   const press = (bind) =>
@@ -606,8 +612,17 @@ test('the Done view dates each row from when it became Done, then its activity',
       frame.includes('can you find all merged') && !frame.includes('Release the lanes page')
   );
   press('tab');
-  await eventually(rendered, (frame) => /Release the lanes page.*done 2h · updated 5h/.test(frame));
+  await eventually(rendered, (frame) =>
+    /Close the stale lanes\s+1h\b[\s\S]*Release the lanes page\s+5h\b/.test(frame)
+  );
+  assert.doesNotMatch(rendered.captureCharFrame(), /done \d|updated \d/);
+  press('tab');
+  await eventually(rendered, (frame) =>
+    /Shelved lanes spike\s+2h\b[\s\S]*Old spike on Rollup plugins\s+5d\b/.test(frame)
+  );
+  assert.doesNotMatch(rendered.captureCharFrame(), /archived \d|updated \d/);
   delete refViews.shipped;
+  delete refViews.closed;
 });
 
 // PR numbers of a stack say nothing about its order; the rows follow the stack instead.

@@ -227,6 +227,16 @@ export const SuperSessions = Rpc.define({
       input: z.strictObject({ sessionID: z.string(), done: z.boolean().nullable() }),
       output: z.strictObject({})
     },
+    /**
+     * Stamps the activity time of sessions without run times before the client archives,
+     * restores or renames them over HTTP, which moves `time.updated`. Resolves once the stamps
+     * are stored. A session whose stamp could not be written is left out silently: the client's
+     * action goes ahead either way.
+     */
+    'activity.keep': {
+      input: z.strictObject({ sessionIDs }),
+      output: z.strictObject({})
+    },
     'settings.get': {
       input: z.strictObject({}),
       output: serverSettingsViewSchema

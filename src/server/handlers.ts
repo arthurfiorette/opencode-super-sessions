@@ -9,6 +9,7 @@ import { doneFacts } from './done-facts.js';
 import { scanHistory } from './history.js';
 import { linksOf, parseReference, resolveCandidates, resolveRepo } from './links.js';
 import { pullDetailsHandler } from './pull-details.js';
+import { stampActivity } from './queue.js';
 import type { Runtime } from './runtime.js';
 import type { SettingsPatch } from './settings.js';
 import { maintenanceHandlers } from './sweep.js';
@@ -101,6 +102,15 @@ export function rpcHandlers(
     async 'done.set'({ sessionID, done }) {
       await runtime.writes.update(context.session, sessionID, (refs) =>
         setDone(refs, done, Date.now())
+      );
+      return {};
+    },
+
+    async 'activity.keep'({ sessionIDs }) {
+      // Settled, not all: a session whose value does not parse keeps its value, and the queue
+      // already logs it. The other stamps still land before the client archives.
+      await Promise.allSettled(
+        sessionIDs.map((sessionID) => stampActivity(runtime.writes, context.session, sessionID))
       );
       return {};
     },

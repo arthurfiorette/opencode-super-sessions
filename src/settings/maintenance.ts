@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Plugin } from '@opencode/plugin/tui';
 import { createEffect, createRoot, createSignal, on } from 'solid-js';
+import { type KeepActivity, keepActivity } from '../archive.js';
 import { pluginRpc } from '../host/rpc.js';
 import { setArchived } from '../host/session-api.js';
 import type { Pins } from '../pins.js';
@@ -106,20 +107,26 @@ export function installMaintenance(
       if (sessions.length === 0) return;
       const archived: string[] = [];
       const skipped: string[] = [];
+      const due: string[] = [];
       for (const session of sessions) {
         // The server saw the session a while ago; the user may have started it since.
         if (pins.has(session.sessionID) || (await busyHere(context, session.sessionID))) {
           skipped.push(session.sessionID);
-          continue;
+        } else {
+          due.push(session.sessionID);
         }
+      }
+      // One stamp call for the claim, before the first archive.
+      await keepActivity(keepActivityHere(context), due);
+      for (const sessionID of due) {
         try {
           // The archive path that works: the TUI's HTTP client. The server plugin's
           // `session.update` ignores `archived`.
-          await setArchived(context.client, session.sessionID, true);
-          archived.push(session.sessionID);
-          if (tui.closeTabOnArchive()) context.ui.tabs.close(session.sessionID);
+          await setArchived(context.client, sessionID, true);
+          archived.push(sessionID);
+          if (tui.closeTabOnArchive()) context.ui.tabs.close(sessionID);
         } catch {
-          skipped.push(session.sessionID);
+          skipped.push(sessionID);
         }
       }
       await rpc()
@@ -243,6 +250,7 @@ export function installMaintenance(
         return;
       }
       setLast(undefined);
+      await keepActivity(keepActivityHere(context), ids);
       let failed = 0;
       for (const sessionID of ids) {
         try {
@@ -323,6 +331,18 @@ export function excludeFromAutoArchive(
     .then(
       () => {},
       () => {}
+    );
+}
+
+/**
+ * `activity.keep` on this TUI's Location, else the host's default one, for
+ * `archiveKeepingDate` and `keepActivity` in src/archive.ts.
+ */
+export function keepActivityHere(context: Plugin.Context): KeepActivity {
+  return (sessionIDs) =>
+    pluginRpc(context.client)['activity.keep'](
+      { sessionIDs },
+      { location: context.location ?? context.data.location.default() }
     );
 }
 

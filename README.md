@@ -47,12 +47,14 @@ Restart OpenCode, or run `opencode service restart` if it runs as a service. The
 
 `tab` and `shift+tab` switch between the views:
 
-| View          | Shows                                                                                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Active        | Sessions that are not archived or Done, as Pinned, Running, then one group per day of the last activity                                                    |
-| Done          | Sessions whose pull requests are all merged or closed, or whose issues are all closed, and sessions you marked Done, newest first by when they became Done |
-| Archived      | Archived sessions, newest first by when they were archived                                                                                                 |
-| Pull requests | Every pull request tracked by a session in scope                                                                                                           |
+| View          | Shows                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Active        | Sessions that are not archived or Done, as Pinned, Running, then one group per day of the last activity             |
+| Done          | Sessions whose pull requests are all merged or closed, or whose issues are all closed, and sessions you marked Done |
+| Archived      | Archived sessions                                                                                                   |
+| Pull requests | Every pull request tracked by a session in scope                                                                    |
+
+Done and Archived also group their sessions by the day of the last activity, newest first. Every row shows how long ago the session was last worked in, so archiving, restoring or marking a session Done never changes its date or moves it in the list.
 
 On terminals at least 120 columns wide, a preview on the right shows the selected session's context usage, its pull requests and issues with their failed checks, and its transcript.
 

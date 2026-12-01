@@ -23,6 +23,7 @@ import {
   onMount,
   untrack
 } from 'solid-js';
+import { archiveKeepingDate, type KeepActivity, keepActivity } from '../archive.js';
 import { openUrl, refUrl } from '../browser.js';
 import { useCliSettings } from '../cli-settings.js';
 import { COMMAND_PALETTE, HOST_COMMANDS, NEW_SESSION, OVER_HOST } from '../host/keymap.js';
@@ -70,7 +71,6 @@ import {
   wrapTitle
 } from './row.js';
 import {
-  doneTime,
   keepSelection,
   type Line,
   layoutLines,
@@ -213,25 +213,12 @@ export default function SessionBrowser(props: PageProps) {
         })
       : NO_DETAILS;
   /**
-   * The age of the latest activity on the title line. The Archived and Done views lead with the
-   * time they sort by, when the session was archived or became Done, then the activity age.
+   * The age of the latest activity on the title line, in every view: the time each list sorts
+   * by, which archiving and Done marks never move.
    */
-  const rightOf = (session: SessionInfo) => {
-    const info = live(session);
-    const now = model.now();
-    const age = formatAge(now - activityTime(info));
-    if (memory.view === 'done' && !data.search) {
-      return `done ${formatAge(now - doneTime(info, data.refs[session.id]))} · updated ${age}`;
-    }
-    const archivedAt =
-      memory.view === 'archived' && !data.search
-        ? (session.time.archived ?? info.time.archived)
-        : undefined;
-    return archivedAt === undefined
-      ? // Padded to the widest age (`11mo`), so labels before it line up down the list.
-        age.padStart(4)
-      : `archived ${formatAge(now - archivedAt)} · updated ${age}`;
-  };
+  const rightOf = (session: SessionInfo) =>
+    // Padded to the widest age (`11mo`), so labels before it line up down the list.
+    formatAge(model.now() - activityTime(live(session))).padStart(4);
   /**
    * A row's title wrapped at its column. It reads no selection, hover or delete state, so moving
    * the selection never changes a row's height.
@@ -480,6 +467,9 @@ export default function SessionBrowser(props: PageProps) {
       draft.scroll = 0;
     });
 
+  /** Has the server plugin stamp sessions' activity time before an update moves `time.updated`. */
+  const keep: KeepActivity = (sessionIDs) =>
+    model.rpc()['activity.keep']({ sessionIDs }, model.rpcOptions());
   /** Archives the selected session, or restores it when it is archived. */
   const archive = async () => {
     const session = selected();
@@ -488,7 +478,7 @@ export default function SessionBrowser(props: PageProps) {
     // each update, while the host's synced copy may still be catching up.
     const archived = session.time.archived === undefined;
     try {
-      await setArchived(client, session.id, archived);
+      await archiveKeepingDate(client, keep, session.id, archived);
     } catch {
       toast(
         archived ? 'Could not archive the session.' : 'Could not restore the session.',
@@ -510,6 +500,8 @@ export default function SessionBrowser(props: PageProps) {
     });
     if (!title?.trim()) return;
     try {
+      // A rename moves `time.updated` too, so the row keeps its date the same way.
+      await keepActivity(keep, [session.id]);
       await client.session.update({ sessionID: session.id, title: title.trim() });
     } catch {
       toast('Could not rename the session.', 'error');
@@ -544,6 +536,8 @@ export default function SessionBrowser(props: PageProps) {
     const session = selected();
     if (!session) return;
     try {
+      // The new title lands later as a rename, which moves `time.updated`.
+      await keepActivity(keep, [session.id]);
       await regenerateTitle(client, session.id);
       toast('Regenerating title');
     } catch {
@@ -622,6 +616,11 @@ export default function SessionBrowser(props: PageProps) {
       label: { confirm: 'Archive' }
     });
     if (!confirmed) return;
+    // One stamp call for the whole batch, before the first archive.
+    await keepActivity(
+      keep,
+      done.map((session) => session.id)
+    );
     let failed = 0;
     for (const session of done) {
       try {

@@ -59,8 +59,7 @@ const busy = sessionRefViewSchema.parse({
 const merged = sessionRefViewSchema.parse({
   links: [{ ref: pr(4800), source: 'agent', linkedAt: 1 }],
   branchRefs: [],
-  // Merged half an hour after the session was last updated.
-  states: { [key(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR / 2 }) }
+  states: { [key(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR }) }
 });
 
 const SESSIONS = [
@@ -192,9 +191,6 @@ test('sessions sort into the views by their refs, and tab moves between the view
   );
   tab('done').click();
   await until(() => listed().join() === 'ses_merged', 'the Done view');
-  // Done sorts by when a session became Done, so its rows date from then: the merge half an hour
-  // ago, not the last activity an hour ago, or the ages read out of order down the list.
-  assert.equal(row('ses_merged').querySelector('.ss-row-meta').textContent, '30m ago');
   press({ key: 'Tab' });
   await until(() => listed().join() === 'ses_old', 'the Archived view');
 
@@ -206,6 +202,39 @@ test('sessions sort into the views by their refs, and tab moves between the view
   for (const location of locations) {
     assert.deepEqual(location, { directory: '/work/widgets' });
   }
+});
+
+// Marking a session Done dated its row from the mark, so it read "just now" in Done.
+test('marking a session Done keeps the date its row showed in Active', async () => {
+  let marked = false;
+  // After the mark the server answers the user's Done, marked now. Copies, since the browser's
+  // store merges a newer view into the object it holds, which would mark the shared fixture.
+  const views = (ids) =>
+    structuredClone({
+      ...viewsOf(ids),
+      ...(marked && ids.includes('ses_plain')
+        ? { ses_plain: { ...plain, done: true, doneAt: Date.now() } }
+        : {})
+    });
+  await openBrowser({
+    'rpc.done.set': () => {
+      marked = true;
+      return {};
+    },
+    'rpc.refs': ({ sessionIDs }) => views(sessionIDs),
+    'rpc.refresh': ({ sessionIDs }) => views(sessionIDs)
+  });
+  const age = () => row('ses_plain').querySelector('.ss-row-meta').textContent;
+  press({ key: 'ArrowDown' });
+  await until(() => row('ses_plain')?.getAttribute('aria-selected') === 'true', 'the selection');
+  const before = age();
+  assert.equal(before, '1h ago');
+
+  press({ key: 'œ', code: 'KeyQ', altKey: true });
+  await until(() => count('done') === '2', 'the Done mark');
+  tab('done').click();
+  await until(() => listed().includes('ses_plain'), 'the Done view');
+  assert.equal(age(), before);
 });
 
 // A machine running an older plugin has no `done.facts`, and its merged sessions stayed in
@@ -396,7 +425,13 @@ function groupOf(id) {
 }
 
 test('the keys archive the selected session and open one in a focused tab', async () => {
-  const client = await openBrowser();
+  // A server plugin from before `activity.keep`: the archive goes ahead without the stamp.
+  const client = await openBrowser({
+    'rpc.activity.keep': () =>
+      Promise.reject(
+        Object.assign(new Error('Unknown RPC method'), { type: 'rpc.method_not_found' })
+      )
+  });
 
   press({ key: 'ArrowDown' });
   await until(() => row('ses_plain')?.getAttribute('aria-selected') === 'true', 'the selection');
@@ -505,16 +540,25 @@ test('resting the pointer on a row selects and previews it, passing over one doe
 });
 
 test('restoring a session also keeps auto-archive from taking it again', async () => {
-  const client = await openBrowser({ 'rpc.archive.exclude': () => ({}) });
+  const client = await openBrowser({
+    'rpc.archive.exclude': () => ({}),
+    'rpc.activity.keep': () => ({})
+  });
 
   tab('archived').click();
   await until(() => row('ses_old')?.getAttribute('aria-selected') === 'true', 'the Archived view');
   press({ key: 'å', code: 'KeyS', altKey: true });
 
   await until(() => !listed().includes('ses_old'), 'the restored row to leave');
+  // The server stamps the session's activity time before the restore moves `time.updated`.
   assert.deepEqual(
-    client.calls.filter((call) => call.name === 'session.update').map((call) => call.input),
-    [{ sessionID: 'ses_old', archived: false }]
+    client.calls
+      .filter((call) => call.name === 'session.update' || call.name === 'rpc.activity.keep')
+      .map((call) => [call.name, call.input]),
+    [
+      ['rpc.activity.keep', { sessionIDs: ['ses_old'] }],
+      ['session.update', { sessionID: 'ses_old', archived: false }]
+    ]
   );
   await until(
     () => client.calls.some((call) => call.name === 'rpc.archive.exclude'),

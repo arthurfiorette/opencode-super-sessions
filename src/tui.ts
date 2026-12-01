@@ -2,6 +2,7 @@ import type { SessionInfo } from '@opencode/client';
 import { Plugin } from '@opencode/plugin/tui';
 import type { KeymapCommand } from '@opencode/plugin/tui/context';
 import { z } from 'zod';
+import { archiveKeepingDate, keepActivity } from './archive.js';
 import { COMMAND_GROUP } from './commands.js';
 import { type Options, parseOptions } from './config.js';
 import { createHistoryScanner } from './history-scan.js';
@@ -20,7 +21,7 @@ import { createPins, type Pins } from './pins.js';
 import type { ProviderId } from './refs/ref.js';
 import type { Availability } from './rpc.js';
 import { installSettings } from './settings/install.js';
-import { excludeFromAutoArchive } from './settings/maintenance.js';
+import { excludeFromAutoArchive, keepActivityHere } from './settings/maintenance.js';
 import type { TuiSettings } from './settings/store.js';
 import { installSidebar } from './sidebar.js';
 
@@ -257,7 +258,7 @@ async function setCurrentArchived(
   // A subagent view belongs to its root session; archiving the child alone would hide nothing.
   const sessionID = context.data.session.root(route.sessionID);
   try {
-    await setArchived(context.client, sessionID, archived);
+    await archiveKeepingDate(context.client, keepActivityHere(context), sessionID, archived);
   } catch {
     context.ui.toast.show({
       message: archived ? 'Could not archive the session.' : 'Could not restore the session.',
@@ -294,10 +295,14 @@ function stripSuffix(title: string, suffix: string): string {
   return title.slice(0, title.length - suffix.length).trimEnd();
 }
 
-/** Archives a session and sets its title in one update, so the rename does not fire twice. */
+/**
+ * Archives a session and sets its title in one update, so the rename does not fire twice. The
+ * user's rename that added the suffix already moved `time.updated` before this runs, so a session
+ * without run times keeps the rename's time as its date.
+ */
 async function archiveWithTitle(context: Plugin.Context, sessionID: string, title: string) {
   try {
-    await setArchived(context.client, sessionID, true, title);
+    await archiveKeepingDate(context.client, keepActivityHere(context), sessionID, true, title);
     context.ui.toast.show({ message: `Archived "${title}"`, variant: 'success' });
   } catch {
     context.ui.toast.show({ message: 'Could not archive the session.', variant: 'error' });
@@ -323,6 +328,10 @@ async function archiveMarked(context: Plugin.Context, suffix: string) {
     label: { confirm: 'Archive' }
   });
   if (!confirmed) return;
+  await keepActivity(
+    keepActivityHere(context),
+    marked.map((session) => session.id)
+  );
   let failed = 0;
   // One at a time: the daemon serializes session writes anyway, and a burst of parallel updates
   // only makes partial failures harder to read.

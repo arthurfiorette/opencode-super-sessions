@@ -18,6 +18,11 @@ export interface SessionUpdater {
  * Archives or restores a session, optionally setting its title in the same update. Only the HTTP
  * route archives (packages/server/src/handlers/session.ts:258); the server plugin's
  * `context.session.update` ignores `archived`, so this takes the TUI's client.
+ *
+ * Archiving and restoring move `time.updated`, and so does a title change
+ * (packages/core/src/session/projector.ts:993 and :1017-1021 at v2.4.3), which
+ * {@link activityTime} reads for a session without run times. Callers go through
+ * `archiveKeepingDate` in src/archive.ts, which has the server plugin stamp the old value first.
  */
 export function setArchived(
   client: SessionUpdater,
@@ -166,7 +171,8 @@ export type ActivityInfo = Pick<SessionInfo, 'time' | 'metadata'>;
  * with no backfill, so sessions that last ran on an older host, V1 sessions migrated to V2
  * included, have neither. For those `time.updated` is the only activity record, so this reads it,
  * unless the write queue stamped the value it had before the plugin first wrote the session
- * ({@link activityStamp}).
+ * ({@link activityStamp}). The queue stamps before every metadata write of the plugin, and, on
+ * `activity.keep`, before each archive, restore and rename the plugin's clients make over HTTP.
  */
 export function activityTime(info: ActivityInfo): number {
   const { busy, idle, created } = info.time;
