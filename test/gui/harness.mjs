@@ -328,6 +328,8 @@ export function createContext(plugin, options = {}) {
   const hides = [];
   const projects = [];
   const linked = [];
+  // The owner `setup` runs under, which `startGui` sets.
+  let root = null;
   // Panel keys selected in their pane, by session id, and whether that pane is on screen: what
   // `open`, `toggle` and `hide` change and `state` reads.
   const shown = new Map();
@@ -396,10 +398,15 @@ export function createContext(plugin, options = {}) {
       }
     },
     dialogs: {
+      // Like the host, a dialog closes with the scope that opened it: the current owner, unless
+      // that is the plugin's own root or there is none, as in an event handler
+      // (`register` in packages/app/src/runtime/plugin/host.tsx:644-655 at v2.4.3).
       open(render) {
         const handle = { close: () => mounted.dispose() };
+        const scope = solid.getOwner();
         const mounted = mount(ctx, () => render(handle));
         dialogs.push(mounted);
+        if (scope !== null && scope !== root) solid.onCleanup(handle.close);
         return handle;
       },
       active: () => dialogs.some((dialog) => dialog.container.isConnected),
@@ -490,7 +497,11 @@ export function createContext(plugin, options = {}) {
     closed,
     setSession,
     setTabs,
-    abort
+    abort,
+    /** Names the plugin's root owner, which a dialog opened under it does not close with. */
+    setRoot: (owner) => {
+      root = owner;
+    }
   };
 }
 
@@ -544,6 +555,7 @@ export async function startGui(options = {}) {
   const rendered = [];
   const dispose = solid.createRoot((dispose) => {
     setContext(fake.ctx);
+    fake.setRoot(solid.getOwner());
     const cleanup = plugin.setup(fake.ctx);
     if (typeof cleanup === 'function') solid.onCleanup(cleanup);
     return dispose;
