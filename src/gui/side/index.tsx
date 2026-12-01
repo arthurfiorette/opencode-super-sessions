@@ -11,7 +11,13 @@ import {
   usePlugin
 } from '@opencode/plugin/gui';
 import { createMemo, Show, untrack } from 'solid-js';
-import { openSessionKeepingTab, PANEL_MENU, panelKey, togglePinnedTab } from '../../host/gui.js';
+import {
+  openSessionKeepingTab,
+  PANEL_MENU,
+  panelKey,
+  SIDE_FALLBACK,
+  togglePinnedTab
+} from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import { LinkScopeProvider } from '../links.js';
 import { Octicon } from '../octicons.js';
@@ -85,6 +91,10 @@ export function addSidePanel(ctx: Context, deps: SideDeps): SideControls {
       </span>
     ),
     pinned: true,
+    // A session with no stored side selection, such as one opened from the app's sidebar or one
+    // whose stored tab is gone, selects this tab instead of the region's empty view. As a pinned
+    // tab it comes after any regular tab that also falls back (SIDE_FALLBACK in host/gui.ts).
+    fallback: SIDE_FALLBACK,
     closable: false,
     draggable: false
   };

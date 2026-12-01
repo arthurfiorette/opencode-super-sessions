@@ -332,6 +332,15 @@ export function claimCommandKeys<E extends KeyEvent>(
   return () => target.removeEventListener('keydown', listener, { capture: true });
 }
 
+/**
+ * How the side region picks a tab when a session has no stored selection, or a stored one that is
+ * gone: the first listed tab with `fallback: true`, regular tabs before pinned ones. A pinned tab
+ * without it is never picked, and the region shows its empty "Select a file to open" view
+ * (packages/app/src/runtime/plugin/panels.tsx:250-263, side-region.tsx:486-499,
+ * packages/plugin/src/gui/registries.ts:207 at v2.4.3). The side tab sets it.
+ */
+export const SIDE_FALLBACK = true;
+
 /** The `+` menu before the side panel's tabs, where `MenuItem` adds entries (registries.ts:105). */
 export const PANEL_MENU = 'session.panel';
 
