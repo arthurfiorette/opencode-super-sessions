@@ -219,12 +219,21 @@ export function sessionDone(
 export const RUNNING_GROUP = 'Running';
 
 /**
+ * When a session became Done: the user's mark, else its last merge or close, else its latest
+ * activity. The Done view orders and dates its rows by it, so the age a row shows follows the
+ * list's order.
+ */
+export function doneTime(session: SessionInfo, view: SessionRefView | undefined): number {
+  return (view === undefined ? undefined : doneAt(view)) ?? activityTime(session);
+}
+
+/**
  * Groups sessions for a view.
  *
  * - Active: Pinned in pin order, then Running, then one group per day of the latest activity
  *   (`activityTime`). Done sessions are left out, except pinned ones: a pin is an explicit choice
  *   to keep it in sight.
- * - Done: one group per day of the last merge or close.
+ * - Done: one group per day the session became Done ({@link doneTime}), latest first.
  * - Archived: one group per day of `time.archived`, latest activity first within a day.
  */
 export function groupSessions(input: GroupInput): Group[] {
@@ -238,10 +247,7 @@ export function groupSessions(input: GroupInput): Group[] {
     return byDay(sorted, archivedAt, input.now);
   }
   if (input.view === 'done') {
-    const at = (session: SessionInfo) => {
-      const view = input.refs[session.id];
-      return (view === undefined ? undefined : doneAt(view)) ?? activityTime(session);
-    };
+    const at = (session: SessionInfo) => doneTime(session, input.refs[session.id]);
     const sorted = roots.filter(done).sort((a, b) => at(b) - at(a));
     return byDay(sorted, at, input.now);
   }

@@ -695,7 +695,15 @@ function SessionBrowser(props: SessionBrowserProps) {
                         running={running(item)}
                         waiting={waiting(item.id)}
                         now={browser.now()}
-                        archivedAge={view() === 'archived' && store.search === undefined}
+                        ageFrom={
+                          store.search !== undefined
+                            ? 'activity'
+                            : view() === 'archived'
+                              ? 'archived'
+                              : view() === 'done'
+                                ? 'done'
+                                : 'activity'
+                        }
                         pinned={pinnedRow(item)}
                         slot={pinSlot(item)}
                         actions={

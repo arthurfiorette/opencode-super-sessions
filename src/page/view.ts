@@ -70,6 +70,7 @@ import {
   wrapTitle
 } from './row.js';
 import {
+  doneTime,
   keepSelection,
   type Line,
   layoutLines,
@@ -212,13 +213,16 @@ export default function SessionBrowser(props: PageProps) {
         })
       : NO_DETAILS;
   /**
-   * The age of the latest activity, or the archive and activity ages in the Archived view, on the
-   * title line.
+   * The age of the latest activity on the title line. The Archived and Done views lead with the
+   * time they sort by, when the session was archived or became Done, then the activity age.
    */
   const rightOf = (session: SessionInfo) => {
     const info = live(session);
     const now = model.now();
     const age = formatAge(now - activityTime(info));
+    if (memory.view === 'done' && !data.search) {
+      return `done ${formatAge(now - doneTime(info, data.refs[session.id]))} · updated ${age}`;
+    }
     const archivedAt =
       memory.view === 'archived' && !data.search
         ? (session.time.archived ?? info.time.archived)

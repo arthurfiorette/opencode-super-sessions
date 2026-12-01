@@ -17,6 +17,7 @@ const { default: plugin } = await import('../../dist/tui.js');
 
 const NOW = Date.now();
 const MINUTE = 60_000;
+const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const theme = resolveThemeDocument(migrateV1(themeSource), 'dark');
 const pr4930 = {
@@ -575,6 +576,38 @@ test('a row lists every pull request, the open one above the merged branch PR', 
   assert.match(lines[title + 1] ?? '', /#29489 .*Open follow-up fix/);
   assert.match(lines[title + 2] ?? '', /#29169 Merged branch fix/);
   delete refViews.multi;
+});
+
+// Done sorts by when a session became Done, while its rows showed the last activity, so the ages
+// read out of order down the list.
+test('the Done view dates each row from when it became Done, then its activity', async () => {
+  const shipped = { ...pr4930, number: 31000 };
+  refViews.shipped = {
+    links: [{ ref: shipped, source: 'agent', linkedAt: 1 }],
+    branchRefs: [],
+    states: {
+      [key(shipped)]: { status: 'merged', title: 'Ship it', url: 'u', mergedAt: NOW - 2 * HOUR }
+    }
+  };
+  const terminal = await host(undefined, undefined, [
+    session('shipped', 'Release the lanes page', { updated: NOW - 5 * HOUR })
+  ]);
+  const rendered = await openBrowser(terminal);
+  const press = (bind) =>
+    terminal.layers
+      .filter((layer) => layer.mode === 'super-sessions')
+      .flatMap((layer) => layer.commands)
+      .find((command) => command.bind === bind)
+      .run();
+  // Done once the Done lookup answered: Active leaves it out from then on.
+  await eventually(
+    rendered,
+    (frame) =>
+      frame.includes('can you find all merged') && !frame.includes('Release the lanes page')
+  );
+  press('tab');
+  await eventually(rendered, (frame) => /Release the lanes page.*done 2h · updated 5h/.test(frame));
+  delete refViews.shipped;
 });
 
 // PR numbers of a stack say nothing about its order; the rows follow the stack instead.

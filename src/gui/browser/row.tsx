@@ -3,7 +3,7 @@ import { usePlugin } from '@opencode/plugin/gui';
 import { createMemo, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { activitySpinner, type ProjectLook, relativeTime } from '../../host/gui.js';
 import { activityTime, isUnread } from '../../host/session-info.js';
-import type { PullRow } from '../../page/state.js';
+import { doneTime, type PullRow } from '../../page/state.js';
 import { type Ref, refKey } from '../../refs/ref.js';
 import { rowRefs, type ShownLink, workLinks } from '../../refs/summary.js';
 import type { SessionRefView } from '../../rpc.js';
@@ -132,8 +132,11 @@ export interface SessionRowProps {
   /** What the session waits on the user for, if anything. */
   readonly waiting: 'permission' | 'question' | undefined;
   readonly now: number;
-  /** Shows the archive age instead of the activity age, in the Archived view. */
-  readonly archivedAge: boolean;
+  /**
+   * The time the age counts from: the latest activity, or in the Archived and Done views the
+   * time the session was archived or became Done, which those views sort by.
+   */
+  readonly ageFrom: 'activity' | 'archived' | 'done';
   /** The session is pinned: a small filled pin before the age. */
   readonly pinned: boolean;
   /** The pin's slot, 1 to 9, which the Pinned group shows after the pin; else undefined. */
@@ -237,7 +240,8 @@ export function SessionRow(props: SessionRowProps) {
   const ctx = usePlugin();
   const age = useAge();
   const time = () => {
-    const archived = props.archivedAge ? props.session.time.archived : undefined;
+    if (props.ageFrom === 'done') return doneTime(props.session, props.view);
+    const archived = props.ageFrom === 'archived' ? props.session.time.archived : undefined;
     return archived ?? activityTime(props.session);
   };
   return (

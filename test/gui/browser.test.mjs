@@ -59,7 +59,8 @@ const busy = sessionRefViewSchema.parse({
 const merged = sessionRefViewSchema.parse({
   links: [{ ref: pr(4800), source: 'agent', linkedAt: 1 }],
   branchRefs: [],
-  states: { [key(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR }) }
+  // Merged half an hour after the session was last updated.
+  states: { [key(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR / 2 }) }
 });
 
 const SESSIONS = [
@@ -191,6 +192,9 @@ test('sessions sort into the views by their refs, and tab moves between the view
   );
   tab('done').click();
   await until(() => listed().join() === 'ses_merged', 'the Done view');
+  // Done sorts by when a session became Done, so its rows date from then: the merge half an hour
+  // ago, not the last activity an hour ago, or the ages read out of order down the list.
+  assert.equal(row('ses_merged').querySelector('.ss-row-meta').textContent, '30m ago');
   press({ key: 'Tab' });
   await until(() => listed().join() === 'ses_old', 'the Archived view');
 
