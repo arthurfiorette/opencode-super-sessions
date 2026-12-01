@@ -219,6 +219,16 @@
   padding-inline-end: 12px;
 }
 
+/* The `+` that starts a new session from the search sits inside the field, at its end. */
+.ss-search [data-slot="text-input-v2-input"]:not(:last-child) {
+  padding-inline-end: 0;
+}
+
+.ss-search-new {
+  flex-shrink: 0;
+  margin-inline-end: 6px;
+}
+
 .ss-list {
   flex: 1;
   min-height: 0;

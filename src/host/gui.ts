@@ -1,6 +1,7 @@
 import type { PluginInfo } from '@opencode/client';
 import type {
   AppIconName,
+  Commands,
   Layout,
   Links,
   ServerRef,
@@ -177,6 +178,61 @@ export const PICKER_KEY = { code: 'KeyP', chord: 'alt+p' } as const;
  * while a dialog is open (packages/app/src/shell/commands/command.tsx:437 at v2.4.3).
  */
 export const PIN_KEY = { code: 'KeyF', chord: 'alt+f' } as const;
+
+/**
+ * The browser's "new session from the search" key, matched by its physical key since `alt+n`
+ * types a dead key (`˜`) on macOS. The app binds no command to `alt+n` (its only plain `alt` keys
+ * are `alt+arrowup` and `alt+arrowdown`, packages/app/src/shell/titlebar/tab-strip.tsx:64-66 at
+ * v2.4.3), and its keymap runs no command while a dialog is open
+ * (packages/app/src/shell/commands/command.tsx:437 at v2.4.3). The browser's `mod+enter` already
+ * opens the selected session in the background.
+ */
+export const NEW_SESSION_KEY = { code: 'KeyN', chord: 'alt+n' } as const;
+
+/**
+ * The app's "New session" command, `mod+t` and `mod+n` (`newTabCommand` in
+ * packages/app/src/shell/titlebar/titlebar.tsx:61 at v2.4.3). It is registered `hidden`
+ * (titlebar.tsx:612-618), which only keeps it out of the palette: `ctx.commands.run` finds every
+ * registered option (packages/app/src/runtime/plugin/host-apis.tsx:1121-1128). It opens a draft
+ * where `openDraft` decides (titlebar.tsx:306-381): the routed session's server and directory, the
+ * routed draft's, or on Home and Settings the project selected there, else the last one. It takes
+ * no prompt.
+ */
+export const NEW_TAB_COMMAND = 'tab.new';
+
+/** Where a new session runs: a server's `ServerRef.id` and a directory on it. */
+export interface DraftTarget {
+  readonly server: string;
+  readonly directory: string;
+}
+
+/**
+ * How {@link startDraft} opened the new session: with the prompt filled in, as the app's own
+ * empty draft, or not at all.
+ */
+export type DraftStart = 'prompt' | 'blank' | 'none';
+
+/**
+ * Opens the app's new-session draft with `prompt` in its composer, unsent, in `target` when one is
+ * known. `ctx.layout.draft` opens a draft tab on that server and directory, its composer state
+ * created with the prompt (packages/app/src/runtime/plugin/host-apis.tsx:488 and :1192-1196, then
+ * `tabs.newDraft` in packages/app/src/shell/tabs/tabs.tsx:553-575 at v2.4.3), and does nothing
+ * for a server the app does not list. Without a target, only the app knows where its next session
+ * goes (the project selected on Home, which no plugin API reads), so its own command
+ * ({@link NEW_TAB_COMMAND}) opens the draft and the prompt cannot reach it: `ctx.screen` is
+ * undefined on a draft, so no composer API does either.
+ */
+export function startDraft(
+  ctx: { readonly layout: Pick<Layout, 'draft'>; readonly commands: Pick<Commands, 'run'> },
+  target: DraftTarget | undefined,
+  prompt: string
+): DraftStart {
+  if (target !== undefined) {
+    ctx.layout.draft({ server: target.server, directory: target.directory, prompt });
+    return 'prompt';
+  }
+  return ctx.commands.run(NEW_TAB_COMMAND) ? 'blank' : 'none';
+}
 
 /**
  * The default chord of the command that opens the `slot`th pinned session (1 to 9). The app binds

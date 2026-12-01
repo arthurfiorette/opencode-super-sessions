@@ -303,8 +303,9 @@ function createUi() {
  * calls), `closed` (`ctx.tabs.close` keys), `toasts`, `dialogs` (each open dialog's `container`
  * in `document.body`), `asked` (each `confirm` and `prompt` with its options), `layout`
  * (`ctx.layout.open` calls), `toggles` (`ctx.layout.toggle` calls), `hides`
- * (`ctx.layout.hide` calls), `projects` (`ctx.layout.project` calls) and `linked` (each
- * `ctx.links.open` link, with `handled`). `options.links(link)` decides what `ctx.links.open`
+ * (`ctx.layout.hide` calls), `projects` (`ctx.layout.project` calls), `drafts`
+ * (`ctx.layout.draft` inputs), `ran` (`ctx.commands.run` ids that ran; `options.commands` lists
+ * the app commands that exist) and `linked` (each `ctx.links.open` link, with `handled`). `options.links(link)` decides what `ctx.links.open`
  * answers, as a matching `LinkHandler` would; without it no handler matches. `replies` answers
  * `confirm` and `prompt` in order; push to it before the GUI asks. An unanswered question
  * resolves as dismissed.
@@ -327,6 +328,8 @@ export function createContext(plugin, options = {}) {
   const toggles = [];
   const hides = [];
   const projects = [];
+  const drafts = [];
+  const ran = [];
   const linked = [];
   // The owner `setup` runs under, which `startGui` sets.
   let root = null;
@@ -455,7 +458,17 @@ export function createContext(plugin, options = {}) {
         return shown.get(`${target.id}\n${key}`) ?? 'closed';
       },
       // The app's folder picker for a new project on a server; nothing opens here.
-      project: (server, title) => void projects.push({ server, title })
+      project: (server, title) => void projects.push({ server, title }),
+      // A new draft tab with its prompt filled in; nothing opens here.
+      draft: (input) => void drafts.push({ ...input })
+    },
+    // The app's commands: `options.commands` lists the ids that run, as registered and enabled.
+    commands: {
+      run(id) {
+        const known = (options.commands ?? []).includes(id);
+        if (known) ran.push(id);
+        return known;
+      }
     },
     keybinds: {
       keybind: () => [],
@@ -493,6 +506,8 @@ export function createContext(plugin, options = {}) {
     toggles,
     hides,
     projects,
+    drafts,
+    ran,
     linked,
     closed,
     setSession,

@@ -10,7 +10,16 @@ import {
   usePlugin
 } from '@opencode/plugin/gui';
 import { createMemo, createSignal, For, onCleanup, onMount, Show, untrack } from 'solid-js';
-import { openSession, openWebLink, PICKER_KEY, PIN_KEY, type ProjectLook } from '../../host/gui.js';
+import {
+  type DraftTarget,
+  NEW_SESSION_KEY,
+  openSession,
+  openWebLink,
+  PICKER_KEY,
+  PIN_KEY,
+  type ProjectLook,
+  startDraft
+} from '../../host/gui.js';
 import { type PageView, VIEWS } from '../../page/state.js';
 import { refUrl } from '../../refs/look.js';
 import { refKey } from '../../refs/ref.js';
@@ -54,8 +63,8 @@ interface BrowserTarget {
 // controller and grouping. Keys, checked against the app's and the text field's (see `onKeyDown`):
 // up and down move, tab and shift+tab switch views, enter opens in a focused tab and mod+enter in
 // the background, alt+f pins or unpins, alt+s archives or restores, alt+q marks Done or not Done, alt+g opens the
-// session's pull request, issue or link, alt+p opens the project picker and f5 reloads the
-// session from its forge.
+// session's pull request, issue or link, alt+p opens the project picker, alt+n starts a new
+// session from the search and f5 reloads the session from its forge.
 
 /** The dialog's chords without a letter that its hints show. */
 const KEYS = { open: 'enter' } as const;
@@ -87,7 +96,7 @@ function previewShareOf(value: unknown): number {
 }
 
 /** What an `alt` chord does. */
-type AltAction = 'pin' | 'archive' | 'done' | 'web' | 'project';
+type AltAction = 'pin' | 'archive' | 'done' | 'web' | 'project' | 'new';
 
 /**
  * The `alt` chords by physical key. On macOS `alt` turns a letter into another character
@@ -99,7 +108,8 @@ const ALT_CODES: Record<string, AltAction> = {
   KeyS: 'archive',
   KeyQ: 'done',
   KeyG: 'web',
-  [PICKER_KEY.code]: 'project'
+  [PICKER_KEY.code]: 'project',
+  [NEW_SESSION_KEY.code]: 'new'
 };
 
 /** The physical key of each `alt` chord: the inverse of {@link ALT_CODES}. */
@@ -108,7 +118,8 @@ const ALT_KEYS: Record<AltAction, string> = {
   archive: 'KeyS',
   done: 'KeyQ',
   web: 'KeyG',
-  project: PICKER_KEY.code
+  project: PICKER_KEY.code,
+  new: NEW_SESSION_KEY.code
 };
 
 /**
@@ -416,6 +427,45 @@ function SessionBrowser(props: SessionBrowserProps) {
     props.close();
     ctx.layout.project(server.id, ctx.t('browser.picker.openTitle'));
   };
+  /**
+   * Where a session started from the search runs. A picked project runs it in the project's root
+   * on the project's machine, and a picked directory there. With All, it runs where the app's own
+   * "New session" would over the routed session: that session's server and directory
+   * (NEW_TAB_COMMAND in src/host/gui.ts). The routed project falls back to the same place until
+   * its server knows the routed session. On Home with All the place is the app's to choose, so
+   * there is none here.
+   */
+  const draftTarget = (): DraftTarget | undefined => {
+    const picked = machines.pick();
+    const routed =
+      target.origin === undefined
+        ? undefined
+        : { server: target.origin.server, directory: target.origin.directory };
+    if (picked.type === 'all') return routed;
+    const project = projects.entries().find((entry) => entry.key === pickedKey());
+    if (project !== undefined) return { server: project.server.id, directory: project.look.root };
+    if (picked.type === 'directory') return { server: picked.server, directory: picked.directory };
+    return picked.type === 'routed' ? routed : undefined;
+  };
+  /**
+   * The `+` at the end of the search field and `alt+n`: the user searched and did not find the
+   * session, so the app's new-session draft opens with the query in its composer, unsent, and the
+   * browser closes first, as for "Add project", so the draft takes the focus. When only the app's
+   * own command could open the draft, the query cannot reach its composer and goes to the
+   * clipboard instead.
+   */
+  const newSession = () => {
+    const text = query().trim();
+    props.close();
+    const started = startDraft(ctx, draftTarget(), text);
+    if (started === 'none') toast(ctx.t('browser.new.failed'));
+    else if (started === 'blank' && text !== '') {
+      ctx.system.copy(text).then(
+        () => ctx.toast.show({ title: ctx.t('browser.new.copied') }),
+        () => toast(ctx.t('browser.new.copyFailed'))
+      );
+    }
+  };
   /** Gives the search field the focus back after the picker closed, unless something took it. */
   const refocus = () => {
     if (root?.isConnected && !root.contains(document.activeElement)) search?.focus();
@@ -479,7 +529,8 @@ function SessionBrowser(props: SessionBrowserProps) {
    * field, enter has no submit there, the `alt` letters only type symbols on macOS and nothing
    * elsewhere, and f5 is the browser panel's reload, a command the dialog already suspends.
    * `alt+p` opens the project picker (PICKER_KEY in src/host/gui.ts), a dialog above this one
-   * that takes the keys until it closes. Enter on a focused button or link stays that control's. Tab switches
+   * that takes the keys until it closes. `alt+n` (NEW_SESSION_KEY) does what the search field's
+   * `+` does, outside the Projects view. Enter on a focused button or link stays that control's. Tab switches
    * views only from the search field or the dialog itself; on a button or link it moves the focus
    * as usual, so the keyboard reaches the picker, Retry and the preview's buttons. Without the
    * server plugin on the selected row's
@@ -517,7 +568,10 @@ function SessionBrowser(props: SessionBrowserProps) {
       else if (action === 'archive') void archive(current());
       else if (action === 'done') void toggleDone(current());
       else if (action === 'project') setPicking(true);
-      else if (!missing) openWeb();
+      else if (action === 'new') {
+        // The Projects view's search finds projects, not a prompt.
+        if (!projectsView()) newSession();
+      } else if (!missing) openWeb();
     } else handled = false;
     if (!handled) return;
     event.preventDefault();
@@ -597,6 +651,8 @@ function SessionBrowser(props: SessionBrowserProps) {
               setQuery(value);
               restart();
             }}
+            onNew={projectsView() ? undefined : newSession}
+            newKeys={alt('new')}
           />
           <PluginNote browser={browser} machines={machines} />
           <Show when={store.search?.status === 'error' && !pullView() && !projectsView()}>
@@ -783,12 +839,17 @@ interface SearchFieldProps {
   readonly placeholder: string;
   readonly value: string;
   readonly onInput: (value: string) => void;
+  /** Starts a new session from the query; the `+` shows only with it. */
+  readonly onNew?: (() => void) | undefined;
+  /** The chord of {@link onNew}, which the `+` button's tooltip shows. */
+  readonly newKeys: string;
 }
 
 /**
  * The search field at the top of the list, as the Settings screen's "Search models" field: the
  * app's text input markup with its magnifying glass (TEXT_INPUT in src/host/gui.ts), filled and
- * without a ring. `ui.TextInput` has no leading icon.
+ * without a ring. `ui.TextInput` has no leading icon. A `+` at its end starts a new session from
+ * the query, where a search that found nothing leaves the user.
  */
 function SearchField(props: SearchFieldProps) {
   const ctx = usePlugin();
@@ -814,6 +875,19 @@ function SearchField(props: SearchFieldProps) {
             autocomplete="off"
             onInput={(event) => props.onInput(event.currentTarget.value)}
           />
+          <Show when={props.onNew}>
+            {(run) => (
+              <ctx.ui.Tooltip value={ctx.t('browser.new')} keys={ctx.keybinds.keys(props.newKeys)}>
+                <ctx.ui.IconButton
+                  icon="plus"
+                  size="small"
+                  class="ss-search-new"
+                  label={ctx.t('browser.new')}
+                  onClick={() => run()()}
+                />
+              </ctx.ui.Tooltip>
+            )}
+          </Show>
         </div>
       </div>
     </div>

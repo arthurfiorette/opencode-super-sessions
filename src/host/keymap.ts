@@ -28,6 +28,15 @@ export const HOST_COMMANDS = {
  */
 export const COMMAND_PALETTE = 'command.palette.show';
 
+/**
+ * The host's "New session" command, `<leader>n` (packages/tui/src/app.tsx:794-814 at v2.4.3). It
+ * navigates Home with the location the `session.new_location` setting picks from the routed
+ * session, keeps the agent and model, and clears the dialogs. It sits in the `global` mode layer
+ * (app.tsx:1345-1348), so a dispatch reaches it from the browser's mode. It takes no prompt; see
+ * `withPrompt` in ./tui.ts.
+ */
+export const NEW_SESSION = 'session.new';
+
 /** The quick switch command of slot `slot` (packages/tui/src/config/keybind.ts:143). */
 export function quickSwitchCommand(slot: number): string {
   return `session.quick_switch.${slot}`;

@@ -80,6 +80,16 @@ test('the real TUI hands session.list, the peek arrows and its dialogs to the pl
   await tui.press('escape');
   const after = await tui.waitFor(BROWSER);
   assert.doesNotMatch(after, palette);
+
+  // ctrl+n runs the host's `session.new` (NEW_SESSION) and sends Home again with the search as
+  // the route's prompt (`homeWithPrompt`), which the host's composer takes, unsent.
+  await tui.type('fix the cache');
+  await tui.waitFor('fix the cache');
+  await tui.press('n', { ctrl: true });
+  // The search, once the browser and its search field are gone.
+  const home = await tui.waitFor(new RegExp(`^(?![\\s\\S]*${BROWSER})[\\s\\S]*fix the cache`));
+  // In Home's composer, behind its bar, and not sent: a sent prompt leaves the composer empty.
+  assert.match(home, /┃\s+fix the cache\s*\n/);
 });
 
 /** Sends a prompt from the composer and waits for the scripted answer. */

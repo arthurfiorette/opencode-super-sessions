@@ -24,3 +24,34 @@ export const SLOTS = {
 export function editorHasText(context: Plugin.Context): boolean {
   return (context.renderer.currentFocusedEditor?.plainText.length ?? 0) > 0;
 }
+
+/** The plugin router, whose types the package does not export by name. */
+type Router = Plugin.Context['ui']['router'];
+
+/**
+ * The Home route with `text` in its composer, unsent, at the location of `current` when that is
+ * Home already, such as right after the host's "New session" (NEW_SESSION in ./keymap.ts).
+ *
+ * The plugin types Home as `{ type: 'home' }`, but `router.navigate` hands the destination to the
+ * host's router as it is (packages/tui/src/plugin/api.tsx:237-243 at v2.4.3), which stores it
+ * whole (packages/tui/src/context/route.tsx:41-43). The host's Home route carries an optional
+ * `location` and `prompt` (route.tsx:7-12), and Home sets its composer to `prompt` each time it
+ * changes, replacing the composer's text (packages/tui/src/routes/home.tsx:64-69). The prompt
+ * takes the shape of the host's `emptyPrompt` (packages/tui/src/prompt/history.tsx:41).
+ * test/contract/tui.test.ts checks the text reaches the real composer.
+ */
+export function homeWithPrompt(
+  current: ReturnType<Router['current']>,
+  text: string
+): Parameters<Router['navigate']>[0] {
+  const stored =
+    current.type === 'home' ? (current as { readonly location?: object }).location : undefined;
+  const prompt = { text, files: [], agents: [], skills: [], pasted: [] };
+  // A copy: `current` is the host's route store, which the navigation reconciles in place.
+  const route =
+    stored === undefined
+      ? { type: 'home', prompt }
+      : { type: 'home', location: { ...stored }, prompt };
+  // The extra fields are the host's, not the plugin type's; see above.
+  return route as Parameters<Router['navigate']>[0];
+}

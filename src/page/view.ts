@@ -25,7 +25,7 @@ import {
 } from 'solid-js';
 import { openUrl, refUrl } from '../browser.js';
 import { useCliSettings } from '../cli-settings.js';
-import { COMMAND_PALETTE, HOST_COMMANDS, OVER_HOST } from '../host/keymap.js';
+import { COMMAND_PALETTE, HOST_COMMANDS, NEW_SESSION, OVER_HOST } from '../host/keymap.js';
 import {
   activityTime,
   forkSession,
@@ -36,6 +36,7 @@ import {
   setArchived
 } from '../host/session-api.js';
 import { DIALOG_BACKDROP, dialogTheme, sessionBackground } from '../host/theme.js';
+import { homeWithPrompt } from '../host/tui.js';
 import { copyLink } from '../link.js';
 import { FORGE_NAMES, linkFailure } from '../link-failure.js';
 import { type ProviderId, type PullDetails, refKey, refKind, refNumber } from '../refs/ref.js';
@@ -125,6 +126,11 @@ const FORK_KEY = 'ctrl+b';
 // ctrl+r is rename, ctrl+u, ctrl+w, ctrl+e and ctrl+k edit the search, ctrl+h is backspace in
 // many terminals; the host binds nothing to f5.
 const RELOAD_KEY = 'f5';
+// The host binds ctrl+n only inside its own dialogs and the prompt's autocomplete, as "next item"
+// (packages/tui/src/config/keybind.ts:268 and :284 in OpenCode v2.4.3), and the browser's mode
+// turns both off; `down` moves the list here, as ctrl+p is the palette and not "previous".
+const NEW_KEY = 'ctrl+n';
+const NEW_TITLE = 'New session from the search';
 // A reload that answers sooner than this shows no "Reloading…" toast, which would only flash.
 const RELOAD_TOAST_DELAY = 300;
 // Two left clicks on one row within this many milliseconds open it.
@@ -445,6 +451,23 @@ export default function SessionBrowser(props: PageProps) {
     // The route may not change, as for the session the browser opened over; closing dropped
     // its preview scan, so ask again.
     props.history.open(sessionID);
+  };
+  /**
+   * `ctrl+n`: the search found nothing worth opening, so a new session starts with the search in
+   * its composer, unsent. The host's own "New session" (NEW_SESSION) picks where, as `<leader>n`
+   * does: the browser's scope is this project or every project, never another one, so there is
+   * no other project to start in. That command takes no prompt, so the route it set goes again
+   * with one (`homeWithPrompt` in src/host/tui.ts). The browser closes first and gives the keys
+   * back.
+   */
+  const newSession = () => {
+    const text = memory.query.trim();
+    props.close();
+    context.keymap.dispatch(NEW_SESSION);
+    // An empty search leaves the new session to the host alone, any draft on Home included.
+    if (text !== '') {
+      context.ui.router.navigate(homeWithPrompt(context.ui.router.current(), text));
+    }
   };
   const setView = (view: PageView) =>
     model.setMemory((draft) => {
@@ -902,6 +925,7 @@ export default function SessionBrowser(props: PageProps) {
         run: openRef
       },
       { title: reloadTitle(), key: RELOAD_KEY, run: reload },
+      { title: NEW_TITLE, key: shortcut('super-sessions.new', NEW_KEY), run: newSession },
       ...(wide() && workItems().length > 0
         ? [{ title: 'Focus the preview links', key: 'right', run: focusWork }]
         : []),
@@ -937,6 +961,7 @@ export default function SessionBrowser(props: PageProps) {
       run: openRef
     },
     { title: reloadTitle(), key: RELOAD_KEY, run: reload },
+    { title: NEW_TITLE, key: shortcut('super-sessions.new', NEW_KEY), run: newSession },
     ...(wide() && workCount() > 0
       ? [{ title: 'Focus the sessions in the preview', key: 'right', run: focusWork }]
       : []),
@@ -1149,6 +1174,7 @@ export default function SessionBrowser(props: PageProps) {
       bind: 'ctrl+g',
       run: openRef
     },
+    { id: 'super-sessions.new', title: NEW_TITLE, bind: NEW_KEY, run: newSession },
     { bind: RELOAD_KEY, title: 'Reload from the forge', run: () => void reload() },
     // Last on purpose: the specific bindings above win on keys shared with app.exit (ctrl+d).
     // Like the host's dialogs, the exit keys clear the search first and close on the next press;
@@ -1776,6 +1802,7 @@ export default function SessionBrowser(props: PageProps) {
         ['open', 'enter'],
         ['peek', 'space'],
         ['open PR', shortcut('super-sessions.open.ref', 'ctrl+g')],
+        ['new', shortcut('super-sessions.new', NEW_KEY)],
         ['keys', 'ctrl+/']
       ];
     // The same hints in the same places whatever the state, so the eye learns where each key is;
@@ -1785,6 +1812,7 @@ export default function SessionBrowser(props: PageProps) {
       // Same key and place in every view; only the word follows what ctrl+s does there.
       [memory.view === 'archived' ? 'restore' : 'archive', 'ctrl+s'],
       ['done', DONE_KEY],
+      ['new', shortcut('super-sessions.new', NEW_KEY)],
       ['keys', 'ctrl+/']
     ];
   });

@@ -776,11 +776,14 @@ function windowsServer(handlers = {}) {
   };
 }
 
-/** Starts the GUI on Home with both machines and opens the browser on every project. */
-async function openOnBoth(windowsHandlers) {
+/**
+ * Starts the GUI on Home with both machines and opens the browser on every project. `options`
+ * go to the fake window context (see `createContext` in harness.mjs).
+ */
+async function openOnBoth(windowsHandlers, options = {}) {
   const local = fixtureServer();
   const windows = windowsServer(windowsHandlers);
-  gui = await startGui({ servers: [local, windows] });
+  gui = await startGui({ servers: [local, windows], ...options });
   await gui.command('browse').run();
   await until(() => row('ses_win') && row('ses_busy'), 'both machines');
   return { local, windows };
@@ -975,6 +978,43 @@ test("Add project closes the browser and opens the app's folder picker on the ma
   pressInPicker({ key: 'o', metaKey: true });
   assert.deepEqual(gui.projects, [{ server: server.id, title: 'Open project' }]);
   assert.ok(gui.dialogs.every((dialog) => !dialog.container.isConnected));
+});
+
+test("+ opens a new session with the search in the picked project's draft, on its machine", async () => {
+  // `tab.new` is the app's own "New session" command (NEW_TAB_COMMAND in src/host/gui.ts).
+  await openOnBoth(undefined, { commands: ['tab.new'] });
+  const type = (text) => {
+    search().value = text;
+    search().dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const closed = () => gui.dialogs.every((dialog) => !dialog.container.isConnected);
+
+  pickProject('project:winproj');
+  await until(() => listed().join() === 'ses_win', "the Windows project's sessions");
+  type('fix the cache');
+  document.querySelector('[aria-label="New session from the search"]').click();
+  assert.deepEqual(gui.drafts, [
+    { server: WINDOWS_ID, directory: 'C:\\Users\\me\\installer', prompt: 'fix the cache' }
+  ]);
+  assert.deepEqual(gui.ran, []);
+  assert.ok(closed());
+
+  // On Home with All only the app knows where its next session goes: its own command opens the
+  // draft, which no plugin API can type into, so the search waits on the clipboard.
+  await gui.command('browse').run();
+  await until(() => row('ses_busy'), 'the browser again');
+  type('fix the cache');
+  // `alt+n` is a dead key on macOS, so the browser matches it by its code.
+  press({ key: 'Dead', code: 'KeyN', altKey: true });
+  assert.deepEqual(gui.ran, ['tab.new']);
+  assert.equal(gui.drafts.length, 1);
+  assert.ok(closed());
+  await until(() => gui.copied.length > 0, 'the copied search');
+  assert.deepEqual(gui.copied, ['fix the cache']);
+  await until(
+    () => gui.toasts.at(-1)?.title === 'Search copied. Paste it in the new session.',
+    'the paste hint'
+  );
 });
 
 test('a machine without the server plugin lists its sessions bare, the others keep theirs', async () => {

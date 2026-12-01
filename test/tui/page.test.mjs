@@ -701,6 +701,32 @@ test('ctrl+b forks the selected session before the picked prompt and opens the f
   assert.equal(command('ctrl+b').enabled(), false);
 });
 
+test('ctrl+n starts a new session with the search in its prompt, where the host puts it', async () => {
+  const terminal = await host();
+  // The host's "New session" goes Home at the location `session.new_location` picks.
+  const location = { directory: '/repo/.worktrees/cache' };
+  terminal.context.keymap.dispatch = (id, input) => {
+    terminal.dispatched.push([id, input]);
+    if (id === 'session.new') terminal.navigate({ type: 'home', location });
+  };
+  const rendered = await openBrowser(terminal);
+  await eventually(rendered, (frame) => frame.includes('Mastra build'));
+  await rendered.mockInput.typeText('fix the cache');
+  await eventually(rendered, (frame) => frame.includes('fix the cache'));
+
+  terminal.layers
+    .flatMap((layer) => layer.commands ?? [])
+    .find((command) => command.bind === 'ctrl+n')
+    .run();
+  await eventually(rendered, (frame) => !frame.includes('Search sessions'));
+  assert.deepEqual(terminal.dispatched, [['session.new', undefined]]);
+  assert.deepEqual(terminal.route(), {
+    type: 'home',
+    location,
+    prompt: { text: 'fix the cache', files: [], agents: [], skills: [], pasted: [] }
+  });
+});
+
 // Unlinking asks for no confirmation, so the key must act only on the Work links; on the list `d`
 // is a letter of the search.
 test('d and delete in the Work links unlink the selected ref, and the next ref takes the selection', async () => {
