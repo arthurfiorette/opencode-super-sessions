@@ -1689,7 +1689,9 @@ export default function SessionBrowser(props: PageProps) {
       return cli.session.scrollbar && lines().length > listHeight();
     },
     ref: (value: BoxRenderable) => {
-      slider = new SliderRenderable(context.renderer, {
+      // The box's own context, not `context.renderer`: from OpenTUI 0.9.12 the CliRenderer type
+      // no longer satisfies RenderContext under exactOptionalPropertyTypes (`selectionBg`).
+      slider = new SliderRenderable(value.ctx, {
         orientation: 'vertical',
         width: 1,
         height: '100%',
