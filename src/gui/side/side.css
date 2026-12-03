@@ -186,12 +186,6 @@
   color: var(--v2-text-text-base);
 }
 
-.ss-working-toggle:focus-visible,
-.ss-working-row:focus-visible {
-  outline: 2px solid var(--v2-border-border-focus);
-  outline-offset: -2px;
-}
-
 .ss-working-label {
   min-width: 0;
   overflow: hidden;
@@ -262,6 +256,12 @@
 
 .ss-working-row[data-state="active"] {
   background: var(--v2-overlay-simple-overlay-pressed);
+}
+
+.ss-working-toggle:focus-visible,
+.ss-working-row:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: -2px;
 }
 
 .ss-working-line {
