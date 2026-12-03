@@ -55,24 +55,24 @@
     "test-types": "tsc --noEmit && tsc --noEmit -p tsconfig.gui.json"
   },
   "dependencies": {
-    "@opencode/client": "2.4.0",
-    "@opencode/plugin": "2.4.0",
-    "@opencode/theme": "2.4.0",
+    "@opencode/client": "2.4.4",
+    "@opencode/plugin": "2.4.4",
+    "@opencode/theme": "2.4.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@arthurfiorette/biomejs-config": "^2.0.1",
-    "@biomejs/biome": "^2.6.7",
+    "@biomejs/biome": "^2.6.9",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@opencode/sdk": "2.4.0",
-    "@opentui/core": "0.9.4",
-    "@opentui/solid": "0.9.4",
+    "@opencode/sdk": "2.4.4",
+    "@opentui/core": "0.9.12",
+    "@opentui/solid": "0.9.12",
     "@types/node": "^24.19.2",
     "effect": "4.1.0",
-    "solid-js": "1.9.19",
+    "solid-js": "1.9.20",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "vite-plugin-solid": "^2.11.17"
   },
   "peerDependencies": {
