@@ -6,12 +6,14 @@ updates:
       interval: weekly
     groups:
       opencode:
-        # effect must match the exact version @opencode/plugin depends on: the Desktop app hands
-        # the GUI bundle that effect, and the GUI tests hand it this one in its place.
         patterns:
           - '@opencode/*'
-          - 'effect'
     ignore:
+      # effect must match the exact version @opencode/plugin depends on: the Desktop app hands
+      # the GUI bundle that effect, and the GUI tests hand it this one in its place. Dependabot
+      # would bump it to effect's latest instead, so it moves by hand with the @opencode/* group,
+      # to the version `npm view @opencode/plugin@<version> dependencies.effect` lists.
+      - dependency-name: 'effect'
       # OpenTUI must match the exact version @opencode/theme depends on, or the theme's types and
       # native scene stop lining up. Bump it by hand with the @opencode/* group, to the version
       # `npm view @opencode/theme@<version> dependencies` lists; compat.yml tests that pairing.
