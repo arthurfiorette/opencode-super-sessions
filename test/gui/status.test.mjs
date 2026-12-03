@@ -266,6 +266,51 @@ test('the Work section lists the work and the checks that failed, each opening i
   assert.deepEqual(gui.opened, ['https://ci.example/lint']);
 });
 
+// Titles beside numbers of different widths started at different places down the list.
+test('a Work item puts its number and badges over its title, and a closed issue under its PR', async () => {
+  const view = viewOf({
+    links: [
+      { ref: top, source: 'agent', linkedAt: 2 },
+      { ref: bug, source: 'manual', linkedAt: 1 }
+    ],
+    states: {
+      [key(top)]: state(top, {
+        status: 'open',
+        stack: { number: 7, position: 2, size: 3 },
+        review: failing,
+        closes: [bug]
+      }),
+      [key(bug)]: state(bug, { status: 'open' })
+    },
+    urls: [
+      { url: 'https://linear.app/acme/issue/COR-1466/fix-login', source: 'manual', linkedAt: 3 }
+    ]
+  });
+  const { session } = await start(() => view);
+  const panel = gui.panel('sessions', session);
+  const items = await until(() => {
+    const found = [...panel.container.querySelectorAll('.ss-work-item')];
+    return found.length === 3 && found;
+  }, 'the Work items');
+  const [pull, closes, link] = items;
+
+  const meta = pull.querySelector('.ss-work-meta');
+  assert.equal(meta.querySelector('.ss-ref-number').textContent, '#101');
+  assert.ok(meta.querySelector('.ss-ref-stack'));
+  assert.ok(meta.querySelector('.ss-badge'));
+  assert.equal(meta.textContent.includes('Title 101'), false);
+  const title = pull.querySelector('.ss-work-title');
+  assert.equal(title.textContent, 'Title 101');
+  assert.equal(meta.nextElementSibling, title);
+  title.click();
+  assert.deepEqual(gui.opened, [pageOf(top)]);
+
+  assert.ok(closes.hasAttribute('data-closes'));
+  assert.equal(closes.querySelector('.ss-work-title').textContent, 'Title 55');
+  assert.equal(link.querySelector('.ss-work-meta').textContent, 'COR-1466');
+  assert.equal(link.hasAttribute('data-closes'), false);
+});
+
 test('unlinking asks first, then unlinks on the server and the item leaves the list', async () => {
   let view = full;
   const unlinked = [];

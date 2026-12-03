@@ -1,20 +1,13 @@
 import { usePlugin } from '@opencode/plugin/gui';
 import { createMemo, createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
-import { checkMark, hasListedChecks, listedChecks, openBadges, refUrl } from '../../refs/look.js';
+import { checkMark, hasListedChecks, listedChecks, refUrl } from '../../refs/look.js';
 import { type Ref, refKey } from '../../refs/ref.js';
 import { checksPage, openReview, type WorkLine, workLines } from '../../refs/work.js';
 import { linkLabel } from '../../refs/work-link.js';
 import type { SessionRefView } from '../../rpc.js';
 import { useOpenUrl } from '../links.js';
 import { Octicon } from '../octicons.js';
-import {
-  ExternalLink,
-  octiconOf,
-  RefBadges,
-  RefLine,
-  toneClass,
-  WorkLinkLine
-} from '../ref-view.js';
+import { ExternalLink, octiconOf, RefLine, toneClass, WorkLinkLine } from '../ref-view.js';
 import type { RefsStore, SessionTarget } from '../refs-store.js';
 import { refLabel, type WorkActions, type WorkItem, workActions } from './actions.js';
 import { createPullDetails } from './details.js';
@@ -114,8 +107,9 @@ interface LineProps {
 }
 
 /**
- * One line of the list: a ref with its status line and failed checks, a work link, or a label,
- * each with its actions.
+ * One item of the list, each with its actions: a ref or a work link as a meta line (state glyph,
+ * number or id, stack place, review and CI badges) over its title, then a pull request's failed
+ * checks; or the label over mentioned refs.
  */
 function Line(props: LineProps): JSX.Element {
   const ctx = usePlugin();
@@ -129,25 +123,30 @@ function Line(props: LineProps): JSX.Element {
       url: line.link.url,
       label: linkLabel(line.link.url)
     };
+    // A link without an id shows its title in the id's place, so it has no title line.
+    const title = line.link.name === undefined ? undefined : line.link.title;
     return (
       <li class="ss-work-item">
-        <WorkLinkLine link={line.link} wrap />
+        <div class="ss-work-meta">
+          <WorkLinkLine link={line.link} titled={false} />
+        </div>
+        <Show when={title}>
+          {(text) => (
+            <ExternalLink class="ss-work-title" url={line.link.url}>
+              {text()}
+            </ExternalLink>
+          )}
+        </Show>
         <Show when={props.actions}>
           {(actions) => <RowActions item={item} actions={actions()} />}
         </Show>
       </li>
     );
   }
-  // A pull request's status and failed checks draw under its own line, in its block, below.
+  // A pull request's badges and failed checks draw in its own block, below.
   if (line.kind === 'status') return null;
   const ref = line.ref;
   const state = () => props.view?.states[refKey(ref)];
-  /** Whether the line has its second, status line: an open or draft one with any to show. */
-  const status = () => {
-    const current = state();
-    if (current?.status !== 'open' && current?.status !== 'draft') return false;
-    return current.stack !== undefined || openBadges(current, true).length > 0;
-  };
   const failed = () =>
     hasListedChecks(openReview(state())) ? listedChecks(props.details(refKey(ref))?.checks) : [];
   const item = (): WorkItem => ({
@@ -155,15 +154,19 @@ function Line(props: LineProps): JSX.Element {
     url: refUrl(ref, state()),
     label: refLabel(ref)
   });
-  // The glyph and number take the first column; the title, the status line and the failed checks
-  // share the second, so each starts where the title does (status.css).
+  // The meta line carries the state, number, stack and badges; the title takes the whole width
+  // under it, so every title starts at the same place whatever the number's width (status.css).
   return (
-    <li class="ss-work-item ss-work-ref">
-      <RefLine item={ref} state={state()} wrap badged={false} stacked={false} />
-      <Show when={status()}>
-        <div class="ss-work-status" data-work-status={refKey(ref)}>
-          <RefBadges state={state()} stacked badged counts />
-        </div>
+    <li class="ss-work-item ss-work-ref" data-closes={line.closes ? '' : undefined}>
+      <div class="ss-work-meta">
+        <RefLine item={ref} state={state()} titled={false} />
+      </div>
+      <Show when={state()?.title}>
+        {(title) => (
+          <ExternalLink class="ss-work-title" url={refUrl(ref, state())}>
+            {title()}
+          </ExternalLink>
+        )}
       </Show>
       <Show when={failed().length > 0}>
         <ul class="ss-work-checks">

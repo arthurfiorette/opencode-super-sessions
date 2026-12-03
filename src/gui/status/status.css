@@ -35,61 +35,79 @@
   margin-bottom: 8px;
 }
 
-/* The app's secondary text (12px on the compact 16px line), so a title that wraps stays a block
-   of short lines beside the glyph and number. */
+/* The app's secondary text (12px on the compact 16px line) for the meta line and the checks. */
 .ss-work {
   font-size: 12px;
   line-height: var(--line-height-compact, 16px);
 }
 
-/* A Work line is a two-column grid: the glyph and number, then the title, which wraps under
-   itself and so keeps nearly the whole width. The link's own box drops out of the layout
-   (`display: contents`) so its two parts become the grid's cells; the status line and the failed
-   checks go in the title's column, so they start where it does. */
+.ss-work .ss-work-list {
+  gap: 12px;
+}
+
+/* A Work item is a block of full-width lines: the meta line, the title under it, then the failed
+   checks. A two-column layout started each title after a number of its own width, so titles of
+   `#123` and `COR-1705` began at different places. */
 .ss-work-item {
   position: relative;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 4px;
-  row-gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
-.ss-work-item > .ss-ref {
-  display: contents;
+/* An issue a pull request closes hangs under it, inset behind a faint rule, so it reads as part
+   of that pull request rather than as work of its own. */
+.ss-work-item[data-closes] {
+  margin-top: -6px;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--v2-border-border-base);
 }
 
-.ss-work-item > .ss-ref > .ss-ref-mark {
-  grid-column: 1;
-  align-self: start;
-}
-
-.ss-work-item > .ss-ref > .ss-ref-title {
-  grid-column: 2;
-  color: var(--v2-text-text-base);
-}
-
-/* The second line of an open or draft pull request, and its failed checks: the app's 11px
-   secondary text, muted, in the title's column. */
-.ss-work-status,
-.ss-work-checks {
-  grid-column: 2;
-  font-size: 11px;
-  line-height: 14px;
-}
-
-.ss-work-status {
+/* The state glyph and number in the state's color, then the stack place and the badges, muted
+   and a little apart from each other, so the line reads as labels before the title. */
+.ss-work-meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
+  min-width: 0;
   color: var(--v2-text-text-muted);
 }
 
-/* The row's buttons float over the block's top right on a small patch of the surface the list
-   sits on (`--ss-work-bg`, set by the preview and the side tab), so the title's end under them
-   does not show through the icons, and showing them on hover or focus never reflows the text.
-   Reserving their width on hover instead would rewrap the title on every hover. */
+.ss-work-meta > .ss-ref {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.ss-work-meta .ss-ref-number {
+  font-weight: 500;
+}
+
+/* The title is the item's main line: the app's 13px medium row title (the Working rows'
+   `.ss-working-title`), wrapping over the whole width. */
+.ss-work-title {
+  min-width: 0;
+  color: var(--v2-text-text-base);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.ss-work-title[href] {
+  cursor: pointer;
+}
+
+.ss-work-title[href]:hover {
+  text-decoration: underline;
+}
+
+.ss-work-checks {
+  margin-top: 2px;
+}
+
+/* The item's buttons float over the meta line's right end on a small patch of the surface the
+   list sits on (`--ss-work-bg`, set by the preview and the side tab), so badges under them do not
+   show through the icons, and showing them on hover or focus never reflows the text. */
 .ss-work-actions {
   position: absolute;
   top: -4px;

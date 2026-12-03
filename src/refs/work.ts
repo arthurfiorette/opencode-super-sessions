@@ -39,14 +39,15 @@ export function checksPage(ref: Ref, state: RefState | undefined): string {
  */
 export type WorkLine =
   | { kind: 'label'; text: string }
-  | { kind: 'ref'; ref: Ref }
+  /** `closes` marks an issue listed under the pull request that closes it. */
+  | { kind: 'ref'; ref: Ref; closes?: true }
   | { kind: 'status'; ref: Ref }
   | { kind: 'link'; link: ShownLink };
 
 /**
  * Tracked refs: pull requests in the rows' order (see `pullRequests`), so an open one is always
  * above the merged and closed ones, each followed by its status line when it has one and the
- * issues it closes right under it, in the same columns; then the other tracked issues, then work
+ * issues it closes right under it, marked `closes`; then the other tracked issues, then work
  * links, newest first, then mentioned refs under a label. Each ref and link appears once, so its
  * key names its row.
  */
@@ -71,7 +72,7 @@ export function workLines(view: SessionRefView): WorkLine[] {
     for (const [issueKey, ref] of closes) {
       if (nestedKeys.has(issueKey)) continue;
       nestedKeys.add(issueKey);
-      lines.push({ kind: 'ref', ref });
+      lines.push({ kind: 'ref', ref, closes: true });
     }
   }
   for (const ref of tracked) {

@@ -157,15 +157,8 @@ export interface RefLineProps {
   readonly counts?: boolean;
   /** Draws a stacked pull request's place in its stack. Defaults to true. */
   readonly stacked?: boolean;
-  /** Wraps a long title onto more lines under itself instead of cutting it. Defaults to false. */
-  readonly wrap?: boolean;
   /** A line inside a row: a link only once the pointer rested on it (`ExternalLink`). */
   readonly dwell?: boolean;
-}
-
-/** The class of a ref or work link line, which wraps its title when `wrap` is set. */
-function lineClass(base: string, wrap: boolean | undefined): string {
-  return wrap === true ? `${base} ss-ref-wrap` : base;
 }
 
 /**
@@ -180,7 +173,7 @@ export function RefLine(props: RefLineProps) {
   const color = () => refColor(colors, status(), ctx.appearance.mode());
   return (
     <ExternalLink
-      class={lineClass('ss-ref', props.wrap)}
+      class="ss-ref"
       url={refUrl(props.item, props.state)}
       title={props.state?.title}
       dwell={props.dwell}
@@ -257,8 +250,6 @@ export interface WorkLinkLineProps {
   readonly link: ShownLink;
   /** Draws the title after the id. Defaults to true; a link without an id always shows it. */
   readonly titled?: boolean;
-  /** Wraps a long title onto more lines under itself instead of cutting it. Defaults to false. */
-  readonly wrap?: boolean;
   /** A line inside a row: a link only once the pointer rested on it (`ExternalLink`). */
   readonly dwell?: boolean;
 }
@@ -272,7 +263,7 @@ export function WorkLinkLine(props: WorkLinkLineProps) {
   const titled = () => (props.titled ?? true) || props.link.name === undefined;
   return (
     <ExternalLink
-      class={lineClass('ss-ref ss-work-link', props.wrap)}
+      class="ss-ref ss-work-link"
       url={props.link.url}
       title={LINK_PROVIDER_NAMES[props.link.provider]}
       dwell={props.dwell}
