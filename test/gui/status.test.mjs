@@ -311,6 +311,47 @@ test('a Work item puts its number and badges over its title, and a closed issue 
   assert.equal(link.hasAttribute('data-closes'), false);
 });
 
+test('an open pull request ends its Work meta line with its lines added and removed', async () => {
+  const view = viewOf({
+    links: [
+      { ref: top, source: 'agent', linkedAt: 2 },
+      { ref: merged, source: 'manual', linkedAt: 1 }
+    ],
+    states: {
+      [key(top)]: state(top, { status: 'open', review: failing, additions: 3368, deletions: 43 }),
+      [key(merged)]: state(merged, { status: 'merged', additions: 12, deletions: 4 })
+    }
+  });
+  const { session } = await start(() => view);
+  const panel = gui.panel('sessions', session);
+  const [header] = gui.slot('session.header', {
+    session,
+    screen: {},
+    active: true,
+    compact: false
+  });
+  const metas = await until(() => {
+    const found = [...panel.container.querySelectorAll('.ss-work-meta')];
+    return found.length === 2 && found;
+  }, 'the Work items');
+  const [open, done] = metas;
+
+  // After the review and CI badges, compact, each half in its tone, the exact count on hover.
+  const badges = [...open.querySelectorAll('.ss-badge')];
+  const [added, removed] = badges.slice(-2);
+  assert.ok(badges.length > 2);
+  assert.deepEqual([added.textContent, removed.textContent], ['+3.3k', '\u221243']);
+  assert.ok(added.classList.contains('ss-tone-success'));
+  assert.ok(removed.classList.contains('ss-tone-error'));
+  assert.ok(added.title.includes('3368'));
+  // Finished work, and the denser header, leave it out.
+  assert.equal(done.querySelector('.ss-ref-number').textContent, '#90');
+  assert.equal(/[+\u2212]\d/.test(done.textContent), false);
+  await until(() => numbers(header.container).length > 0, 'the header refs');
+  assert.ok(header.container.querySelector('.ss-badge'));
+  assert.equal(header.container.querySelector('.ss-badge-additions'), null);
+});
+
 test('unlinking asks first, then unlinks on the server and the item leaves the list', async () => {
   let view = full;
   const unlinked = [];

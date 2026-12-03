@@ -1,5 +1,5 @@
 import type { SessionRefView } from '../rpc.js';
-import { refUrl } from './look.js';
+import { diffBadges, refUrl } from './look.js';
 import { type Ref, type RefReview, type RefState, refKey } from './ref.js';
 import { pullRequests, type ShownLink, trackedRefs, workLinks } from './summary.js';
 
@@ -14,10 +14,11 @@ export function openReview(state: RefState | undefined): RefReview | undefined {
 
 /**
  * Whether the lines under an open pull request have something to show: a review verdict, a CI
- * result, merge conflicts or unresolved threads for the icon line, which failing checks always
- * come with.
+ * result, merge conflicts, unresolved threads or the lines added and removed for the icon line,
+ * which failing checks always come with.
  */
 export function hasWorkStatus(state: RefState | undefined): boolean {
+  if (diffBadges(state).length > 0) return true;
   const review = openReview(state);
   if (review === undefined) return false;
   return (

@@ -108,8 +108,8 @@ interface LineProps {
 
 /**
  * One item of the list, each with its actions: a ref or a work link as a meta line (state glyph,
- * number or id, stack place, review and CI badges) over its title, then a pull request's failed
- * checks; or the label over mentioned refs.
+ * number or id, stack place, review and CI badges, an open pull request's lines added and
+ * removed) over its title, then a pull request's failed checks; or the label over mentioned refs.
  */
 function Line(props: LineProps): JSX.Element {
   const ctx = usePlugin();
@@ -159,7 +159,7 @@ function Line(props: LineProps): JSX.Element {
   return (
     <li class="ss-work-item ss-work-ref" data-closes={line.closes ? '' : undefined}>
       <div class="ss-work-meta">
-        <RefLine item={ref} state={state()} titled={false} />
+        <RefLine item={ref} state={state()} titled={false} diff />
       </div>
       <Show when={state()?.title}>
         {(title) => (

@@ -23,5 +23,7 @@ export const en = {
   'badge.checksCancelled': 'Checks cancelled',
   'badge.counts': 'Checks passed',
   'badge.conflicts': 'Merge conflicts',
-  'badge.threads': 'Unresolved review threads'
+  'badge.threads': 'Unresolved review threads',
+  'badge.additions': 'Lines added: {{count}}',
+  'badge.deletions': 'Lines removed: {{count}}'
 } as const;

@@ -81,6 +81,11 @@
   font-weight: 500;
 }
 
+/* `+120 −30` reads as one figure, as on GitHub, so its halves sit closer than the badges. */
+.ss-work-meta .ss-badge-deletions {
+  margin-inline-start: -4px;
+}
+
 /* The title is the item's main line: the app's 13px medium row title (the Working rows'
    `.ss-working-title`), wrapping over the whole width. */
 .ss-work-title {

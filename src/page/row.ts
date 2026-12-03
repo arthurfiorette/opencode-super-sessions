@@ -3,7 +3,7 @@ import { MouseButton, type MouseEvent, type RGBA } from '@opentui/core';
 import { jsx } from '@opentui/solid/jsx-runtime';
 import type { JSX } from 'solid-js';
 import type { Options } from '../config.js';
-import { type Badge, openBadges, reviewBadges } from '../refs/look.js';
+import { type Badge, diffBadges, openBadges, reviewBadges } from '../refs/look.js';
 import { type Ref, type RefReview, type RefState, refKey, refNumber } from '../refs/ref.js';
 import { ROW_PRS, rowRefs, type ShownLink, workLinks } from '../refs/summary.js';
 import type { SessionRefView } from '../rpc.js';
@@ -131,6 +131,11 @@ export function stateBadges(
   counts = true
 ): Segment[] {
   return openBadges(state, counts).map(segmentOf(theme));
+}
+
+/** An open pull request's ` +120 −30` as {@link diffBadges} decides it, or none. */
+export function diffSegments(state: RefState | undefined, theme: ResolvedTheme): Segment[] {
+  return diffBadges(state).map(segmentOf(theme));
 }
 
 /** Draws a {@link Badge} as one segment: its glyph, then its text, after a space. */

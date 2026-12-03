@@ -19,7 +19,7 @@ import { clickLink } from './link.js';
 import { type createMarquee, marqueeText } from './marquee.js';
 import { checkLook, hasListedChecks, listedChecks } from './page/checks.js';
 import { linkColor, linkIcon, refColor, refIcon, stackText } from './page/icons.js';
-import { badgeSegments, cells, fitText } from './page/row.js';
+import { badgeSegments, cells, diffSegments, fitText } from './page/row.js';
 import {
   type PullCheck,
   type PullDetails,
@@ -105,10 +105,12 @@ export function createFailedChecks(input: {
 
 /**
  * The lines under an open pull request in a Work section, indented by one icon slot: the review,
- * conflict and thread icons without words or check counts (see {@link badgeSegments}), then the
- * checks that failed or wait for an action (see {@link listedChecks}), at most five and then
- * `+N more`. The first check shares the icons' line and the rest line up under it, so the CI
- * icon shows only while no check is listed, since each check carries its own. Cancelled checks
+ * conflict and thread icons without words or check counts (see {@link badgeSegments}) and the
+ * lines added and removed (`+120 −30`, {@link diffSegments}), then the checks that failed or wait
+ * for an action (see {@link listedChecks}), at most five and then `+N more`. The first check
+ * shares the icons' line and the rest line up under it, so the CI icon shows only while no check
+ * is listed, since each check carries its own, and so do the lines added and removed, which
+ * would push every check name right. Cancelled checks
  * are counted on the rows, never listed. The icons sit here rather than on the pull request's
  * line so a narrow sidebar keeps room for the title. A listed check links to its page and
  * `+N more` to the pull request's checks page; a click opens them and a ctrl+click copies them,
@@ -129,10 +131,15 @@ export function workStatus(input: {
   const room = () => Math.floor(input.width()) - ICON;
   const failed = () => (hasListedChecks(review()) ? listedChecks(input.details()?.checks) : []);
   // Each badge starts with its separating space, which the line's first one does not need. A gap
-  // of two cells parts the icons from a first check on their line.
+  // of two cells parts the icons from a first check on their line. The lines added and removed
+  // end the icons only while no check is listed: beside the column of checks they would push
+  // every check name right and cut it in a narrow sidebar.
   const icons = () => {
     const listed = failed().length > 0;
-    const badges = badgeSegments(review(), theme(), false, !listed).map((segment, index) =>
+    const badges = [
+      ...badgeSegments(review(), theme(), false, !listed),
+      ...(listed ? [] : diffSegments(input.state(), theme()))
+    ].map((segment, index) =>
       index === 0 ? { ...segment, text: segment.text.trimStart() } : segment
     );
     return listed && badges.length > 0

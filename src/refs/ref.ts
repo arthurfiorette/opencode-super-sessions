@@ -168,7 +168,12 @@ export const refStateSchema = z.strictObject({
       position: z.number().int().positive(),
       size: z.number().int().positive()
     })
-    .optional()
+    .optional(),
+  // Pull requests only: lines added and removed by the whole change, GitHub only (see the
+  // Providers section of CONTRIBUTING.md for why GitLab gives none). Optional, so states cached
+  // before these existed stay valid.
+  additions: z.number().int().nonnegative().optional(),
+  deletions: z.number().int().nonnegative().optional()
 });
 
 /**

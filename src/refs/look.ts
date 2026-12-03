@@ -203,11 +203,14 @@ export function ciMark(checks: NonNullable<RefReview['checks']>): Mark {
  * - `counts`: `passed/total`, muted, when not every check passed.
  * - `conflicts`: the branch conflicts with its base.
  * - `threads`: unresolved review threads, with their count.
+ * - `additions` / `deletions`: the lines the pull request adds and removes, text only, with the
+ *   exact `count` for a tooltip, since the text may be compacted (see {@link compactCount}).
  */
 export interface Badge {
-  kind: 'review' | 'ci' | 'counts' | 'conflicts' | 'threads';
+  kind: 'review' | 'ci' | 'counts' | 'conflicts' | 'threads' | 'additions' | 'deletions';
   icon?: LookIcon;
   text?: string;
+  count?: number;
   tone: Tone;
 }
 
@@ -264,8 +267,42 @@ export function pullTone(review: RefReview | undefined): Exclude<Tone, 'muted'> 
   return 'success';
 }
 
-/** {@link reviewBadges} for a ref's state, or none unless it is an open or draft pull request. */
-export function openBadges(state: RefState | undefined, counts = true): Badge[] {
+/**
+ * A line count in at most five characters, so a large pull request does not push the badges
+ * before it off a narrow line: `999`, then `1.2k` (rounded down, so it never overstates), `12k`,
+ * `1.2M`.
+ */
+export function compactCount(count: number): string {
+  if (count < 1000) return `${count}`;
+  const [unit, size] = count < 1_000_000 ? ['k', 1000] : ['M', 1_000_000];
+  const scaled = count / size;
+  if (scaled >= 10) return `${Math.floor(scaled)}${unit}`;
+  return `${Math.floor(scaled * 10) / 10}${unit}`;
+}
+
+/**
+ * An open or draft pull request's lines added and removed, as GitHub writes them: `+120` in the
+ * success tone, then `−30` with a real minus sign in the error tone. None for any other ref, or
+ * while the forge gave no counts (GitLab, states cached before them). Merged and closed pull
+ * requests leave it out: the size of finished work says nothing the user still acts on.
+ */
+export function diffBadges(state: RefState | undefined): Badge[] {
   const open = state?.status === 'open' || state?.status === 'draft';
-  return open ? reviewBadges(state.review, counts) : [];
+  if (!open || state.additions === undefined || state.deletions === undefined) return [];
+  const { additions, deletions } = state;
+  return [
+    { kind: 'additions', text: `+${compactCount(additions)}`, count: additions, tone: 'success' },
+    { kind: 'deletions', text: `\u2212${compactCount(deletions)}`, count: deletions, tone: 'error' }
+  ];
+}
+
+/**
+ * {@link reviewBadges} for a ref's state, or none unless it is an open or draft pull request.
+ * `diff` adds {@link diffBadges} at the end; only the Work lists ask for it, since the header,
+ * the pill and the browser rows have no room.
+ */
+export function openBadges(state: RefState | undefined, counts = true, diff = false): Badge[] {
+  const open = state?.status === 'open' || state?.status === 'draft';
+  if (!open) return [];
+  return [...reviewBadges(state.review, counts), ...(diff ? diffBadges(state) : [])];
 }

@@ -26,7 +26,7 @@ const STACK_FIELDS = 'stack { number size } stackEntry { position }';
 
 const snapshotFragments = (stacks: boolean) => `
 fragment PullRequestFields on PullRequest {
-  state isDraft title url mergedAt closedAt updatedAt reviewDecision headRefOid mergeable${stacks ? ` ${STACK_FIELDS}` : ''}
+  state isDraft title url mergedAt closedAt updatedAt reviewDecision headRefOid mergeable additions deletions${stacks ? ` ${STACK_FIELDS}` : ''}
   closingIssuesReferences(first: 10) { nodes { number repository { nameWithOwner } } }
   latestReviews(first: 20) { nodes { state } }
   reviewThreads(first: 100) { totalCount nodes { isResolved } }
@@ -330,6 +330,7 @@ export function parseSnapshotResponse(
     const review = isPullRequest ? reviewOf(node, status) : undefined;
     const headSha = isPullRequest ? commitSha(node.headRefOid) : undefined;
     const stack = isPullRequest ? stackOf(node) : undefined;
+    const diff = isPullRequest ? diffOf(node) : undefined;
     const state: RefState = {
       status,
       title: node.title,
@@ -342,10 +343,22 @@ export function parseSnapshotResponse(
         : { closedBy: linkedRefs(node.closedByPullRequestsReferences, candidate.host, 'pr') }),
       ...(review ? { review } : {}),
       ...(headSha === undefined ? {} : { headSha }),
-      ...(stack === undefined ? {} : { stack })
+      ...(stack === undefined ? {} : { stack }),
+      ...diff
     };
     return { ref, state };
   });
+}
+
+/** A pull request's lines added and removed, or undefined unless GitHub gave both counts. */
+function diffOf(
+  node: Record<string, unknown>
+): Pick<RefState, 'additions' | 'deletions'> | undefined {
+  const { additions, deletions } = node;
+  if (![additions, deletions].every((value) => Number.isSafeInteger(value) && Number(value) >= 0)) {
+    return undefined;
+  }
+  return { additions: Number(additions), deletions: Number(deletions) };
 }
 
 /** A pull request's place in its stack, or undefined when it is in none. */

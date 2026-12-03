@@ -157,6 +157,11 @@ export interface RefLineProps {
   readonly counts?: boolean;
   /** Draws a stacked pull request's place in its stack. Defaults to true. */
   readonly stacked?: boolean;
+  /**
+   * Draws an open pull request's lines added and removed after the badges. Defaults to false:
+   * only the Work list has room for it.
+   */
+  readonly diff?: boolean;
   /** A line inside a row: a link only once the pointer rested on it (`ExternalLink`). */
   readonly dwell?: boolean;
 }
@@ -191,6 +196,7 @@ export function RefLine(props: RefLineProps) {
         stacked={props.stacked ?? true}
         badged={props.badged ?? true}
         counts={props.counts ?? true}
+        diff={props.diff ?? false}
       />
       <Show when={(props.titled ?? true) && props.state?.title}>
         {(title) => <span class="ss-ref-title">{title()}</span>}
@@ -208,11 +214,14 @@ export interface RefBadgesProps {
   readonly badged: boolean;
   /** Draws `passed/total` among the badges. */
   readonly counts: boolean;
+  /** Draws an open pull request's lines added and removed after the badges. */
+  readonly diff: boolean;
 }
 
 /**
- * A pull request's stack place, then the review and CI badges of an open one, in the shared
- * order (`openBadges`). Nothing for an issue or a pull request without either.
+ * A pull request's stack place, then the review and CI badges of an open one and, with `diff`,
+ * its lines added and removed, in the shared order (`openBadges`). Nothing for an issue or a pull
+ * request without either.
  */
 export function RefBadges(props: RefBadgesProps) {
   const ctx = usePlugin();
@@ -227,11 +236,11 @@ export function RefBadges(props: RefBadgesProps) {
         )}
       </Show>
       <Show when={props.badged}>
-        <For each={openBadges(props.state, props.counts)}>
+        <For each={openBadges(props.state, props.counts, props.diff)}>
           {(badge) => (
             <span
               class={`ss-badge ss-badge-${badge.kind} ${toneClass(badge.tone)}`}
-              title={ctx.t(`badge.${badge.icon ?? badge.kind}`)}
+              title={ctx.t(`badge.${badge.icon ?? badge.kind}`, { count: badge.count ?? '' })}
             >
               <Show when={badge.icon}>
                 {(icon) => <Octicon name={OCTICONS[icon()]} size={12} />}

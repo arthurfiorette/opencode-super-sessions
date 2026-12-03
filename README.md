@@ -115,7 +115,7 @@ The same plugin adds to OpenCode Desktop 2.4:
 
 The tab is pinned first in the side panel's tab strip of every session, so it stays there when you switch sessions. Open the side panel and pick it, choose Super Sessions from the side panel's `+` menu, or click `+N` in the session header. Drag the panel's edge to resize it, and Desktop remembers that width for this tab.
 
-Most of the tab is the open session's work, under a line such as "Work · 1 PR · 1 link" with the main pull request's state: its pull requests with review, CI, stack and failed checks, the issues they close, other issues, links and mentioned refs. It scrolls on its own when long. You can open, copy, link and unlink work there, and refresh it from GitHub or GitLab. A session that tracks nothing reads "Nothing linked" with a link action.
+Most of the tab is the open session's work, under a line such as "Work · 1 PR · 1 link" with the main pull request's state: its pull requests with review, CI, stack, lines added and removed and failed checks, the issues they close, other issues, links and mentioned refs. It scrolls on its own when long. You can open, copy, link and unlink work there, and refresh it from GitHub or GitLab. A session that tracks nothing reads "Nothing linked" with a link action.
 
 At the bottom, under Pinned, are your pins in order, each with the key that opens it. Click one to open it, or use the button at its end to unpin it. Under that, under Working, are the sessions that need you, from every project on every connected machine, as Desktop's sidebar lists its own Working sessions: first those waiting on a permission or a question, then running ones, then those that finished in the last 24 hours and that you have not looked at since. Each row shows the project's icon and the session's title, then the project, a worktree or branch icon, the server icon when the session is on another machine, the status and the age. The open session's row is marked. Click a row to open its session, and the side tab stays open there when it was open here. The list updates as sessions start, stop, ask and get answered. A pinned session shows only under Pinned, with the same status marks. The Pinned section is hidden while nothing is pinned. Together the two take at most about half the tab, and each scrolls beyond its share. Click "Pinned" or "Working" to collapse it to its header and a count, and the tab remembers that. "All sessions…" opens the session browser.
 
@@ -160,6 +160,8 @@ A session tracks a pull request or issue when:
 - a tracked pull request closes it, such as with `Fixes #123`
 
 A pull request in a [GitHub stack](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs) shows its place after its number, such as `2/4`. A session lists the open pull requests of one stack in stack order, the one on the base branch first, and its merged ones after them in the same order.
+
+In the Work lists of the sidebar, the preview and the Desktop side tab, an open GitHub pull request also shows the lines it adds and removes, such as `+120 −30`. GitLab merge requests do not show them.
 
 Links in the assistant's replies are mentions. They show in the preview and match in search, but never make a session Done.
 

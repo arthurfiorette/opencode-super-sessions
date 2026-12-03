@@ -103,6 +103,12 @@ test('a batch with a missing number and a missing repository still resolves ever
     [counted.state.review?.checksPassed, counted.state.review?.checksTotal],
     [93, 96]
   );
+  // The Work lists draw these as `+3.3k −43`, from the same document.
+  assert.deepEqual(
+    [reviewed.state.additions, reviewed.state.deletions, conflicting.state.deletions],
+    [3368, 43, 0]
+  );
+  assert.equal(issue.state.additions, undefined);
   // The Pull requests view groups by this.
   assert.equal(reviewed.state.updatedAt, Date.UTC(2026, 10, 3, 21, 29, 16));
   // Merged snapshots are never refetched, so they must not carry a review that would go stale.
