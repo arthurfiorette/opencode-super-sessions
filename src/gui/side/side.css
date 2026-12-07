@@ -16,6 +16,10 @@
   --ss-work-bg: var(--v2-background-bg-base);
   display: grid;
   grid-template-rows: minmax(0, auto) 1fr minmax(0, auto) minmax(0, auto);
+  /* One column the tab's width. An implicit column grows to its widest content, such as a long
+     Working title that cuts with an ellipsis, which pushed Work's text and its row buttons past
+     the tab's right edge. */
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   font-size: 13px;
