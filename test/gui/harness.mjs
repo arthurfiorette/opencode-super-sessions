@@ -343,8 +343,11 @@ export function createContext(plugin, options = {}) {
     setLayoutVersion((value) => value + 1);
   };
   const messages = plugin.i18n?.en ?? {};
+  // A key the plugin's catalog lacks goes to the app's dictionary, which answers undefined for a
+  // key it lacks too (packages/app/src/runtime/i18n/language.tsx:333 at v2.4.4), not the key the
+  // plugin docs promise. The app's own keys are not modelled, so any missing key is undefined.
   const translate = (key, params = {}) =>
-    (messages[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name] ?? ''));
+    messages[key]?.replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name] ?? ''));
   const ctx = {
     id: PLUGIN_ID,
     options: options.options ?? {},
@@ -363,7 +366,8 @@ export function createContext(plugin, options = {}) {
     list: (registry) => added.filter((entry) => entry.registry === registry.id).map(read),
     t: translate,
     plural: (key, count, params = {}) =>
-      translate(`${key}.${count === 1 ? 'one' : 'other'}`, { ...params, count }),
+      translate(`${key}.${count === 1 ? 'one' : 'other'}`, { ...params, count }) ??
+      translate(`${key}.other`, { ...params, count }),
     ui: createUi(),
     stores: createStores(plugin, options.stores),
     // The app-wide name of each declared icon, `<plugin id>:<name>`

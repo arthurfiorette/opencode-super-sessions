@@ -41,6 +41,8 @@ export interface PullRow {
 /** A day of the Pull requests view. */
 export interface PullGroup {
   title: string;
+  /** Local midnight of the group's day, so a window can name the day in its own words. */
+  day?: number;
   pulls: PullRow[];
 }
 
@@ -123,7 +125,7 @@ export function groupPulls(rows: readonly PullRow[], now: number): PullGroup[] {
     const title = date === today ? 'Today' : date;
     const last = groups.at(-1);
     if (last?.title === title) last.pulls.push(row);
-    else groups.push({ title, pulls: [row] });
+    else groups.push({ title, day: startOfDay(pullUpdated(row)), pulls: [row] });
   }
   return groups;
 }
@@ -140,6 +142,8 @@ export function layoutPulls(groups: readonly PullGroup[]): Line[] {
 /** A titled run of sessions. */
 export interface Group {
   title?: string;
+  /** Local midnight of a day group's day, so a window can name the day in its own words. */
+  day?: number;
   sessions: SessionInfo[];
 }
 
@@ -301,7 +305,7 @@ function byDay(sessions: SessionInfo[], time: (session: SessionInfo) => number, 
     const title = date === today ? 'Today' : date;
     const last = groups.at(-1);
     if (last?.title === title) last.sessions.push(session);
-    else groups.push({ title, sessions: [session] });
+    else groups.push({ title, day: startOfDay(time(session)), sessions: [session] });
   }
   return groups;
 }

@@ -290,6 +290,40 @@ test('a reopen draws the cached rows at once, before asking the server again', a
   assert.equal(listLoads(client), loads);
 });
 
+// The window's `t` answers undefined for a key no catalog has, so a header named by its date
+// string came out empty and the older days ran together under Today.
+test('every day group has a header: Today, Yesterday, the weekday, then the date', async () => {
+  /** Local noon `days` days back, well inside its day. */
+  const noon = (days) => {
+    const date = new Date(NOW);
+    date.setDate(date.getDate() - days);
+    date.setHours(12, 0, 0, 0);
+    return date.getTime();
+  };
+  const days = [0, 1, 3, 40];
+  const dated = days.map((back) =>
+    session(`ses_day${back}`, `Back ${back}`, { created: noon(back), updated: noon(back) })
+  );
+  const server = fixtureServer({
+    'session.get': ({ sessionID }) => dated.find((item) => item.id === sessionID),
+    'session.list': ({ archived }) => ({ data: archived ? [] : dated })
+  });
+  gui = await startGui({
+    session: { server, id: 'ses_day0', key: `${server.id}\nses_day0`, directory: '/work/widgets' },
+    servers: [server]
+  });
+  await gui.command('browse').run();
+  await until(() => listed().length === days.length, 'every row');
+
+  const headers = [...document.querySelectorAll('[role="listbox"] .ss-group')].map(
+    (group) => group.querySelector('.ss-group-title')?.textContent ?? ''
+  );
+  assert.equal(headers.length, days.length);
+  assert.deepEqual(headers.slice(0, 2), ['Today', 'Yesterday']);
+  assert.match(headers[2], /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day$/);
+  assert.match(headers[3], /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
+});
+
 // Every other test lists a handful of rows, all inside the first window.
 test('a long list draws its first rows at open and every session once scrolled toward', async () => {
   // happy-dom's IntersectionObserver never reports, so this one reports when the test says the

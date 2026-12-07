@@ -54,6 +54,7 @@ export const browserEn = {
   'browser.machine.failed': 'Could not load the sessions on {{machine}}.',
   'browser.machine.offline': '{{machine}} is not connected, so its sessions are not listed.',
   'browser.group.Today': 'Today',
+  'browser.group.Yesterday': 'Yesterday',
   'browser.group.Running': 'Running',
   'browser.group.In messages': 'In messages',
   'browser.untitled': 'Untitled session',

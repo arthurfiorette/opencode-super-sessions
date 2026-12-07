@@ -320,6 +320,21 @@ export function relativeTime(
   return dateFormat(locale, date.getFullYear() !== new Date(now).getFullYear()).format(date);
 }
 
+/**
+ * The catalog's text for `key`, or undefined when no catalog has it. The window's `ctx.t`
+ * documents the key itself for a missing key (packages/plugin/src/gui/core.ts:418 at v2.4.4),
+ * but passes it to the app's dictionary, which answers undefined
+ * (packages/app/src/runtime/plugin/host.tsx:898-905 and
+ * packages/app/src/runtime/i18n/language.tsx:331-333 at v2.4.4). Both count as missing.
+ */
+export function catalogText(
+  t: (key: string) => string | undefined,
+  key: string
+): string | undefined {
+  const text = t(key);
+  return text === undefined || text === key ? undefined : text;
+}
+
 /** Date formats by locale and whether they show the year; a list formats hundreds of dates. */
 const DATE_FORMATS = new Map<string, Intl.DateTimeFormat>();
 

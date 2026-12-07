@@ -22,7 +22,7 @@ import {
   untrack
 } from 'solid-js';
 import { archiveKeepingDate, type KeepActivity } from '../../archive.js';
-import { closeSessionTab } from '../../host/gui.js';
+import { catalogText, closeSessionTab } from '../../host/gui.js';
 import { isBusy, isUnread } from '../../host/session-info.js';
 import {
   keepSelection,
@@ -55,6 +55,8 @@ export type { BrowserView };
  */
 export interface ListGroup {
   readonly title: string | undefined;
+  /** Local midnight of a day group's day, which its header names (see {@link GroupTitle}). */
+  readonly day: number | undefined;
 }
 
 /** Row height in px a skipped group is laid out with until it was drawn once (browser.css). */
@@ -231,21 +233,25 @@ export function createListState(browser: BrowserView, view: () => PageView) {
   const pulls = createMemo(() => browser.pullGroups().flatMap((group) => group.pulls));
   const known = new Map<string, ListGroup>();
   /** The group object of a title in a list (`sessions` or `pulls`), the same on every publish. */
-  const groupOf = (list: string, title: string | undefined): ListGroup => {
+  const groupOf = (list: string, title: string | undefined, day?: number): ListGroup => {
     const key = `${list}\n${title ?? ''}`;
     let found = known.get(key);
     if (found === undefined) {
-      found = { title };
+      found = { title, day };
       known.set(key, found);
     }
     return found;
   };
   const sessionGroups = createMemo(() =>
-    browser.groups().map((group) => groupOf('sessions', group.title))
+    browser.groups().map((group) => groupOf('sessions', group.title, group.day))
   );
   const sessionsIn = createMemo(
     () =>
-      new Map(browser.groups().map((group) => [groupOf('sessions', group.title), group.sessions]))
+      new Map(
+        browser
+          .groups()
+          .map((group) => [groupOf('sessions', group.title, group.day), group.sessions])
+      )
   );
   // Pull request rows are built anew on each publish; one whose fields are unchanged is kept.
   const pullItems = createMemo(
@@ -260,7 +266,7 @@ export function createListState(browser: BrowserView, view: () => PageView) {
     new Map()
   );
   const pullGroups = createMemo(() =>
-    browser.pullGroups().map((group) => groupOf('pulls', group.title))
+    browser.pullGroups().map((group) => groupOf('pulls', group.title, group.day))
   );
   const pullsIn = createMemo(
     () =>
@@ -268,7 +274,7 @@ export function createListState(browser: BrowserView, view: () => PageView) {
         browser
           .pullGroups()
           .map((group) => [
-            groupOf('pulls', group.title),
+            groupOf('pulls', group.title, group.day),
             group.pulls.map((item) => pullItems().get(item.key) ?? item)
           ])
       )
@@ -733,22 +739,59 @@ export function GroupBlock(props: { group: ListGroup; rows: number; children: JS
       class="ss-group"
       style={{ 'contain-intrinsic-size': `auto ${props.rows * ROW_ESTIMATE + 32}px` }}
     >
-      <Show when={props.group.title}>{(title) => <GroupTitle title={title()} />}</Show>
+      <Show when={props.group.title}>
+        {(title) => <GroupTitle title={title()} day={props.group.day} />}
+      </Show>
       {props.children}
     </div>
   );
 }
 
 /**
- * A group header, such as a day or Running, drawn as the app sidebar's section headers are
- * (browser.css), with the group's name translated when the catalog has it.
+ * A group header, drawn as the app sidebar's section headers are (browser.css). A day group
+ * reads Today, Yesterday, the weekday within the last week, then the date (see {@link dayName}).
+ * Other
+ * groups, such as Running, take their name from the catalog, or keep it when the catalog lacks
+ * it.
  */
-export function GroupTitle(props: { title: string }) {
+export function GroupTitle(props: { title: string; day?: number | undefined }) {
   const ctx = usePlugin();
-  const key = () => `browser.group.${props.title}`;
-  const text = () => {
-    const translated = ctx.t(key());
-    return translated === key() ? props.title : translated;
-  };
+  const named = (title: string) =>
+    catalogText((key) => ctx.t(key), `browser.group.${title}`) ?? title;
+  const text = () =>
+    props.day === undefined
+      ? named(props.title)
+      : dayName(props.day, Date.now(), ctx.locale.locale(), named);
   return <h3 class="ss-group-title">{text()}</h3>;
+}
+
+/** Days back from today that a day group reads as its weekday, before the date takes over. */
+const WEEKDAY_DAYS = 6;
+
+/**
+ * The header of the day that starts at `day` (local midnight), seen at `now`: Today and
+ * Yesterday through `named`, the weekday within {@link WEEKDAY_DAYS} days, then the short weekday
+ * and date, with the year only when it is not this year's.
+ */
+function dayName(
+  day: number,
+  now: number,
+  locale: string | undefined,
+  named: (title: string) => string
+): string {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const date = new Date(day);
+  // Calendar days apart, rounded so a daylight saving change does not split a day.
+  const back = Math.round((today.getTime() - day) / 86_400_000);
+  if (back <= 0) return named('Today');
+  if (back === 1) return named('Yesterday');
+  if (back <= WEEKDAY_DAYS)
+    return new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(date);
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric'
+  }).format(date);
 }
