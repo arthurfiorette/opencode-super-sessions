@@ -170,32 +170,31 @@ function SidePanel(props: SidePanelProps) {
   return (
     <LinkScopeProvider scope={{ session: () => props.session }}>
       <div class="ss-side">
+        {/* The three sections are the grid's rows (side.css), so each takes its share. */}
         <WorkSection refs={deps.refs} target={targetOf(props.session)} />
-        <div class="ss-side-shelves">
-          {/* Without pins the section would be a header over an empty note, so it stays out. */}
-          <Show when={deps.pins.shown().length > 0}>
-            <PinnedSection
-              pins={deps.pins}
-              machines={deps.machines}
-              session={props.session}
-              shown={shown()}
-              collapsed={pinnedCollapsed(deps.sidePrefs.value)}
-              setCollapsed={setPinnedCollapsed}
-              unpinIcon={deps.unpinIcon}
-              open={openPin}
-            />
-          </Show>
-          <WorkingSection
+        {/* Without pins the section would be a header over an empty note, so it stays out. */}
+        <Show when={deps.pins.shown().length > 0}>
+          <PinnedSection
+            pins={deps.pins}
             machines={deps.machines}
             session={props.session}
-            panelKey={props.panelKey}
             shown={shown()}
-            collapsed={workingCollapsed(deps.sidePrefs.value)}
-            setCollapsed={setCollapsed}
-            browse={deps.browse}
-            pinned={pinnedKeys()}
+            collapsed={pinnedCollapsed(deps.sidePrefs.value)}
+            setCollapsed={setPinnedCollapsed}
+            unpinIcon={deps.unpinIcon}
+            open={openPin}
           />
-        </div>
+        </Show>
+        <WorkingSection
+          machines={deps.machines}
+          session={props.session}
+          panelKey={props.panelKey}
+          shown={shown()}
+          collapsed={workingCollapsed(deps.sidePrefs.value)}
+          setCollapsed={setCollapsed}
+          browse={deps.browse}
+          pinned={pinnedKeys()}
+        />
       </div>
     </LinkScopeProvider>
   );

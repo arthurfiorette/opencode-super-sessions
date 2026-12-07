@@ -3,13 +3,19 @@
    style (WORKING_SHELF in src/host/gui.ts). The Work list takes the status rules (../status/status.css)
    and the status markers the browser's (../browser/browser.css). */
 
+/* A grid of Work, a spacer, Pinned and Working. Each section's track grows from nothing up to
+   its content, and the grid hands out the height in equal shares until a section is whole, so a
+   short section shows all of it and the long ones split what is left, each scrolling its own
+   rows. A fixed cap on the shelves left Work half the tab however little it listed, and shrinking
+   in proportion to content squeezed a short Pinned section down to part of a row. The spacer
+   takes what every section leaves, keeping the shelves at the bottom. */
 .ss-side {
   --ss-line: var(--line-height-compact, 16px);
   --ss-avatar: 16px;
   --ss-gap: 8px;
   --ss-work-bg: var(--v2-background-bg-base);
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: minmax(0, auto) 1fr minmax(0, auto) minmax(0, auto);
   height: 100%;
   min-height: 0;
   font-size: 13px;
@@ -23,10 +29,10 @@
   gap: 6px;
 }
 
-/* Work: every px the Working section leaves, with the body scrolling past its height. */
+/* Work, its body scrolling past its share. */
 .ss-side-work {
   display: flex;
-  flex: 1 1 0;
+  grid-row: 1;
   flex-direction: column;
   min-height: 0;
   padding: 4px 8px 0;
@@ -90,28 +96,23 @@
   min-height: 0;
   padding: 4px 4px 8px;
   overflow-y: auto;
-}
-
-/* Pinned over Working at the bottom: together at most half the tab, so Work keeps the rest. Each
-   section takes its rows' height and gives way in proportion past that, scrolling its rows. */
-.ss-side-shelves {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  max-height: 50%;
-  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 /* A shelf section, Pinned or Working: 7px under a muted line across the whole tab, 8px between
-   the header and the rows. */
+   the header and the rows. Placed by row, so Working keeps its track while Pinned is absent. */
 .ss-working {
   position: relative;
   display: flex;
-  flex: 0 1 auto;
+  grid-row: 4;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
   padding-top: 7px;
+}
+
+.ss-pinned {
+  grid-row: 3;
 }
 
 /* A pinned row: the shelf's row with an unpin button over its end on hover. */
@@ -229,6 +230,14 @@
   min-height: 0;
   padding: 0 8px 8px;
   overflow-y: auto;
+  /* A scroll stops on a row's top edge instead of halfway through one, and reaching the end does
+     not hand the wheel on to another section. */
+  overscroll-behavior: contain;
+  scroll-snap-type: y proximity;
+}
+
+.ss-working-rows > * {
+  scroll-snap-align: start;
 }
 
 /* The shelf's row: 54px, 8px padding, 6px corners, two 16px lines 6px apart, the hover overlay

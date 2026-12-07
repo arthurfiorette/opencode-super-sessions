@@ -300,7 +300,7 @@ test('Pinned lists the pins in order with their numbers, and a click or alt+2 op
     ['1', '2']
   );
   // Pinned sits above Working.
-  const sections = [...document.querySelectorAll('.ss-side-shelves > section')];
+  const sections = [...document.querySelectorAll('.ss-side > .ss-working')];
   assert.deepEqual(
     sections.map((node) => node.classList.contains('ss-pinned')),
     [true, false]
@@ -330,7 +330,7 @@ test('a pinned session that needs attention lists under Pinned only', async () =
 test('without pins the side tab shows no Pinned section, and the first pin brings it in', async () => {
   const { routed } = await start(undefined, { pins: [], sessions: PIN_SESSIONS });
   await showTab(routed);
-  await until(() => document.querySelector('.ss-side-shelves > section'), 'the shelves');
+  await until(() => document.querySelector('.ss-side > .ss-working'), 'the shelves');
   assert.equal(document.querySelector('.ss-pinned'), null);
 
   await gui.ctx.stores.pins.update((draft) => {

@@ -54,9 +54,8 @@ function sameMinute(a: number, b: number): boolean {
 
 /**
  * The "Working" header, collapsible, with the count while collapsed and "All sessions…" at its
- * end, over the rows. With Pinned above it, the section takes its rows' height up to a share of
- * half the tab and scrolls past that (side.css); with nothing to list it is the header and one
- * muted line.
+ * end, over the rows. The section takes its rows' height up to its share of the tab and scrolls
+ * past that (side.css); with nothing to list it is the header and one muted line.
  */
 export function WorkingSection(props: WorkingSectionProps) {
   const ctx = usePlugin();
