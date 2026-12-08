@@ -159,7 +159,7 @@ function PinnedRow(props: PinnedRowProps) {
   const keys = () =>
     props.pin.slot <= 9 ? ctx.keybinds.keybind(pinCommand(ctx.id, props.pin.slot)) : [];
   return (
-    <div class="ss-pinned-item">
+    <div class="ss-pinned-item ss-shelf-item">
       <WorkingRow
         entry={entry()}
         current={props.current}
@@ -177,7 +177,7 @@ function PinnedRow(props: PinnedRowProps) {
           </Show>
         }
       />
-      <span class="ss-pinned-actions">
+      <span class="ss-shelf-actions">
         <ctx.ui.Tooltip value={ctx.t('browser.unpin')}>
           <ctx.ui.IconButton
             icon={props.unpinIcon}

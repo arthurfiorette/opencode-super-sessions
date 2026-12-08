@@ -326,6 +326,26 @@ test('a pinned session that needs attention lists under Pinned only', async () =
   assert.deepEqual(rows(), ['ses_remote', 'ses_run', 'ses_unread']);
 });
 
+// Opening a finished session marks it read and it leaves Working; pinning it from its row keeps
+// it in reach without opening the browser.
+test('the pin button on a Working row pins the session, which moves up to Pinned', async () => {
+  const { routed } = await start(undefined, { pins: [], sessions: PIN_SESSIONS });
+  await showTab(routed);
+  const opened = gui.tabs.length;
+
+  const button = row('ses_unread')
+    .closest('.ss-shelf-item')
+    .querySelector('.ss-shelf-actions button');
+  assert.equal(button.getAttribute('aria-label'), 'Pin');
+  button.click();
+
+  await until(() => pinnedRows().join() === 'ses_unread', 'the pinned row');
+  await until(() => !rows().includes('ses_unread'), 'the row to leave Working');
+  assert.equal(gui.tabs.length, opened);
+  // The new pin keeps its unread mark under Pinned.
+  assert.ok(pinnedRow('ses_unread').querySelector('[data-marker="unread"]'));
+});
+
 // An empty Pinned section was only a header over a note, taking room from Working.
 test('without pins the side tab shows no Pinned section, and the first pin brings it in', async () => {
   const { routed } = await start(undefined, { pins: [], sessions: PIN_SESSIONS });

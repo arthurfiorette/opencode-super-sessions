@@ -77,7 +77,8 @@ export default Plugin.define({
       sidePrefs: ctx.stores.side,
       browse,
       pins,
-      unpinIcon: ctx.icons.unpin
+      unpinIcon: ctx.icons.unpin,
+      pinIcon: ctx.icons.pin
     });
     addStatus(ctx, refs, ctx.icons, side);
     ctx.add(

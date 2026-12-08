@@ -65,6 +65,8 @@ export interface SideDeps {
   readonly pins: Pins;
   /** The unpin button's icon, which the bundle declares. */
   readonly unpinIcon: PluginIconName;
+  /** The pin button's icon on a Working row, which the bundle declares. */
+  readonly pinIcon: PluginIconName;
 }
 
 /** Where a session's refs are asked for. */
@@ -194,6 +196,13 @@ function SidePanel(props: SidePanelProps) {
           setCollapsed={setCollapsed}
           browse={deps.browse}
           pinned={pinnedKeys()}
+          pinIcon={deps.pinIcon}
+          pin={(entry) => {
+            // Working lists no pinned session, so the row's button always pins.
+            if (!deps.pins.has(entry.server.id, entry.session.id)) {
+              deps.pins.toggle(entry.server.id, entry.session.id);
+            }
+          }}
         />
       </div>
     </LinkScopeProvider>

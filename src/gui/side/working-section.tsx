@@ -1,5 +1,10 @@
 import type { SessionInfo } from '@opencode/client';
-import { type MountedSession, type ServerRef, usePlugin } from '@opencode/plugin/gui';
+import {
+  type MountedSession,
+  type PluginIconName,
+  type ServerRef,
+  usePlugin
+} from '@opencode/plugin/gui';
 import {
   createEffect,
   createMemo,
@@ -45,6 +50,10 @@ export interface WorkingSectionProps {
   readonly browse: () => void;
   /** Keys (`pinKey`) of the sessions the Pinned section above already lists. */
   readonly pinned: ReadonlySet<string>;
+  /** The pin button's icon, which the bundle declares. */
+  readonly pinIcon: PluginIconName;
+  /** Pins a row's session, which moves it up to Pinned. */
+  readonly pin: (entry: WorkingEntry) => void;
 }
 
 /** Whether two times fall in the same minute, the finest unit an age shows. */
@@ -132,14 +141,32 @@ export function WorkingSection(props: WorkingSectionProps) {
                 return (
                   <Show when={entry()}>
                     {(item) => (
-                      <WorkingRow
-                        entry={item()}
-                        current={isCurrent(key)}
-                        looks={looks}
-                        machine={machineTag(item().server, props.machines.servers().length)}
-                        now={now()}
-                        onOpen={() => open(item())}
-                      />
+                      // A pin keeps a finished session in reach once opening it marks it read
+                      // and it leaves Working; the button sits beside the row's own, as Pinned's
+                      // unpin button does.
+                      <div class="ss-shelf-item">
+                        <WorkingRow
+                          entry={item()}
+                          current={isCurrent(key)}
+                          looks={looks}
+                          machine={machineTag(item().server, props.machines.servers().length)}
+                          now={now()}
+                          onOpen={() => open(item())}
+                        />
+                        <span class="ss-shelf-actions">
+                          <ctx.ui.Tooltip value={ctx.t('browser.pin')}>
+                            <ctx.ui.IconButton
+                              icon={props.pinIcon}
+                              size="small"
+                              label={ctx.t('browser.pin')}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                props.pin(item());
+                              }}
+                            />
+                          </ctx.ui.Tooltip>
+                        </span>
+                      </div>
                     )}
                   </Show>
                 );

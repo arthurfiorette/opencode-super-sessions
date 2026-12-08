@@ -119,13 +119,13 @@
   grid-row: 3;
 }
 
-/* A pinned row: the shelf's row with an unpin button over its end on hover. */
-.ss-pinned-item {
+/* A shelf row with a button over its end on hover: unpin in Pinned, pin in Working. */
+.ss-shelf-item {
   position: relative;
   flex-shrink: 0;
 }
 
-.ss-pinned-actions {
+.ss-shelf-actions {
   position: absolute;
   inset-inline-end: 6px;
   bottom: 6px;
@@ -135,8 +135,8 @@
   visibility: hidden;
 }
 
-.ss-pinned-item:hover .ss-pinned-actions,
-.ss-pinned-item:focus-within .ss-pinned-actions {
+.ss-shelf-item:hover .ss-shelf-actions,
+.ss-shelf-item:focus-within .ss-shelf-actions {
   visibility: visible;
 }
 
