@@ -167,14 +167,14 @@ importers:
   .:
     dependencies:
       '@opencode/client':
-        specifier: 2.4.4
-        version: 2.4.4(effect@4.1.0)(solid-js@1.9.20)
+        specifier: 2.4.5
+        version: 2.4.5(effect@4.1.0)(solid-js@1.9.20)
       '@opencode/plugin':
-        specifier: 2.4.4
-        version: 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+        specifier: 2.4.5
+        version: 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
       '@opencode/theme':
-        specifier: 2.4.4
-        version: 2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10)
+        specifier: 2.4.5
+        version: 2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -189,8 +189,8 @@ importers:
         specifier: ^21.0.4
         version: 21.0.4
       '@opencode/sdk':
-        specifier: 2.4.4
-        version: 2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)
+        specifier: 2.4.5
+        version: 2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)
       '@opentui/core':
         specifier: 0.9.12
         version: 0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10)
@@ -1003,11 +1003,11 @@ packages:
     resolution: {integrity: sha512-pZoVnL+8nK4DQG3owF5UQ/LcIjg7m2Ue1oeEUEhLsNt9RHtEFxiASNSPopOdsRfjRimJ/e6zjQ0k3iYE6N1hZQ==}
     engines: {node: '>= 20.3.0'}
 
-  '@opencode/ai@2.4.4':
-    resolution: {integrity: sha512-K0hiNz3ecjEE8uhz4+JMAnBGwU62VF21pEUZjk2ITgyfH7fgILHZaF00kxLM93qo40v+IkQvc9sNK3UrrWvVEg==}
+  '@opencode/ai@2.4.5':
+    resolution: {integrity: sha512-RgG3uVyOAbq2d3wzWb4zULydn6fke7iVuuAQyf+GdtnWFMItuwvXGYnhI5PDvH7xKQtrZyYPVPLY+ESnX78a5g==}
 
-  '@opencode/client@2.4.4':
-    resolution: {integrity: sha512-e52ZchFrPBfdCWhAK8IvdxTxksRTrQJbvnH/JYMBxGQXHeWF39W71/BARPsIUJBhh0hANrMzUoHfFY4MLAqlgA==}
+  '@opencode/client@2.4.5':
+    resolution: {integrity: sha512-RSWFOP5I2EvG2FkIUp8n4Qu2sjG1pt8kb6HaAMU/KgWVWrsxjP/Xx6tzrdxKx5oGJG9go087ug4LwxdWuoXqEw==}
     peerDependencies:
       effect: 4.1.0
       solid-js: '>=1.9.0'
@@ -1017,24 +1017,24 @@ packages:
       solid-js:
         optional: true
 
-  '@opencode/codemode@2.4.4':
-    resolution: {integrity: sha512-Xuq+IqqNTU6zap5cBpUBauqSbVRiYz/PZJnsFxmoCaMRU0uhYQ74fy0lnAENZC5CDLtR8foG522vU3ZtsPyh7w==}
+  '@opencode/codemode@2.4.5':
+    resolution: {integrity: sha512-Ux8YsCQwWnGdXsjDc0+oasb8gP4VDwgKWxVKXDoAQuSaKbFlUp2OCdHwl4Vy/i7i+yWwW8WpQZ/5gRmt9i7oFg==}
 
-  '@opencode/core@2.4.4':
-    resolution: {integrity: sha512-+nGbSVEsKty3jcb+z2zmRZVDREGJN07d6DDSNVp1h2bJfGHAyGrT3oYqutc87KBJChzdH8FCN+gwOfkMslQfag==}
+  '@opencode/core@2.4.5':
+    resolution: {integrity: sha512-3IMLNMvb3+P2NDK38v9TCwF6UQSvDEkI5Ugv4HvLKMECZWdqCCeh+xzxpF2ll/q+gbIMoP8FuhflIB3RGLAvTQ==}
     peerDependencies:
       '@anthropic-ai/claude-agent-sdk': 0.3.301
     peerDependenciesMeta:
       '@anthropic-ai/claude-agent-sdk':
         optional: true
 
-  '@opencode/plugin-browser@2.4.4':
-    resolution: {integrity: sha512-A7pr1I9iDhDKp7+PnpKp/+XnXAbmX7/NQ4F9f7WXmhq5L7VzRpwqOgj4fLyYM6t5w8k5DUQI5AWrTGsprpEdeQ==}
+  '@opencode/plugin-browser@2.4.5':
+    resolution: {integrity: sha512-84Nypm5RES2bM4lz7nLTrqgPZj43l2lue1i/C88ONapahWRmQqX9ZeSprlEjZvuQjpLeevvFbEi0UoyIfVCDDA==}
 
-  '@opencode/plugin@2.4.4':
-    resolution: {integrity: sha512-zhQ2jP1STIadmD6Ziu8diQfvrZRHIRIHif4N3H9F1s5HYwGRuhGKzW+KF9venc/o9NZ6drCBlOTaJVA7GR63Tw==}
+  '@opencode/plugin@2.4.5':
+    resolution: {integrity: sha512-rRScN3OJL6H8fSGXzFARnjATf4Z056kFrU/7/+HmQXquS3t1qObdB0q1HWoKQCrElfSUfVVwRqFs382y0HlIAQ==}
     peerDependencies:
-      '@opencode/theme': 2.4.4
+      '@opencode/theme': 2.4.5
       '@opentui/core': '>=0.8.0'
       '@opentui/solid': '>=0.8.0'
       electron: '*'
@@ -1057,8 +1057,8 @@ packages:
       vite-plugin-solid:
         optional: true
 
-  '@opencode/protocol@2.4.4':
-    resolution: {integrity: sha512-ZGICmCCL3Ad8tBWOLa5flpd/u09Qvo96JUee8NDt1UR4XzHRD+jCZus37wWNDkZgISpF3QZvbKChNQgSxKjLxQ==}
+  '@opencode/protocol@2.4.5':
+    resolution: {integrity: sha512-3/RERxIP5cK001eJu69ydQG6G0wljILNgabcM47wSpsZ8eZSt50Px/HODQCkzdS0oYgccb8WlodyxBksU/8Gag==}
 
   '@opencode/pty-darwin-arm64@0.6.0':
     resolution: {integrity: sha512-KDDVvVVcJJlb5vqtzqs/os1DxNwviKV1iwfjODww9y6qAl/Dx/IFZnqlDjp7sTwrAmX2HnJgqIqhwSii+QFRIw==}
@@ -1108,23 +1108,23 @@ packages:
     resolution: {integrity: sha512-H4sID90Vuj0AxRN+WFILS65xUZCrltFfRQF7kL8VG6DGyg7bUsNE9LZHgvoWecTWxSZ4HT5ZFd/wUx2eCLTL6w==}
     hasBin: true
 
-  '@opencode/schema@2.4.4':
-    resolution: {integrity: sha512-2+Y6jR58lu4hHA9kXZqRrBlJmnTUPGqagQ1T5PBfIHreDAUrkuKv/aPQ3Lgx9Bpdp2YZJUO4N50KbFZL9Zo+bQ==}
+  '@opencode/schema@2.4.5':
+    resolution: {integrity: sha512-NdBSz9TDD7SdBYnCkESqCu9s8KC21CGDBsE1rYvwW6rfAEc10OGcHseHg9niWttSeiTMihujE8mtkwgv00o/3Q==}
 
-  '@opencode/sdk@2.4.4':
-    resolution: {integrity: sha512-OKqo6jmxfSTTD2NTo7TRnAOsZ3BfytciIzuUoW1Wq8IuZMQIeaKNvukQgjQ6a0zZ8rBTt7JR36RENi+DINN6Ig==}
+  '@opencode/sdk@2.4.5':
+    resolution: {integrity: sha512-I16t1T5D5mb01Of7oFbz1MfTRQrz4ANk670eiRCyfiJOgP1zIljX5cR7um9liRCqy04av02ioBE7WvQc1To8ZA==}
 
-  '@opencode/server@2.4.4':
-    resolution: {integrity: sha512-3GE/hEdOuLi7Q8hGRLmBEyK3UThVkJIDsnLlnyMUk5zmy+w4/yO8bxITXapYv5S/KqT1Mg4tvp93y7p6PU1bKw==}
+  '@opencode/server@2.4.5':
+    resolution: {integrity: sha512-5n2qHGThW7Boanio8Gjmlf+v0pr+A+WHrMjCJ8kR/fAVGkw/k0KPfel35uY61ByjTOhANQ4ZpDDKvydOylKe9g==}
 
-  '@opencode/simulation@2.4.4':
-    resolution: {integrity: sha512-2N3DzojlLV2Wi9noIt04FzuB9PsbWxoeG2OGoHseR606CJcLrgBVN8PjrgsBYGmaUijDnwKdWI3OIA4dwilhJg==}
+  '@opencode/simulation@2.4.5':
+    resolution: {integrity: sha512-PTMLxR3pTXv66TZuhxAz4qhU3sHwx228UhkBzWaeM0A6O+9OGH/CzSYFbp6o6xk9LSZK0aqkkw+oTm6H23jnoA==}
 
-  '@opencode/theme@2.4.4':
-    resolution: {integrity: sha512-HG6rKoXjAqYPx7TM6agq9F8iws/c1Z28+c77XYYO6Mg+u0olgss6WORTOoHk9pHlEQGrBZBNuQVXU2sXgj9hBA==}
+  '@opencode/theme@2.4.5':
+    resolution: {integrity: sha512-U8ezi5B6R3bg8ESuf4bvuqGtEIStgUNM1WpidlELZAA2GtZYiJNPcuYwEPEEhs4g2OV5tJFgZ2swFvN4rpOBug==}
 
-  '@opencode/util@2.4.4':
-    resolution: {integrity: sha512-WOfRMS45MegIDe82K3qLYroJDupe1v4OIX0Ji0lv44K1QUj1Xa2UuuvhxIbRvEffOrvYeUs2nl4mLdUXTKKfIQ==}
+  '@opencode/util@2.4.5':
+    resolution: {integrity: sha512-CXwdQ7TnWEId6RAc9r7IBUULlpnHjWzNo+eA8Lpbf9SFCgh659VtpfFUK0dnyzs96Lj0tsK7ZUz9tTws0nkxXQ==}
 
   '@opentelemetry/api@1.9.0':
     resolution: {integrity: sha512-3giAOQvZiH5F9bMlMiv8+GSPMeqg0dbaeo58/0SlA9sxSqZhnUtxzX9/2FzyhS9sWQf5S0GJE0AKBrFqjpeYcg==}
@@ -1135,8 +1135,18 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@opentui/core-darwin-arm64@0.9.13':
+    resolution: {integrity: sha512-KHOfP/L8uoYdYNabDa03ttPxCfZoKE1uFGdgsEDp9iTEEfc9e/Y/5AcgnsWbO3kdtfujG94sryno5QcBwxq7sg==}
+    cpu: [arm64]
+    os: [darwin]
+
   '@opentui/core-darwin-x64@0.9.12':
     resolution: {integrity: sha512-vYX014WClF/CQVgf0syVyQs9k2XkZUg0chLSlfEdwRdhaSQ48lAb0SNixA3MaQY55zPxsh+8lOUj9xeGQ8+60A==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@opentui/core-darwin-x64@0.9.13':
+    resolution: {integrity: sha512-/FReVcC5edtjILASd04lxfYL2Y1qJLc3GCc7rzBJYAXHp0IEnRzKNnVxOHe5kg/FjkOufHd7T86rzNcxnLRvNw==}
     cpu: [x64]
     os: [darwin]
 
@@ -1146,8 +1156,19 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@opentui/core-linux-arm64-musl@0.9.13':
+    resolution: {integrity: sha512-lXIIEGnhVBBnApKXYny5VmqQIpcq1Ga4aFdp5A2j6eYrAQMsdCTbsdXN5hokBqkW92ZYbZ/iW1ybIwDj9Xtn9Q==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@opentui/core-linux-arm64@0.9.12':
     resolution: {integrity: sha512-TPDRJGII7LdXKPsnyYmyAiMM37zLMsRIBdxDr2sK968rW6Hp1bmg0PffziEIrhk71W9VLW11GpYHOnVJ4ytVEA==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@opentui/core-linux-arm64@0.9.13':
+    resolution: {integrity: sha512-ph7Eak7njGmQFluHBToxB+1KtsgVvq3x3E+S059EcyciZ7f3ojDV9qJr6a3Xj4EtDPnN+km8NIDUdLS2wDIWfg==}
     cpu: [arm64]
     os: [linux]
 
@@ -1157,8 +1178,19 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@opentui/core-linux-x64-musl@0.9.13':
+    resolution: {integrity: sha512-4jGsG4MiBJKBoZ5TCFRcI5PxqzRFO0WJRSmfkZhZFfulR+6WaitJQ4UqOAjouf8C+q+deNTraw/TkW24hPVd5w==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@opentui/core-linux-x64@0.9.12':
     resolution: {integrity: sha512-uNUQVbv+myH58NT93PTurZvrarjl+2nIM6Gy3ES9PzA5BxzoAju5X38zVfDEfl+uH/Sbs6MOrKOf+Y01dYXGpQ==}
+    cpu: [x64]
+    os: [linux]
+
+  '@opentui/core-linux-x64@0.9.13':
+    resolution: {integrity: sha512-jNN3P+YQdHMpAePE6hVtSB4lr79na335NYYjMgiw3z+BKIkLmcZ6CZkTlP9r1m1KyefxHCFegk2/+s8IHZUykw==}
     cpu: [x64]
     os: [linux]
 
@@ -1167,13 +1199,29 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@opentui/core-win32-arm64@0.9.13':
+    resolution: {integrity: sha512-p5LtzdM6qFIqiD0goUNHVXVCt8G6IlKM7DsaTFXqkEw4eXZ0V8O8eJf5zvgftiaxcNv9ZFhubMaV6owzPNUSmQ==}
+    cpu: [arm64]
+    os: [win32]
+
   '@opentui/core-win32-x64@0.9.12':
     resolution: {integrity: sha512-LHdYeh4hVJ/YUhpsZWNQ8P910UgQi7FvZxgS5gTzmMYei7pa1pBDcb608PM+iium/IKHOsFhxUB3SGQ5vumcTQ==}
     cpu: [x64]
     os: [win32]
 
+  '@opentui/core-win32-x64@0.9.13':
+    resolution: {integrity: sha512-DbkSWgKKNgi2gO0FgRmqEB1opSUo44hiEpwuktbVcwgB886V6zNMbTPP/sfMMUT7F156jaxhguMxutw4QZm8Rw==}
+    cpu: [x64]
+    os: [win32]
+
   '@opentui/core@0.9.12':
     resolution: {integrity: sha512-2nmFVIQEjqaAmAHCCnU22R6rB521++Kh9bxlwXoqPX4Cx5gvtSS0enHEgt7kz32M9gSrpciD/KIWzJSOyvDpAg==}
+    engines: {bun: '>=1.3.14', node: '>=26.4.0'}
+    peerDependencies:
+      web-tree-sitter: 0.25.10
+
+  '@opentui/core@0.9.13':
+    resolution: {integrity: sha512-jEq8bxDnaGJSAXrgx2qmrbP+3Q2tKlsXp/C2lcH59017QlcC7CAYETnaCZ27CVtJ/gGmznJUAOiZt1YppRifaw==}
     engines: {bun: '>=1.3.14', node: '>=26.4.0'}
     peerDependencies:
       web-tree-sitter: 0.25.10
@@ -2181,8 +2229,8 @@ packages:
     resolution: {integrity: sha512-XjH1AECxf0giL2V1aU8vKyRR2ppRUb5c0EvT7zuJTokQ74bNo52zOtghqdWIqrhUD79fo3x0WfKZdOqxF6LG1Q==}
     engines: {node: '>=18'}
 
-  gitlab-ai-provider@6.24.0:
-    resolution: {integrity: sha512-O3clsZqSOcgFM8IztQVz7OSnKJoSG5yI0Uo3oWpgPusGy0VT7e40lZQDE0blN/FzzJnsV9JlDz+CIQ/El0z//Q==}
+  gitlab-ai-provider@6.25.1:
+    resolution: {integrity: sha512-Q7YD8OBEGppKT1KK2tm7pkJc0ZWs8b5+vkoXTTGy+f1meUL3DXkXT7v67UmTJ+UQAOCO5JKOPTg8bAmfKTkWkA==}
     engines: {node: '>=18'}
     peerDependencies:
       '@ai-sdk/provider': '>=3.0.0'
@@ -2691,8 +2739,8 @@ packages:
   proper-lockfile@4.1.2:
     resolution: {integrity: sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==}
 
-  psychoscript@0.9.0:
-    resolution: {integrity: sha512-f7vIFdA6XmgU+AEQB34ihFmSt3GowosPBDiz23S4V2S9FI1k2lhHUCwXjUZxDqLssADAtPCYe+7RZc+rXLFPsg==}
+  psychoscript@0.11.0:
+    resolution: {integrity: sha512-xebSMopUdQQPXMruONBdrDczTZNru+Y2MKJecus3/f7INmB1mUzmXl59ydkszV5BebUOzeQYzLMDH/2P5Ygt+A==}
     engines: {bun: '>=1.4', node: '>=24'}
     peerDependencies:
       effect: ^4.1.0
@@ -3958,10 +4006,10 @@ snapshots:
       '@number0/iroh-win32-x64-msvc': 1.2.0
     optional: true
 
-  '@opencode/ai@2.4.4':
+  '@opencode/ai@2.4.5':
     dependencies:
       '@aws-sdk/credential-providers': 3.1057.0
-      '@opencode/schema': 2.4.4
+      '@opencode/schema': 2.4.5
       '@smithy/eventstream-codec': 4.2.14
       '@smithy/util-utf8': 4.2.2
       aws4fetch: 1.0.20
@@ -3970,21 +4018,21 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@opencode/client@2.4.4(effect@4.1.0)(solid-js@1.9.20)':
+  '@opencode/client@2.4.5(effect@4.1.0)(solid-js@1.9.20)':
     dependencies:
-      '@opencode/protocol': 2.4.4
-      '@opencode/schema': 2.4.4
+      '@opencode/protocol': 2.4.5
+      '@opencode/schema': 2.4.5
     optionalDependencies:
       effect: 4.1.0
       solid-js: 1.9.20
 
-  '@opencode/codemode@2.4.4':
+  '@opencode/codemode@2.4.5':
     dependencies:
       acorn: 8.15.0
       effect: 4.1.0
-      psychoscript: 0.9.0(effect@4.1.0)
+      psychoscript: 0.11.0(effect@4.1.0)
 
-  '@opencode/core@2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.21.0)':
+  '@opencode/core@2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.22.2)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.3.1(@opentelemetry/api@1.9.0))
@@ -3997,13 +4045,13 @@ snapshots:
       '@modelcontextprotocol/client': 2.4.0
       '@modelcontextprotocol/core': 2.4.0
       '@modelcontextprotocol/server': 2.4.0
-      '@opencode/ai': 2.4.4
-      '@opencode/codemode': 2.4.4
-      '@opencode/plugin': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
-      '@opencode/plugin-browser': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/ai': 2.4.5
+      '@opencode/codemode': 2.4.5
+      '@opencode/plugin': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/plugin-browser': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
       '@opencode/pty': 0.6.0
-      '@opencode/schema': 2.4.4
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opencode/schema': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
       '@parcel/watcher': 2.5.1
       '@silvia-odwyer/photon-node': 0.3.4
       '@standard-schema/spec': 1.1.0
@@ -4012,7 +4060,7 @@ snapshots:
       drizzle-orm: 1.0.0-rc.5-169397b(@effect/sql-sqlite-bun@4.1.0(effect@4.1.0))(@effect/sql-sqlite-node@4.1.0(effect@4.1.0))(@opentelemetry/api@1.9.0)(effect@4.1.0)(zod@4.6.7)
       effect: 4.1.0
       fuzzysort: 3.1.0
-      gitlab-ai-provider: 6.24.0(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.21.0)
+      gitlab-ai-provider: 6.25.1(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.22.2)
       gray-matter: 4.0.3
       htmlparser2: 8.0.2
       http-proxy-agent: 7.0.2
@@ -4090,7 +4138,7 @@ snapshots:
       - vite-plugin-solid
       - ws
 
-  '@opencode/core@2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.22.2)':
+  '@opencode/core@2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.21.0)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.3.1(@opentelemetry/api@1.9.0))
@@ -4103,13 +4151,13 @@ snapshots:
       '@modelcontextprotocol/client': 2.4.0
       '@modelcontextprotocol/core': 2.4.0
       '@modelcontextprotocol/server': 2.4.0
-      '@opencode/ai': 2.4.4
-      '@opencode/codemode': 2.4.4
-      '@opencode/plugin': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
-      '@opencode/plugin-browser': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/ai': 2.4.5
+      '@opencode/codemode': 2.4.5
+      '@opencode/plugin': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/plugin-browser': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
       '@opencode/pty': 0.6.0
-      '@opencode/schema': 2.4.4
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opencode/schema': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
       '@parcel/watcher': 2.5.1
       '@silvia-odwyer/photon-node': 0.3.4
       '@standard-schema/spec': 1.1.0
@@ -4118,7 +4166,7 @@ snapshots:
       drizzle-orm: 1.0.0-rc.5-169397b(@effect/sql-sqlite-bun@4.1.0(effect@4.1.0))(@effect/sql-sqlite-node@4.1.0(effect@4.1.0))(@opentelemetry/api@1.9.0)(effect@4.1.0)(zod@4.6.7)
       effect: 4.1.0
       fuzzysort: 3.1.0
-      gitlab-ai-provider: 6.24.0(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.22.2)
+      gitlab-ai-provider: 6.25.1(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.21.0)
       gray-matter: 4.0.3
       htmlparser2: 8.0.2
       http-proxy-agent: 7.0.2
@@ -4196,11 +4244,11 @@ snapshots:
       - vite-plugin-solid
       - ws
 
-  '@opencode/plugin-browser@2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))':
+  '@opencode/plugin-browser@2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))':
     dependencies:
-      '@opencode/plugin': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
-      '@opencode/schema': 2.4.4
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opencode/plugin': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/schema': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
       effect: 4.1.0
     transitivePeerDependencies:
       - '@opencode/theme'
@@ -4215,17 +4263,36 @@ snapshots:
       - vite
       - vite-plugin-solid
 
-  '@opencode/plugin@2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))':
+  '@opencode/plugin-browser@2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))':
+    dependencies:
+      '@opencode/plugin': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/schema': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
+      effect: 4.1.0
+    transitivePeerDependencies:
+      - '@opencode/theme'
+      - '@opentui/core'
+      - '@opentui/solid'
+      - bufferutil
+      - electron
+      - redis
+      - solid-js
+      - supports-color
+      - utf-8-validate
+      - vite
+      - vite-plugin-solid
+
+  '@opencode/plugin@2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))':
     dependencies:
       '@ai-sdk/provider': 3.0.19
-      '@opencode/ai': 2.4.4
-      '@opencode/client': 2.4.4(effect@4.1.0)(solid-js@1.9.20)
-      '@opencode/protocol': 2.4.4
-      '@opencode/schema': 2.4.4
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opencode/ai': 2.4.5
+      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@1.9.20)
+      '@opencode/protocol': 2.4.5
+      '@opencode/schema': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
       effect: 4.1.0
     optionalDependencies:
-      '@opencode/theme': 2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      '@opencode/theme': 2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10)
       '@opentui/core': 0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10)
       '@opentui/solid': 0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10)
       solid-js: 1.9.20
@@ -4237,9 +4304,31 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@opencode/protocol@2.4.4':
+  '@opencode/plugin@2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))':
     dependencies:
-      '@opencode/schema': 2.4.4
+      '@ai-sdk/provider': 3.0.19
+      '@opencode/ai': 2.4.5
+      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@1.9.20)
+      '@opencode/protocol': 2.4.5
+      '@opencode/schema': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
+      effect: 4.1.0
+    optionalDependencies:
+      '@opencode/theme': 2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      '@opentui/core': 0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      '@opentui/solid': 0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      solid-js: 1.9.20
+      vite: 8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)
+      vite-plugin-solid: 2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+    transitivePeerDependencies:
+      - bufferutil
+      - redis
+      - supports-color
+      - utf-8-validate
+
+  '@opencode/protocol@2.4.5':
+    dependencies:
+      '@opencode/schema': 2.4.5
       effect: 4.1.0
 
   '@opencode/pty-darwin-arm64@0.6.0':
@@ -4277,19 +4366,19 @@ snapshots:
       '@opencode/pty-win32-arm64': 0.6.0
       '@opencode/pty-win32-x64': 0.6.0
 
-  '@opencode/schema@2.4.4':
+  '@opencode/schema@2.4.5':
     dependencies:
       '@standard-schema/spec': 1.1.0
       effect: 4.1.0
 
-  '@opencode/sdk@2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)':
+  '@opencode/sdk@2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)':
     dependencies:
-      '@opencode/client': 2.4.4(effect@4.1.0)(solid-js@1.9.20)
-      '@opencode/core': 2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.22.2)
-      '@opencode/plugin': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
-      '@opencode/schema': 2.4.4
-      '@opencode/server': 2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opencode/client': 2.4.5(effect@4.1.0)(solid-js@1.9.20)
+      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.22.2)
+      '@opencode/plugin': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/schema': 2.4.5
+      '@opencode/server': 2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
       effect: 4.1.0
     transitivePeerDependencies:
       - '@ai-sdk/provider-utils'
@@ -4358,15 +4447,15 @@ snapshots:
       - web-tree-sitter
       - ws
 
-  '@opencode/server@2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)':
+  '@opencode/server@2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)(ws@8.22.2)':
     dependencies:
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.3.1(@opentelemetry/api@1.9.0))
       '@effect/platform-node-shared': 4.1.0(effect@4.1.0)
-      '@opencode/core': 2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.22.2)
-      '@opencode/protocol': 2.4.4
-      '@opencode/schema': 2.4.4
-      '@opencode/simulation': 2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.22.2)
+      '@opencode/protocol': 2.4.5
+      '@opencode/schema': 2.4.5
+      '@opencode/simulation': 2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
       effect: 4.1.0
     transitivePeerDependencies:
       - '@ai-sdk/provider-utils'
@@ -4435,14 +4524,14 @@ snapshots:
       - web-tree-sitter
       - ws
 
-  '@opencode/simulation@2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)':
+  '@opencode/simulation@2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(typescript@7.0.2)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(web-tree-sitter@0.25.10)':
     dependencies:
-      '@opencode/ai': 2.4.4
-      '@opencode/core': 2.4.4(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.21.0)
-      '@opencode/plugin': 2.4.4(@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
-      '@opencode/protocol': 2.4.4
-      '@opencode/util': 2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))
-      '@opentui/core': 0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      '@opencode/ai': 2.4.5
+      '@opencode/core': 2.4.5(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@aws-sdk/credential-provider-node@3.972.94)(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentelemetry/api@1.9.0)(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))(ws@8.21.0)
+      '@opencode/plugin': 2.4.5(@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10))(@opentui/solid@0.9.12(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10))(redis@6.3.1(@opentelemetry/api@1.9.0))(solid-js@1.9.20)(vite-plugin-solid@2.11.17(solid-js@1.9.20)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)))(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15))
+      '@opencode/protocol': 2.4.5
+      '@opencode/util': 2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))
+      '@opentui/core': 0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10)
       effect: 4.1.0
       ws: 8.21.0
     transitivePeerDependencies:
@@ -4510,15 +4599,15 @@ snapshots:
       - vite-plugin-solid
       - web-tree-sitter
 
-  '@opencode/theme@2.4.4(typescript@7.0.2)(web-tree-sitter@0.25.10)':
+  '@opencode/theme@2.4.5(typescript@7.0.2)(web-tree-sitter@0.25.10)':
     dependencies:
-      '@opentui/core': 0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10)
+      '@opentui/core': 0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10)
       effect: 4.1.0
     transitivePeerDependencies:
       - typescript
       - web-tree-sitter
 
-  '@opencode/util@2.4.4(redis@6.3.1(@opentelemetry/api@1.9.0))':
+  '@opencode/util@2.4.5(redis@6.3.1(@opentelemetry/api@1.9.0))':
     dependencies:
       '@effect/platform-node': 4.1.0(effect@4.1.0)(redis@6.3.1(@opentelemetry/api@1.9.0))
       '@effect/platform-node-shared': 4.1.0(effect@4.1.0)
@@ -4544,25 +4633,49 @@ snapshots:
   '@opentui/core-darwin-arm64@0.9.12':
     optional: true
 
+  '@opentui/core-darwin-arm64@0.9.13':
+    optional: true
+
   '@opentui/core-darwin-x64@0.9.12':
+    optional: true
+
+  '@opentui/core-darwin-x64@0.9.13':
     optional: true
 
   '@opentui/core-linux-arm64-musl@0.9.12':
     optional: true
 
+  '@opentui/core-linux-arm64-musl@0.9.13':
+    optional: true
+
   '@opentui/core-linux-arm64@0.9.12':
+    optional: true
+
+  '@opentui/core-linux-arm64@0.9.13':
     optional: true
 
   '@opentui/core-linux-x64-musl@0.9.12':
     optional: true
 
+  '@opentui/core-linux-x64-musl@0.9.13':
+    optional: true
+
   '@opentui/core-linux-x64@0.9.12':
+    optional: true
+
+  '@opentui/core-linux-x64@0.9.13':
     optional: true
 
   '@opentui/core-win32-arm64@0.9.12':
     optional: true
 
+  '@opentui/core-win32-arm64@0.9.13':
+    optional: true
+
   '@opentui/core-win32-x64@0.9.12':
+    optional: true
+
+  '@opentui/core-win32-x64@0.9.13':
     optional: true
 
   '@opentui/core@0.9.12(typescript@7.0.2)(web-tree-sitter@0.25.10)':
@@ -4580,6 +4693,24 @@ snapshots:
       '@opentui/core-linux-x64-musl': 0.9.12
       '@opentui/core-win32-arm64': 0.9.12
       '@opentui/core-win32-x64': 0.9.12
+    transitivePeerDependencies:
+      - typescript
+
+  '@opentui/core@0.9.13(typescript@7.0.2)(web-tree-sitter@0.25.10)':
+    dependencies:
+      bun-ffi-structs: 0.3.1(typescript@7.0.2)
+      diff: 9.0.0
+      string-width: 7.2.0
+      web-tree-sitter: 0.25.10
+    optionalDependencies:
+      '@opentui/core-darwin-arm64': 0.9.13
+      '@opentui/core-darwin-x64': 0.9.13
+      '@opentui/core-linux-arm64': 0.9.13
+      '@opentui/core-linux-arm64-musl': 0.9.13
+      '@opentui/core-linux-x64': 0.9.13
+      '@opentui/core-linux-x64-musl': 0.9.13
+      '@opentui/core-win32-arm64': 0.9.13
+      '@opentui/core-win32-x64': 0.9.13
     transitivePeerDependencies:
       - typescript
 
@@ -5284,7 +5415,7 @@ snapshots:
 
   get-east-asian-width@1.7.0: {}
 
-  gitlab-ai-provider@6.24.0(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.21.0):
+  gitlab-ai-provider@6.25.1(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.21.0):
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@ai-sdk/provider-utils': 4.0.62(zod@4.6.7)
@@ -5308,7 +5439,7 @@ snapshots:
       - utf-8-validate
       - ws
 
-  gitlab-ai-provider@6.24.0(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.22.2):
+  gitlab-ai-provider@6.25.1(@ai-sdk/provider-utils@4.0.62(zod@4.6.7))(@ai-sdk/provider@3.0.19)(@aws-sdk/credential-provider-node@3.972.94)(@smithy/signature-v4@5.7.5)(graphql@16.15.0)(ws@8.22.2):
     dependencies:
       '@ai-sdk/provider': 3.0.19
       '@ai-sdk/provider-utils': 4.0.62(zod@4.6.7)
@@ -5827,7 +5958,7 @@ snapshots:
       retry: 0.12.0
       signal-exit: 3.0.7
 
-  psychoscript@0.9.0(effect@4.1.0):
+  psychoscript@0.11.0(effect@4.1.0):
     dependencies:
       acorn: 8.16.0
     optionalDependencies:
