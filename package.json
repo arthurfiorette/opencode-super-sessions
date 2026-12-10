@@ -55,16 +55,16 @@
     "test-types": "tsc --noEmit && tsc --noEmit -p tsconfig.gui.json"
   },
   "dependencies": {
-    "@opencode/client": "2.4.4",
-    "@opencode/plugin": "2.4.4",
-    "@opencode/theme": "2.4.4",
+    "@opencode/client": "2.4.5",
+    "@opencode/plugin": "2.4.5",
+    "@opencode/theme": "2.4.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@arthurfiorette/biomejs-config": "^2.0.1",
     "@biomejs/biome": "^2.6.9",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@opencode/sdk": "2.4.4",
+    "@opencode/sdk": "2.4.5",
     "@opentui/core": "0.9.12",
     "@opentui/solid": "0.9.12",
     "@types/node": "^24.19.2",
