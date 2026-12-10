@@ -622,10 +622,14 @@ export function openWebLink(
  * (packages/ui/src/components/spinner.tsx:4), and the SDK has no spinner component. The spinner
  * is one element that the app's global stylesheet paints through `[data-slot="spinner-dots"]` and
  * its `--spinner-*` variables (packages/ui/src/styles/index.css:31). When that markup changes the
- * element draws nothing, and the row's tooltip still says the session runs.
+ * element draws nothing, and the row's tooltip still says the session runs. The dots paint in
+ * `currentColor`, which the app sets to its muted icon color
+ * (packages/ui/src/feedback/activity-ring/activity-ring.css:4 at v2.4.4); `ss-activity` turns
+ * them the plugin's warning yellow (styles.css), so a running session stands out in a list.
  */
 export function activitySpinner(size: number): Record<string, string> {
   return {
+    class: 'ss-activity',
     'data-component': 'activity-ring',
     'data-slot': 'spinner-dots',
     'aria-hidden': 'true',

@@ -185,6 +185,16 @@ test('Working lists waiting, then running, then unread from the last day, and no
   assert.ok(row('ses_wait').querySelector('[data-marker="waiting"]'));
   assert.ok(row('ses_run').querySelector('[data-marker="running"]'));
   assert.ok(row('ses_unread').querySelector('[data-marker="unread"]'));
+  // The app paints the spinner in its muted icon color, which hid it beside the ages; the
+  // plugin's stylesheet turns it yellow over that rule.
+  const host = document.createElement('style');
+  host.textContent = `:root { --v2-icon-icon-muted: rgb(1, 2, 3); --v2-state-fg-warning: rgb(250, 200, 0); }
+    [data-component="activity-ring"] { color: var(--v2-icon-icon-muted); }`;
+  document.head.append(host);
+  gui.applyStyles();
+  const spinner = row('ses_run').querySelector('[data-component="activity-ring"]');
+  assert.equal(getComputedStyle(spinner).color, 'rgb(250, 200, 0)');
+  host.remove();
   // The project's list and its scope switch are gone: idle read sessions show nowhere.
   assert.equal(document.querySelector('.ss-side-scope'), null);
   assert.equal(document.querySelector('.ss-side [data-session="ses_a"]'), null);

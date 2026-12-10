@@ -95,6 +95,13 @@
   color: var(--v2-state-fg-danger);
 }
 
+/* The activity spinner (`activitySpinner` in src/host/gui.ts) in the yellow of the browser's
+   title and the preview's running status, over the app's muted icon color, which is hard to spot
+   beside the ages. The attribute keeps this above the app's own `[data-component]` rule. */
+.ss-activity[data-component="activity-ring"] {
+  color: var(--v2-state-fg-warning);
+}
+
 .ss-tone-warning {
   color: var(--v2-state-fg-warning);
 }
