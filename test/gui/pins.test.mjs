@@ -70,7 +70,15 @@ test('the window reports its pins and open tabs, and again after they change', a
   assert.equal(first[0].place.server, 'local');
   assert.equal(first[0].place.directory, undefined);
 
+  // A pin alone is reported too: auto-archive skips pinned sessions.
   gui.runCommand('pin.toggle');
+  await gui.advance(1);
+  assert.deepEqual(gui.callsOf('presence').at(-1).input, {
+    clientID: 'desktop-r4nd0m',
+    pinned: ['ses_a'],
+    open: ['ses_a']
+  });
+
   gui.setTabs([
     {
       id: 't1',

@@ -60,6 +60,8 @@ export function reportPresence(
 
   Tabs.Changed.Connect(schedule);
   Servers.Changed.Connect(schedule);
+  // Pinned sessions are kept from auto-archive, so a new pin is reported without waiting.
+  deps.sessions.pinsChanged.Connect(schedule);
   ctx.Disposing.Connect(() => {
     stopped = true;
   });

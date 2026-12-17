@@ -55,7 +55,7 @@ export default plugin.defineWindow((ctx) => {
   };
 
   const side = addSide(ctx, { look, details, actions, refs, sessions, target });
-  addHeader(ctx, { refs, look, side });
+  addHeader(ctx, { refs, look, side, target });
   addPill(ctx, { refs, details, look, target, answered });
   reportPresence(ctx, { rpc, sessions });
 

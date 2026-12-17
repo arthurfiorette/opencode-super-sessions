@@ -21,7 +21,13 @@ export interface HeaderSide {
 /** Adds the `session.header` slot. */
 export function addHeader(
   ctx: WindowContext,
-  deps: { readonly refs: RefsStore; readonly look: Look; readonly side: HeaderSide }
+  deps: {
+    readonly refs: RefsStore;
+    readonly look: Look;
+    readonly side: HeaderSide;
+    /** Where a session's refs are asked, the same for every surface so they share one fetch. */
+    readonly target: (sessionId: string, directory: string) => Target;
+  }
 ): void {
   const I18n = ctx.GetService('I18n');
   ctx.AddSlot({
@@ -32,11 +38,7 @@ export function addHeader(
       if (!props.active || props.sessionId === undefined || props.directory === undefined) {
         return null;
       }
-      const target: Target = {
-        server: ctx.GetService('Servers').Current() ?? 'local',
-        sessionId: props.sessionId,
-        directory: props.directory
-      };
+      const target = deps.target(props.sessionId, props.directory);
       const state = deps.refs.read(target);
       const shown = deps.side.shown(props.sessionId);
       const compact = props.compact === true;

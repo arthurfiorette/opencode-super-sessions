@@ -53,6 +53,8 @@ export interface SessionsModel {
   open(server: string, sessionId: string): void;
   /** Every pin, for the server's presence. */
   pins(): readonly Pin[];
+  /** Fires when the pins change. */
+  readonly pinsChanged: Signal<[Pin[]]>;
 }
 
 /** Creates the model. Call it once in the window's setup. */
@@ -137,7 +139,8 @@ export function createSessions(ctx: WindowContext): SessionsModel {
     open(server, sessionId) {
       Tabs.Open({ server, sessionId, focus: true });
     },
-    pins: () => pins.Get()
+    pins: () => pins.Get(),
+    pinsChanged: pins.Changed
   };
 }
 
