@@ -10,7 +10,7 @@
 
 # OpenCode Super Sessions
 
-A session browser for the OpenCode V2 TUI that also tracks the pull requests and issues each session works on. It adds the browser and pull request status to [OpenCode Desktop](#opencode-desktop) too.
+A session browser for the OpenCode V2 TUI that also tracks the pull requests and issues each session works on. It adds pull request status and a side tab to [OpenCode Desktop](#opencode-desktop) too.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/arthurfiorette/opencode-super-sessions/main/assets/trailer.gif" alt="The session browser opening over OpenCode: sessions grouped by day, with their pull requests, checks and issues" width="960" />
@@ -29,7 +29,7 @@ It replaces OpenCode's session list with a larger overlay where you can:
 ## Requirements
 
 - OpenCode 2.4.0 or later.
-- For the Desktop part, OpenCode Desktop 2.4 or later.
+- For the Desktop part, OpenCode Desktop 2.6 or later.
 - A [Nerd Font](https://www.nerdfonts.com/) in your terminal. A Mono variant keeps the columns aligned. The Notion and Sentry icons need Nerd Fonts 3.3 or later.
 - `gh` for GitHub or `glab` for GitLab, logged in (see [Forge support](#forge-support)). Without them the browser still works, without pull requests and issues.
 
@@ -98,53 +98,30 @@ Sessions that match only in their message text appear a moment later, in an `In 
 
 ## OpenCode Desktop
 
-The same plugin adds to OpenCode Desktop 2.4:
+The same plugin adds to OpenCode Desktop 2.6 or later:
 
-- the session browser as a dialog. Press `cmd+shift+s` (`ctrl+shift+s` on Windows and Linux) or run "Super Sessions: Browse sessions" from the command palette. It has the same views and search as the terminal browser, and shows the selected session's context usage, work and latest messages on the right. The `preview` and `previewWidth` options apply to it too. Rest the pointer on a row to select it, or move with `up` and `down`. Click a row to open its session, or `cmd`+click it (`ctrl`+click on Windows and Linux) to open it in the background and keep the browser open. The pull request, issue and link lines under a session belong to its row. Rest the pointer on a line until it is underlined, then click to open its page. A middle click or `cmd`+click on a line opens it at once, and `alt+g` opens the selected session's main one.
-- a project picker in the browser's header. Click it or press `alt+p` to open a "Search projects" dialog like Desktop's own. It lists All projects, then the 12 projects with the newest activity, then "Other projects" with a count, which lists the rest by name. Each project shows its icon, its name, its full path and how many of its sessions run, with a dot for unread ones and for sessions waiting on a permission or a question. Type to filter by name, path or machine name. Names that start with what you typed come first, then names that contain it, then paths and machine names. Move with `up` and `down`, pick with `enter`, and close with `esc`. A project lists its sessions in all its worktrees and subfolders. The browser opens on the open session's project, or on all projects when you last picked All or no session is open.
-- "Add project" at the bottom of the picker, or `cmd+o` there (`ctrl+o` on Windows and Linux). It closes the browser and opens Desktop's own folder picker, which adds the folder as a project and starts a new session in it. With more than one machine connected, pick the machine first.
-- a `+` at the end of the search box, or `alt+n`, for when the search did not find the session you wanted. It closes the browser and opens Desktop's new session page with the search in the message box, not sent yet. The session starts in the root folder of the project picked in the picker, on that project's machine. With All projects, it starts where `cmd+n` would from the open session. With All projects and no session open, Desktop opens its new session page as `cmd+n` does and the search goes to the clipboard to paste, since a plugin cannot type into that page.
-- a Projects view after Pull requests, with the projects of every machine in one list, their folder, active and running sessions, and the sessions that run or wait on you under each one. Search filters and orders them as the picker does. `enter` or a click lists that project's sessions in Active, and a click on a session opens it.
-- sessions from every machine Desktop is connected to. The picker and the Projects view list the projects of all machines together, newest activity first. In the picker a project on another machine shows the machine's name in a small chip after its name, and in the Projects view the server icon and the machine's name after its folder. All lists the sessions of all of them, with the machine's name at the end of each row from another machine. A session opens, archives and is marked Done on its own machine. Pull request and issue status, Done and message search need the opencode-super-sessions server plugin installed on that machine. Without it, the machine's sessions still list, with a note naming the machine. Use the same plugin version on every machine. A machine on an older version still sorts its sessions into Done, but asks each session's project for it, which is slower.
-- pins. Pin a session with `alt+f` or the pin button on its row in the browser, or run "Super Sessions: Pin or unpin this session" for the open one. Active lists the pins first under Pinned, in the order you pinned them, numbered 1 to 9. `alt+1` to `alt+9` open the first nine from anywhere in Desktop. Rebind them in Settings > Shortcuts under "Super Sessions: Open pinned session". An archived pin is hidden until you restore the session, and a deleted session leaves the pins. These are Super Sessions pins, separate from the pins in Desktop's sidebar and in the terminal, since plugins cannot read or change Desktop's own. Desktop keeps them for all its windows. Auto-archive and worktree cleanup treat them as pinned.
 - the session's pull requests and issues in the session header, with their state, review and CI. `+N` opens the Super Sessions side tab with the session's work, and hides it again.
+- the session's open pull request above the message box, colored by its checks and review, with a menu that opens it and lists its checks
 - a Super Sessions tab in the side panel of every session, described below
-- the session's open pull request above the message box, colored by its checks and review, with a menu of its checks
+- pins. Run "Super Sessions: Pin or unpin this session" from the command palette, or use the pin button on a row of the side tab. `alt+1` to `alt+9` open the first nine pins from anywhere in Desktop. Rebind them in Settings > Shortcuts under "Super Sessions: Open pinned session". These are Super Sessions pins, separate from the pins in Desktop's sidebar and in the terminal, since plugins cannot read or change Desktop's own. Auto-archive and worktree cleanup treat them as pinned.
+
+The first time Desktop loads the plugin, it asks whether to trust it. The plugin needs that to read and change what a session tracks through the server plugin.
+
+A session browser for Desktop is planned. The one in earlier plugin versions does not run on Desktop 2.6 and later.
 
 ### Super Sessions side tab
 
-The tab is pinned first in the side panel's tab strip of every session, so it stays there when you switch sessions. Open the side panel and pick it, choose Super Sessions from the side panel's `+` menu, or click `+N` in the session header. Drag the panel's edge to resize it, and Desktop remembers that width for this tab.
+Open the side panel and pick Super Sessions, click `+N` in the session header, or run "Super Sessions: Show or hide the side tab" from the command palette.
 
-Most of the tab is the open session's work, under a line such as "Work · 1 PR · 1 link" with the main pull request's state: its pull requests with review, CI, stack, lines added and removed and failed checks, the issues they close, other issues, links and mentioned refs. It scrolls on its own when long. You can open, copy, link and unlink work there, and refresh it from GitHub or GitLab. A session that tracks nothing reads "Nothing linked" with a link action.
+At the top is the open session's work, under a line such as "Work · 1 PR · 1 link" with the main pull request's state: its pull requests with review, CI, stack, lines added and removed and failed checks, the issues they close, other issues, links and mentioned refs. Rest the pointer on a row to open, copy or unlink it. The buttons next to the summary link a pull request, issue or URL, and refresh the work from GitHub or GitLab. The commands "Super Sessions: Link a pull request, issue or URL" and "Super Sessions: Refresh this session's work" do the same.
 
-At the bottom, under Pinned, are your pins in order, each with the key that opens it. Click one to open it, or use the button at its end to unpin it. Under that, under Working, are the sessions that need you, from every project on every connected machine, as Desktop's sidebar lists its own Working sessions: first those waiting on a permission or a question, then running ones, then those that finished in the last 24 hours and that you have not looked at since. Each row shows the project's icon and the session's title, then the project, a worktree or branch icon, the server icon when the session is on another machine, the status and the age. The open session's row is marked. Click a row to open its session, and the side tab stays open there when it was open here. Use the pin button at a row's end to pin its session, so it stays under Pinned after you open it and it leaves Working. The list updates as sessions start, stop, ask and get answered. A pinned session shows only under Pinned, with the same status marks. The Pinned section is hidden while nothing is pinned. Work, Pinned and Working each show in full when the tab has room. When it does not, a short section still shows in full and the longer ones share the rest, each scrolling on its own. Click "Pinned" or "Working" to collapse it to its header and a count, and the tab remembers that. "All sessions…" opens the session browser.
+Under Pinned, while you have pins, are your pins in order. Under Working are the sessions that need you, from every connected machine: first those waiting on a permission or a question, then running ones, then those that finished while Desktop was open and that you have not opened since. Each row shows the session's status, title, project and age. Click a row to open its session, and use the pin button at its end to pin or unpin it. A pinned session shows only under Pinned. Click "Pinned" or "Working" to collapse it, and the tab remembers that.
 
-Home and new session drafts have no side panel, so the tab is only in sessions.
+Home and new session drafts have no side panel, so the tab is only in sessions. Desktop's own session list in the sidebar stays as it is, since plugins cannot change it.
 
-Desktop's own session list in the sidebar stays as it is, since plugins cannot change it.
+Pull requests, issues, checks and links open in your default browser. `colors` applies in Desktop too.
 
-Links follow Settings > Browser in Desktop: with "Open links in OpenCode" on, a pull request, issue, check or link opens in Desktop's browser beside its session, and otherwise in your default browser. Hold `shift` while clicking to use your default browser anyway.
-
-Rename, delete, fork and peek are only in the terminal browser, and pins do not move between Desktop and the terminal. Reordering pins is not supported yet: unpin and pin again to move one to the end. Auto-archive and worktree cleanup run only while a terminal TUI is open, and they treat sessions open in Desktop tabs as open.
-
-Keys in the browser:
-
-| Key                 | Action                                                                   |
-| ------------------- | ------------------------------------------------------------------------ |
-| `up` / `down`       | Select a session                                                         |
-| `tab` / `shift+tab` | Next or previous view, from the search box                               |
-| `enter`             | Open the session                                                         |
-| `cmd+enter`         | Open the session in a background tab (`ctrl+enter` on Windows and Linux) |
-| `alt+p`             | Search and pick a project                                                |
-| `alt+f`             | Pin or unpin                                                             |
-| `alt+s`             | Archive, or restore in the Archived view                                 |
-| `alt+q`             | Mark Done, or not Done                                                   |
-| `alt+g`             | Open the session's pull request, issue or link in the browser            |
-| `alt+n`             | Start a new session with the search in its message box                   |
-| `f5`                | Reload the selected session from GitHub or GitLab                        |
-| `esc`               | Close the browser                                                        |
-
-The `alt` keys are the keys in those places on a QWERTY keyboard, and the browser shows the letter your layout puts there. Outside the browser, `alt+1` to `alt+9` open the first nine pins, also from the message box. `closeTabOnArchive` and `colors` apply in Desktop too.
+Rename, delete, fork, peek, archive and Done are only in the terminal browser, and pins do not move between Desktop and the terminal. Auto-archive and worktree cleanup run only while a terminal TUI is open, and they treat sessions open in Desktop tabs as open.
 
 Desktop support uses OpenCode's experimental plugin API for the app, so an OpenCode Desktop update can break it until the plugin catches up. The terminal is not affected.
 
@@ -255,7 +232,7 @@ The first removal asks for confirmation. "Run cleanup now" in the settings shows
 
 ## Compatibility
 
-The plugin needs OpenCode 2.4.0 or later and is tested with OpenCode and OpenCode Desktop 2.4. On a newer minor or major release the terminal part works as usual and shows a warning once, and the Desktop part may break (see [OpenCode Desktop](#opencode-desktop)). If the terminal browser crashes, the built-in list opens instead.
+The plugin needs OpenCode 2.4.0 or later, and OpenCode Desktop 2.6 or later for the Desktop part. It is tested with OpenCode and OpenCode Desktop 2.6. On a newer minor or major release the terminal part works as usual and shows a warning once, and the Desktop part may break (see [OpenCode Desktop](#opencode-desktop)). If the terminal browser crashes, the built-in list opens instead.
 
 ## Limitations
 
