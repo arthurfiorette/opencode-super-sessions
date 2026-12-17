@@ -1,93 +1,67 @@
-import { type Context, createKeyed } from '@opencode/plugin/gui';
-import { onCleanup } from 'solid-js';
-import { openSessionIDs } from '../host/gui.js';
-import type { Pins } from './pins.js';
-import { rpcOn, serverPluginMissing } from './server.js';
+import { type Rpc, serverPluginMissing } from './rpc.js';
+import type { SessionsModel } from './sessions.js';
 
-// The window's open session tabs, reported to each server the way a TUI reports its open sessions
-// (`installMaintenance` in src/settings/maintenance.ts), so auto-archive and worktree cleanup
-// treat a session open in a Desktop tab as open. Each server also gets the window's pins on it
-// (src/gui/pins.ts), which auto-archive and cleanup treat as pinned, as a TUI's.
+// Reports the window's open session tabs and its pins to every connected server, as the TUI
+// does: auto-archive skips pinned sessions and cleanup keeps the worktrees of open ones. Entries
+// expire on the server 15 minutes after a window stops reporting.
 
-/** A burst of tab changes is reported once, this long after the last, as the TUI does. */
-const PRESENCE_DELAY = 1000;
-/** Under the server's 15-minute presence expiry, with room for one missed report, as the TUI. */
-const HEARTBEAT = 5 * 60_000;
+/** A burst of tab changes is reported once, this long after the last, in seconds. */
+const PRESENCE_DELAY = 1;
+/** Under the server's 15-minute presence expiry, with room for one missed report, in seconds. */
+const HEARTBEAT = 5 * 60;
 /** The most open sessions one `presence` call takes (`presence` in src/rpc.ts). */
 const OPEN_LIMIT = 200;
 /** The most pins one `presence` call takes (`presence` in src/rpc.ts). */
 const PINNED_LIMIT = 500;
-/** Where the window keeps its client id, so a reload reports under the same id. */
-const CLIENT_KEY = 'opencode-super-sessions.presence';
 
-/**
- * This window's presence id. Session storage belongs to the window and survives its reloads, so a
- * reloaded window replaces its own entry instead of leaving one that expires only after 15
- * minutes.
- */
-function windowClientID(): string {
-  try {
-    const stored = sessionStorage.getItem(CLIENT_KEY);
-    if (stored) return stored;
-    const created = `desktop-${crypto.randomUUID()}`;
-    sessionStorage.setItem(CLIENT_KEY, created);
-    return created;
-  } catch {
-    return `desktop-${crypto.randomUUID()}`;
-  }
-}
-
-/**
- * Reports the window's open session tabs and its pins to every server the window lists: once a
- * burst of changes settles, and every {@link HEARTBEAT}. A server that answers without the server
- * half is left out until the window reloads. Stops with the plugin (`ctx.signal`), so a closed or
- * reloaded window stops reporting and the server forgets it after 15 minutes.
- */
+/** Starts reporting. Call it once in the window's setup. */
 export function reportPresence(
-  ctx: Pick<Context, 'servers' | 'tabs' | 'signal'>,
-  pins: Pick<Pins, 'ids'>
+  ctx: WindowContext,
+  deps: { readonly rpc: Rpc; readonly sessions: SessionsModel }
 ): void {
-  const clientID = windowClientID();
+  const Tabs = ctx.GetService('Tabs');
+  const Servers = ctx.GetService('Servers');
+  const Store = ctx.GetService('Store');
+  // A reloaded plugin reports under the same id, replacing its own entry.
+  const id = Store.Memory('presence.client', '');
+  if (id.Get() === '') id.Set(`desktop-${ctx.GetService('System').RandomId()}`);
+  const clientID = id.Get();
   const missing = new Set<string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: TaskHandle | undefined;
+  let stopped = false;
 
-  /** Sends each server the sessions open on it. Failures wait for the next change or heartbeat. */
   const send = () => {
-    timer = undefined;
-    if (ctx.signal.aborted) return;
-    for (const id of ctx.servers.list()) {
-      const server = ctx.servers.get(id);
-      if (server === undefined || missing.has(id)) continue;
-      const open = openSessionIDs(ctx.tabs, id).slice(0, OPEN_LIMIT);
-      const pinned = pins.ids(id).slice(0, PINNED_LIMIT);
-      void Promise.resolve()
-        .then(() => rpcOn(server).presence({ clientID, pinned, open }))
-        .catch((error: unknown) => {
-          if (serverPluginMissing(error)) missing.add(id);
-        });
+    pending = undefined;
+    if (stopped) return;
+    const tabs = Tabs.List();
+    for (const server of Servers.List()) {
+      if (missing.has(server.key) || server.state !== 'ready') continue;
+      const open = tabs
+        .flatMap((tab) => (tab.server === server.key && tab.sessionId ? [tab.sessionId] : []))
+        .slice(0, OPEN_LIMIT);
+      const pinned = deps.sessions
+        .pins()
+        .flatMap((pin) => (pin.server === server.key ? [pin.sessionId] : []))
+        .slice(0, PINNED_LIMIT);
+      deps.rpc('presence', { clientID, pinned, open }, { server: server.key }).catch((error) => {
+        if (serverPluginMissing(error)) missing.add(server.key);
+      });
     }
   };
-  /** Sends once the current burst of changes settles. */
   const schedule = () => {
-    clearTimeout(timer);
-    timer = setTimeout(send, PRESENCE_DELAY);
+    if (pending !== undefined) task.cancel(pending);
+    pending = task.delay(PRESENCE_DELAY, send);
+  };
+  const heartbeat = () => {
+    if (stopped) return;
+    schedule();
+    task.delay(HEARTBEAT, heartbeat);
   };
 
-  // One key per set of open tabs, pins and servers: a run reports that set, and the next set's run
-  // replaces it. Never empty, so a window with no tabs reports too.
-  createKeyed(
-    () =>
-      ctx.servers
-        .list()
-        .map((id) => `${id}:${openSessionIDs(ctx.tabs, id).join(',')}:${pins.ids(id).join(',')}`)
-        .join('\n') || 'none',
-    schedule
-  );
-  const heartbeat = setInterval(schedule, HEARTBEAT);
-  const stop = () => {
-    clearTimeout(timer);
-    clearInterval(heartbeat);
-  };
-  ctx.signal.addEventListener('abort', stop, { once: true });
-  onCleanup(stop);
+  Tabs.Changed.Connect(schedule);
+  Servers.Changed.Connect(schedule);
+  ctx.Disposing.Connect(() => {
+    stopped = true;
+  });
+  heartbeat();
 }

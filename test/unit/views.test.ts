@@ -184,7 +184,7 @@ test('a branch pull request counts for a session only when it was opened in it o
       ...(links === undefined ? {} : { links }),
       ...(pushed === undefined ? {} : { pushed })
     });
-    const built = (await collectViews(runtime, session, ['ses_1'], { wait: true }))['ses_1'];
+    const built = (await collectViews(runtime, session, ['ses_1'], { wait: true })).ses_1;
     assert.ok(built, name);
     assert.deepEqual(
       built.view.branchRefs.map((ref) => ref.number),

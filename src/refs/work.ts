@@ -1,6 +1,7 @@
 import type { SessionRefView } from '../rpc.js';
+import { refKey } from './keys.js';
 import { diffBadges, refUrl } from './look.js';
-import { type Ref, type RefReview, type RefState, refKey } from './ref.js';
+import type { Ref, RefReview, RefState } from './ref.js';
 import { pullRequests, type ShownLink, trackedRefs, workLinks } from './summary.js';
 
 // The lines of a session's Work section, decided once for the TUI's preview (`src/page/preview-

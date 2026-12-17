@@ -1,636 +1,591 @@
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { readdirSync, readFileSync } from 'node:fs';
 
-// Runs the BUILT Desktop GUI bundle (`dist/gui-experimental.cjs`) the way the app's window does:
-// evaluated as CommonJS with a `require` that hands out the modules the app provides, the real
-// `@opencode/plugin/gui` and Solid's DOM build among them, then `setup(ctx)` under the plugin's
-// context. The context, the client and the servers are fakes that record what the GUI asks of
-// the app. Run under `bun --conditions=browser`, so `solid-js` resolves to the DOM build the
-// window uses.
-
-// The DOM must exist before Solid's DOM build loads.
-GlobalRegistrator.register();
+// Runs the BUILT Desktop plugin (`dist/gui/init.js`) the way an OpenCode Desktop window does: the
+// bundle is evaluated as CommonJS with a `require` that hands out only the modules the app
+// provides (`@opencode/plugin`, `@opencode/ui`) and a `task` global, then its window setup runs
+// under a fake `WindowContext`. The `ui.*` builders return plain `{ type, value, props, children }`
+// objects, so tests read the trees the window draws. The context records what the window asks of
+// the app, and the `task` clock only moves when a test advances it.
 
 const root = new URL('../../', import.meta.url);
-const sdk = path.dirname(fileURLToPath(import.meta.resolve('@opencode/plugin/gui')));
-// The host's module list and plugin context are not exports of the SDK; the window host reads
-// the same files (packages/app/src/runtime/plugin/module.ts and host.tsx at v2.4.0).
-const { pluginSharedModules, pluginWindowModules } = await import(path.join(sdk, 'modules.js'));
-const { PluginContext } = await import(path.join(sdk, 'internal.js'));
-const solid = await import('solid-js');
-const web = await import('solid-js/web');
+const gui = new URL('dist/gui/', root);
 
-/** The plugin id the app gives the GUI: the server plugin's. */
+/** The plugin id the app gives the window: the server plugin's. */
 export const PLUGIN_ID = 'opencode-super-sessions';
 
-/**
- * The modules the app provides to a bundle, each the instance the harness itself uses. A window
- * maps `@opencode/plugin/gui/main` to the window SDK. A provided module that does not resolve
- * from this package is left out, and requiring it fails with its name.
- */
-async function providedModules() {
-  const modules = new Map();
-  for (const name of [...pluginSharedModules, ...pluginWindowModules]) {
-    const target = name === '@opencode/plugin/gui/main' ? '@opencode/plugin/gui' : name;
-    try {
-      modules.set(name, await import(target));
-    } catch {
-      // Not installed here, such as `@opencode/schema/rpc`; the bundle does not require it yet.
-    }
+/** The English catalog the bundle ships. */
+export const catalog = JSON.parse(readFileSync(new URL('locales/en.json', gui), 'utf8'));
+
+/** The `Store.Value` names the manifest declares under `[[stores]]`, which the host requires. */
+const declaredStores = new Set(
+  [
+    ...readFileSync(new URL('plugin.toml', gui), 'utf8').matchAll(
+      /\[\[stores\]\]\s*\nname\s*=\s*"([^"]+)"/g
+    )
+  ].map((match) => match[1])
+);
+
+/** The icon names the bundle ships as `icons/<name>.svg`. */
+export function shippedIcons() {
+  const icons = new Set();
+  for (const name of readdirSync(new URL('icons/', gui))) {
+    if (name.endsWith('.svg')) icons.add(name.slice(0, -4));
   }
-  return modules;
+  return icons;
 }
 
-/**
- * Evaluates the built bundle and returns its `Plugin.define`. A `require` of anything the app does
- * not provide, such as a Node.js built-in that the window would turn into an inert placeholder,
- * throws, so window code that would silently get a placeholder fails here.
- */
-export async function loadBundle(bundle = new URL('dist/gui-experimental.cjs', root)) {
-  const modules = await providedModules();
-  const code = await readFile(bundle, 'utf8');
-  const module = { exports: {} };
-  const require = (name) => {
-    const found = modules.get(name);
-    if (found) return found;
-    throw new Error(`The GUI bundle requires ${name}, which the app does not provide`);
-  };
-  new Function('require', 'module', 'exports', code)(require, module, module.exports);
-  return 'default' in module.exports ? module.exports.default : module.exports;
+/** The bundle's source. */
+export function bundleSource() {
+  return readFileSync(new URL('init.js', gui), 'utf8');
 }
 
-/** Polls `read` until it returns something truthy, failing after 5 seconds. */
-export async function until(read, what = 'condition') {
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
-    const value = read();
-    if (value) return value;
-    await sleep(10);
-  }
-  throw new Error(`Timed out waiting for ${what}`);
-}
+// Signals -----------------------------------------------------------------------------------------
 
-/**
- * A fake `OpenCodeClient`. `handlers` answers calls by name: `'session.list'` for
- * `client.session.list(input, options)`, `'rpc.refs'` for this plugin's `refs` RPC. A call without
- * a handler rejects with its name. Every call is recorded in `calls`. Unless a handler replaces
- * them, `plugin.list` lists the server plugin, so RPC calls do not wait for a cold Location, and
- * `location.get` resolves every directory; neither is recorded then.
- */
-export function createClient(handlers = {}) {
-  const calls = [];
-  const call = (name, input, options) => {
-    calls.push({ name, input, options });
-    const handler = handlers[name];
-    if (handler === undefined) return Promise.reject(new Error(`The fake client has no ${name}`));
-    return Promise.resolve().then(() => handler(input, options));
-  };
-  const defaults = {
-    'plugin.list': () => ({ data: [{ id: PLUGIN_ID, features: { server: true, rpc: true } }] }),
-    'location.get': () => ({})
-  };
-  const namespace = (prefix) =>
-    new Proxy(
-      {},
-      {
-        get: (_, method) =>
-          method === 'then'
-            ? undefined
-            : (input, options) =>
-                handlers[`${prefix}.${String(method)}`] === undefined &&
-                defaults[`${prefix}.${String(method)}`] !== undefined
-                  ? Promise.resolve(defaults[`${prefix}.${String(method)}`](input, options))
-                  : call(`${prefix}.${String(method)}`, input, options)
+/** A signal with the host's `Connect`, `Once`, `Wait`, and, for plugin signals, `Fire` and `Version`. */
+function createSignal() {
+  const listeners = new Set();
+  let version = 0;
+  const signal = {
+    Connect(callback) {
+      const entry = { callback, once: false };
+      listeners.add(entry);
+      return connection(entry);
+    },
+    Once(callback) {
+      const entry = { callback, once: true };
+      listeners.add(entry);
+      return connection(entry);
+    },
+    Wait() {
+      return new Promise((resolve) => {
+        signal.Once((...args) => resolve(args.length <= 1 ? args[0] : args));
+      });
+    },
+    Fire(...args) {
+      version++;
+      for (const entry of [...listeners]) {
+        if (entry.once) listeners.delete(entry);
+        entry.callback(...args);
       }
-    );
-  return new Proxy(
-    { calls, rpc: () => namespace('rpc') },
-    {
-      get: (target, name) =>
-        name in target || typeof name !== 'string' ? target[name] : namespace(name)
-    }
-  );
+    },
+    Version: () => version
+  };
+  const connection = (entry) => ({
+    get Connected() {
+      return listeners.has(entry);
+    },
+    Disconnect: () => listeners.delete(entry)
+  });
+  return signal;
 }
 
-/** The error the host answers an RPC with on a server without the server plugin. */
-export function rpcUnavailable() {
-  return Object.assign(new Error('RPC is unavailable'), { type: 'rpc.unavailable' });
-}
+// ui ----------------------------------------------------------------------------------------------
 
 /**
- * A fake `Data` event feed: `on` as the app's, and `emit(event)` to deliver an event to the
- * listeners of its `type`. `session` answers like a server that synced none of the sessions,
- * with every session idle, except the ids in `running`, and no cost. `permissions` holds the
- * pending permission requests by session id, which `permission.asked` and `permission.replied`
- * events change as the app's data does. `models` is the model list of every Location. `synced`
- * records each session, permission and form sync, which asks the server over HTTP, as
- * `['session' | 'permission' | 'form', sessionID]`. `sessions` are the infos a session sync
- * loads, which `get` returns from then on, as the app's data does; a sync of an id in `gone`
- * rejects as the server's not-found answer and marks it `missing` (`evictMissing` in
- * packages/client/src/solid/data.ts:798 at v2.4.3).
+ * The `@opencode/ui` builders as plain data. A leading string is the node's `value` (a text's
+ * words, an icon's name), plain objects merge into `props` (the frozen-style form passes two), and
+ * an array is the children.
  */
-export function createData({
-  running = [],
-  models = [],
-  permissions = {},
-  sessions = [],
-  gone = []
-} = {}) {
-  const listeners = new Map();
-  const synced = [];
-  const [requests, setRequests] = solid.createSignal(structuredClone(permissions));
-  const [loaded, setLoaded] = solid.createSignal({});
-  const [missing, setMissing] = solid.createSignal({});
-  return {
-    synced,
-    session: {
-      get: (id) => loaded()[id],
-      missing: (id) => missing()[id] === true,
-      async sync(id) {
-        synced.push(['session', id]);
-        if (gone.includes(id)) {
-          setMissing((all) => ({ ...all, [id]: true }));
-          throw { _tag: 'SessionNotFoundError', sessionID: id, message: 'Session not found' };
+const ui = new Proxy(
+  {
+    hex: (color) => color
+  },
+  {
+    get(target, type) {
+      if (type in target) return target[type];
+      if (typeof type !== 'string') return undefined;
+      return (...args) => {
+        const node = { type, value: undefined, props: {}, children: [] };
+        for (const arg of args) {
+          if (typeof arg === 'string' && node.value === undefined) node.value = arg;
+          else if (Array.isArray(arg)) node.children = arg.filter((child) => child != null);
+          else if (arg !== null && typeof arg === 'object' && arg.type === undefined) {
+            Object.assign(node.props, arg);
+          } else if (arg !== null && typeof arg === 'object') node.children = [arg];
         }
-        const info = sessions.find((session) => session.id === id);
-        if (info !== undefined) setLoaded((all) => ({ ...all, [id]: structuredClone(info) }));
-      },
-      status: (id) => (running.includes(id) ? 'running' : 'idle'),
-      active: () => running,
-      root: (id) => id,
-      family: () => [],
-      cost: () => 0,
-      permission: {
-        list: (id) => requests()[id] ?? [],
-        sessions: () => Object.keys(requests()).filter((id) => requests()[id].length > 0),
-        sync: async (id) => void synced.push(['permission', id])
-      },
-      form: {
-        list: () => [],
-        sessions: () => [],
-        sync: async (id) => void synced.push(['form', id])
+        return node;
+      };
+    }
+  }
+);
+
+/** Every node of a tree, depth first. */
+export function* walk(node) {
+  if (node === null || node === undefined) return;
+  yield node;
+  for (const child of node.children ?? []) yield* walk(child);
+}
+
+/** The words of a tree's text nodes, in order. */
+export function texts(node) {
+  return [...walk(node)].filter((n) => n.type === 'text').map((n) => n.value);
+}
+
+/** The first node `match` accepts. */
+export function find(node, match) {
+  for (const n of walk(node)) if (match(n)) return n;
+  return undefined;
+}
+
+/** The node with a `key`. */
+export function byKey(node, key) {
+  return find(node, (n) => n.props?.key === key);
+}
+
+/** Every icon name a tree draws: `ui.icon` nodes and `icon` props of buttons. */
+export function iconsOf(node) {
+  const names = [];
+  for (const n of walk(node)) {
+    if (n.type === 'icon') names.push(n.value);
+    if (typeof n.props?.icon === 'string') names.push(n.props.icon);
+  }
+  return names;
+}
+
+// Task clock --------------------------------------------------------------------------------------
+
+/** The `task` global on a clock that moves only with `advance`. Task errors land in `errors`. */
+function createTasks(errors) {
+  let now = 0;
+  let deferred = [];
+  const timers = [];
+  const guard = (callback, args) => {
+    try {
+      const result = callback(...args);
+      if (result && typeof result.then === 'function')
+        result.then(undefined, (e) => errors.push(e));
+    } catch (error) {
+      errors.push(error);
+    }
+  };
+  const handle = () => ({
+    cancelled: false,
+    cancel() {
+      this.cancelled = true;
+    }
+  });
+  const task = {
+    signal: new AbortController().signal,
+    spawn(callback, ...args) {
+      guard(callback, args);
+      return handle();
+    },
+    defer(callback, ...args) {
+      const h = handle();
+      deferred.push({ h, run: () => guard(callback, args) });
+      return h;
+    },
+    delay(seconds, callback, ...args) {
+      const h = handle();
+      timers.push({ h, at: now + seconds, run: () => guard(callback, args) });
+      return h;
+    },
+    wait(seconds = 0) {
+      return new Promise((resolve) => {
+        timers.push({ h: handle(), at: now + seconds, run: () => resolve(seconds) });
+      });
+    },
+    cancel(h) {
+      h?.cancel();
+    }
+  };
+  return {
+    task,
+    /** Runs the deferred tasks and lets every answer land. */
+    async settle() {
+      for (let round = 0; round < 50; round++) {
+        const batch = deferred;
+        deferred = [];
+        for (const item of batch) if (!item.h.cancelled) item.run();
+        await new Promise((resolve) => setImmediate(resolve));
+        if (deferred.length === 0 && round > 3) break;
       }
     },
-    location: { model: { list: () => models }, vcs: { info: () => undefined } },
-    on(type, handler) {
-      const set = listeners.get(type) ?? new Set();
-      listeners.set(type, set);
-      set.add(handler);
-      return () => set.delete(handler);
-    },
-    emit(event) {
-      // The app's data applies permission events to its store before any listener runs
-      // (packages/client/src/solid/data.ts:1451-1460 at v2.4.2).
-      const id = event.data?.sessionID;
-      if (event.type === 'permission.asked') {
-        setRequests((all) => ({ ...all, [id]: [...(all[id] ?? []), event.data] }));
-      } else if (event.type === 'permission.replied') {
-        setRequests((all) => ({
-          ...all,
-          [id]: (all[id] ?? []).filter((request) => request.id !== event.data.requestID)
-        }));
+    /** Moves the clock by `seconds`, running what falls due in time order. */
+    advanceBy(seconds) {
+      const end = now + seconds;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        const next = timers[0];
+        if (next === undefined || next.at > end) break;
+        timers.shift();
+        now = next.at;
+        if (!next.h.cancelled) next.run();
       }
-      for (const handler of listeners.get(event.type) ?? []) handler(event);
-    },
-    listeners: (type) => listeners.get(type)?.size ?? 0
+      now = end;
+    }
   };
 }
 
-/** A fake `ServerRef`, the app's own server unless `builtin` is false. */
-export function createServer({
-  id = 'sidecar',
-  client = createClient(),
-  data = createData(),
-  builtin = true
-} = {}) {
+// RPC ---------------------------------------------------------------------------------------------
+
+/** Thrown by an RPC handler: the server answers with this error body. */
+export class RpcError extends Error {
+  constructor(type, data, status = 400) {
+    super(type);
+    this.type = type;
+    this.data = data;
+    this.status = status;
+  }
+}
+
+/** What the host answers when no plugin registered the RPC on the Location. */
+export const unavailable = () => new RpcError('rpc.unavailable', undefined, 404);
+
+// Window ------------------------------------------------------------------------------------------
+
+/** A session as `Sessions` lists it. */
+export function session(id, fields = {}) {
   return {
     id,
-    name: id,
-    url: 'http://127.0.0.1:4096',
-    client,
-    data,
-    local: true,
-    builtin,
-    compatible: true,
-    connected: true
-  };
-}
-
-/** Renders `content()` into a new element of `document.body` under the plugin's context. */
-function mount(ctx, content) {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const dispose = solid.createRoot((dispose) => {
-    setContext(ctx);
-    web.insert(container, content);
-    return dispose;
-  });
-  return {
-    container,
-    dispose() {
-      dispose();
-      container.remove();
-    }
-  };
-}
-
-/** Gives the current owner the plugin's context, as the host does around setup and renders. */
-function setContext(ctx) {
-  const owner = solid.getOwner();
-  owner.context = { ...owner.context, [PluginContext.id]: ctx };
-}
-
-/** A DOM element with `children` inserted reactively. */
-function element(tag, attributes, children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  if (children !== undefined) web.insert(node, children);
-  return node;
-}
-
-/**
- * Minimal `ctx.ui` components: plain elements a test can find, with the props a test reads as
- * attributes.
- */
-function createUi() {
-  return {
-    Dialog: (props) =>
-      element('div', { role: 'dialog', 'data-size': props.size ?? 'fit' }, () => [
-        element('h2', {}, () => props.title),
-        element('div', { class: 'dialog-body' }, () => props.children),
-        element('div', { class: 'dialog-footer' }, () => props.footer)
-      ]),
-    Loader: () => element('div', { role: 'progressbar' }),
-    Icon: (props) => element('i', { 'data-icon': props.name }),
-    Button: (props) => {
-      const node = element(
-        'button',
-        props.class ? { class: props.class } : {},
-        () => props.children
-      );
-      node.disabled = props.disabled ?? false;
-      node.addEventListener('click', (event) => props.onClick?.(event));
-      return node;
-    },
-    IconButton: (props) => {
-      const node = element('button', { 'aria-label': props.label, 'data-icon': props.icon });
-      node.addEventListener('click', (event) => props.onClick?.(event));
-      return node;
-    },
-    Tooltip: (props) =>
-      element('span', { 'data-tooltip': String(props.value ?? '') }, () => props.children),
-    Keybind: (props) => element('kbd', {}, () => props.keys.join('+')),
-    Markdown: (props) => element('div', { 'data-markdown': '' }, () => props.text),
-    TextInput: (props) => {
-      const node = element('input', { 'aria-label': props.label });
-      node.value = props.value ?? '';
-      node.addEventListener('input', () => props.onInput?.(node.value));
-      return node;
-    }
+    serverId: 'local',
+    directory: '/work/repo',
+    title: `Session ${id}`,
+    busy: false,
+    status: 'idle',
+    version: 1,
+    messagesVersion: 1,
+    cost: 0,
+    updated: 0,
+    ...fields
   };
 }
 
 /**
- * A fake window context for `setup(ctx)`. `options.session` is the routed session
- * (`ctx.sessions.current()`), settable later with `setSession`; `options.openSessions` the other
- * session tabs' refs, which `ctx.sessions.list()` lists after it; `options.servers` the listed
- * servers; `options.stores` the stored values of declared stores; `options.tabs` the open tabs
- * (`ctx.tabs.list()`, `{ key, session }`), settable later with `setTabs`. Records what the GUI
- * does: `added` (every `ctx.add`), `opened` (external URLs), `copied`, `tabs` (`ctx.tabs.open`
- * calls), `closed` (`ctx.tabs.close` keys), `toasts`, `dialogs` (each open dialog's `container`
- * in `document.body`), `asked` (each `confirm` and `prompt` with its options), `layout`
- * (`ctx.layout.open` calls), `toggles` (`ctx.layout.toggle` calls), `hides`
- * (`ctx.layout.hide` calls), `projects` (`ctx.layout.project` calls), `drafts`
- * (`ctx.layout.draft` inputs), `ran` (`ctx.commands.run` ids that ran; `options.commands` lists
- * the app commands that exist) and `linked` (each `ctx.links.open` link, with `handled`). `options.links(link)` decides what `ctx.links.open`
- * answers, as a matching `LinkHandler` would; without it no handler matches. `replies` answers
- * `confirm` and `prompt` in order; push to it before the GUI asks. An unanswered question
- * resolves as dismissed.
+ * Loads the bundle and runs its window setup.
+ *
+ * - `rpc`: handlers by method, `(input, place) => output`; throw an {@link RpcError} to fail. A
+ *   method without a handler answers `rpc.method_not_found`, as the host does.
+ * - `sessions`, `routed` (a session id), `servers`, `tabs`: what the app knows.
+ * - `prompt`, `confirm`: the answers of `Dialog.PromptAsync` and `Dialog.ConfirmAsync`.
  */
-export function createContext(plugin, options = {}) {
-  const [session, setSession] = solid.createSignal(options.session);
-  const [openTabs, setTabs] = solid.createSignal(options.tabs ?? []);
-  const servers = options.servers ?? [options.session?.server ?? createServer()];
-  const closed = [];
-  const abort = new AbortController();
-  const added = [];
-  const opened = [];
-  const copied = [];
-  const tabs = [];
+export async function startWindow(options = {}) {
+  const errors = [];
+  const clock = createTasks(errors);
+  const calls = [];
   const toasts = [];
-  const dialogs = [];
-  const asked = [];
-  const replies = [];
-  const layout = [];
-  const toggles = [];
-  const hides = [];
-  const projects = [];
-  const drafts = [];
-  const ran = [];
-  const linked = [];
-  // The owner `setup` runs under, which `startGui` sets.
-  let root = null;
-  // Panel keys selected in their pane, by session id, and whether that pane is on screen: what
-  // `open`, `toggle` and `hide` change and `state` reads.
-  const shown = new Map();
-  const [layoutVersion, setLayoutVersion] = solid.createSignal(0);
-  const show = (key, id, state) => {
-    if (state === undefined) shown.delete(`${id}\n${key}`);
-    else shown.set(`${id}\n${key}`, state);
-    setLayoutVersion((value) => value + 1);
+  const external = [];
+  const copied = [];
+  const opened = [];
+  const toggled = [];
+  const panels = new Map();
+  const slots = new Map();
+  const pills = new Map();
+  const commands = new Map();
+  const panelStates = new Map();
+  const rpc = { ...options.rpc };
+  const hostSignal = createSignal;
+
+  let sessions = [...(options.sessions ?? [])];
+  let routed = options.routed;
+  let tabs = [...(options.tabs ?? [])];
+  const servers = options.servers ?? [
+    { key: 'local', name: 'Local', state: 'ready', isLocal: true, current: true }
+  ];
+  const current = options.current ?? 'local';
+
+  const sessionsChanged = hostSignal();
+  const routedChanged = hostSignal();
+  const tabsChanged = hostSignal();
+  const serversChanged = hostSignal();
+  const disposing = hostSignal();
+  const events = hostSignal();
+
+  const stores = new Map();
+  const memory = new Map();
+  const storeValue = (map, name, initial) => {
+    let entry = map.get(name);
+    if (entry === undefined) {
+      const changed = hostSignal();
+      entry = { value: initial, version: 0, changed };
+      map.set(name, entry);
+    }
+    return {
+      Get: () => entry.value,
+      Set(value) {
+        if (JSON.stringify(value) === JSON.stringify(entry.value)) return;
+        entry.value = structuredClone(value);
+        entry.version++;
+        entry.changed.Fire(entry.value);
+      },
+      Version: () => entry.version,
+      Changed: entry.changed
+    };
   };
-  const messages = plugin.i18n?.en ?? {};
-  // A key the plugin's catalog lacks goes to the app's dictionary, which answers undefined for a
-  // key it lacks too (packages/app/src/runtime/i18n/language.tsx:333 at v2.4.4), not the key the
-  // plugin docs promise. The app's own keys are not modelled, so any missing key is undefined.
-  const translate = (key, params = {}) =>
-    messages[key]?.replace(/\{\{(\w+)\}\}/g, (_, name) => String(params[name] ?? ''));
+
+  const answer = (status, json) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json,
+    text: JSON.stringify(json)
+  });
+
+  const services = {
+    Server: {
+      async RequestAsync(method, path, _body, place) {
+        if (method === 'GET' && path === '/api/plugin') {
+          return answer(200, { data: [{ id: 'some-other-plugin' }] });
+        }
+        throw new Error(`Unexpected request ${method} ${path} ${JSON.stringify(place)}`);
+      },
+      async RpcAsync(rpcId, method, input, place) {
+        calls.push({ rpcId, method, input, place });
+        if (rpcId !== PLUGIN_ID) return answer(404, { type: 'rpc.unavailable' });
+        const handler = rpc[method];
+        if (handler === undefined) {
+          return answer(404, { type: 'rpc.method_not_found', data: undefined });
+        }
+        try {
+          return answer(200, { output: await handler(input, place) });
+        } catch (error) {
+          if (error instanceof RpcError) {
+            return answer(error.status, { type: error.type, data: error.data });
+          }
+          throw error;
+        }
+      },
+      OnEvent: () => events
+    },
+    Servers: {
+      List: () => servers,
+      Current: () => current,
+      Changed: serversChanged
+    },
+    Sessions: {
+      Get: (id, server = current) =>
+        sessions.find((s) => s.id === id && s.serverId === server) ?? null,
+      List: (filter = {}) =>
+        sessions.filter((s) => filter.server === '*' || s.serverId === (filter.server ?? current)),
+      Routed: () => sessions.find((s) => s.id === routed) ?? null,
+      Open: () => [],
+      Changed: sessionsChanged,
+      RoutedChanged: routedChanged
+    },
+    I18n: {
+      T: (key, args = {}) => translate(key, args),
+      Has: (key) => Object.hasOwn(catalog, key),
+      Locale: () => ({ id: 'en', tag: 'en-US' }),
+      List: (items) =>
+        items.length < 3
+          ? items.join(' and ')
+          : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`
+    },
+    Layout: {
+      TogglePanel(id) {
+        toggled.push(id);
+        const key = `${id}\n${routed ?? ''}`;
+        panelStates.set(key, panelStates.get(key) === 'visible' ? 'closed' : 'visible');
+      },
+      PanelState: (id, sessionId = routed) =>
+        panelStates.get(`${id}\n${sessionId ?? ''}`) ?? 'closed'
+    },
+    Store: {
+      Value(name, initial) {
+        if (!declaredStores.has(name)) throw new Error(`Store ${name} is not in plugin.toml`);
+        return storeValue(stores, name, initial);
+      },
+      Memory: (name, initial) => storeValue(memory, name, initial)
+    },
+    Tabs: {
+      List: () => tabs,
+      Open(spec) {
+        opened.push(spec);
+        return 'tab';
+      },
+      Changed: tabsChanged
+    },
+    System: {
+      Now: () => options.now ?? 1_800_000_000_000,
+      RandomId: () => 'r4nd0m',
+      OpenExternal: (url) => external.push(url),
+      CopyText: (text) => copied.push(text)
+    },
+    Theme: {
+      Current: () => ({ id: 'opencode', name: 'OpenCode' }),
+      IsDark: () => true
+    },
+    Dialog: {
+      ConfirmAsync: async () => options.confirm ?? true,
+      PromptAsync: async () => options.prompt ?? null
+    },
+    Toast: {
+      Success: (text) => toasts.push({ kind: 'success', text }),
+      Error: (text) => toasts.push({ kind: 'error', text })
+    }
+  };
+
+  const contribution = (onRefresh = () => undefined) => ({
+    Withdraw: () => undefined,
+    Refresh: onRefresh
+  });
+
   const ctx = {
     id: PLUGIN_ID,
+    half: 'window',
+    contract: '1.21',
     options: options.options ?? {},
-    signal: abort.signal,
-    get client() {
-      return servers.find((server) => server.builtin)?.client ?? createClient();
+    CreateSignal: () => createSignal(),
+    GetService(name) {
+      const service = services[name];
+      if (service === undefined) throw new Error(`The window asked for the ${name} service`);
+      return service;
     },
-    add(registry, item) {
-      const entry = { registry: registry.id, item };
-      added.push(entry);
-      return () => {
-        const index = added.indexOf(entry);
-        if (index >= 0) added.splice(index, 1);
-      };
+    AddPanel(spec) {
+      panels.set(spec.id, { spec, view: createView() });
+      return contribution();
     },
-    list: (registry) => added.filter((entry) => entry.registry === registry.id).map(read),
-    t: translate,
-    plural: (key, count, params = {}) =>
-      translate(`${key}.${count === 1 ? 'one' : 'other'}`, { ...params, count }) ??
-      translate(`${key}.other`, { ...params, count }),
-    ui: createUi(),
-    stores: createStores(plugin, options.stores),
-    // The app-wide name of each declared icon, `<plugin id>:<name>`
-    // (`pluginIconName` in packages/plugin/src/gui/host.ts at v2.4.0).
-    icons: Object.fromEntries(
-      Object.keys(plugin.icons ?? {}).map((name) => [name, `${PLUGIN_ID}:${name}`])
-    ),
-    appearance: { mode: () => options.mode ?? 'dark', font: () => 'monospace' },
-    locale: { locale: () => 'en-US', direction: () => 'ltr' },
-    // The routed session, then `options.openSessions`: the other session tabs' `SessionRef`s.
-    sessions: {
-      current: session,
-      list: () => [...(session() ? [session()] : []), ...(options.openSessions ?? [])]
+    AddSlot(spec) {
+      slots.set(spec.id, { spec, view: createView() });
+      return contribution();
     },
-    screen: { current: () => undefined },
-    servers: {
-      list: () => servers.map((server) => server.id),
-      get: (id) => servers.find((server) => server.id === id)
+    AddComposerPill(spec) {
+      const pill = { spec, refreshes: 0 };
+      pills.set(spec.id, pill);
+      return contribution(() => {
+        pill.refreshes++;
+      });
     },
-    system: {
-      openExternal: (url) => void opened.push(url),
-      copy: async (text) => void copied.push(text)
+    AddCommand(spec) {
+      commands.set(spec.id, spec);
+      return contribution();
     },
-    tabs: {
-      list: openTabs,
-      open: (target, openOptions) => void tabs.push({ ...target, ...openOptions }),
-      focus() {},
-      move() {},
-      close: (key) => void closed.push(key)
-    },
-    toast: {
-      show(toast) {
-        toasts.push(toast);
-        return { dismiss() {} };
-      }
-    },
-    dialogs: {
-      // Like the host, a dialog closes with the scope that opened it: the current owner, unless
-      // that is the plugin's own root or there is none, as in an event handler
-      // (`register` in packages/app/src/runtime/plugin/host.tsx:644-655 at v2.4.3).
-      open(render) {
-        const handle = { close: () => mounted.dispose() };
-        const scope = solid.getOwner();
-        const mounted = mount(ctx, () => render(handle));
-        dialogs.push(mounted);
-        if (scope !== null && scope !== root) solid.onCleanup(handle.close);
-        return handle;
-      },
-      active: () => dialogs.some((dialog) => dialog.container.isConnected),
-      confirm: async (options) => {
-        asked.push({ kind: 'confirm', options });
-        return replies.shift() ?? false;
-      },
-      prompt: async (options) => {
-        asked.push({ kind: 'prompt', options });
-        return replies.shift();
-      }
-    },
-    links: {
-      // The app's link handlers: none matches unless `options.links` answers true for a link.
-      open(link) {
-        const handled = options.links?.(link) === true;
-        linked.push({ ...link, handled });
-        return handled;
-      },
-      exists: () => false
-    },
-    layout: {
-      narrow: () => false,
-      ready: () => true,
-      open(key, target, openOptions) {
-        layout.push({ key, session: target.id, ...openOptions });
-        show(key, target.id, 'visible');
-      },
-      toggle(key, target) {
-        toggles.push({ key, session: target.id });
-        show(
-          key,
-          target.id,
-          shown.get(`${target.id}\n${key}`) === 'visible' ? undefined : 'visible'
-        );
-      },
-      // Closes the region while the key shows; the tab stays selected in its hidden pane, which
-      // the app reads as `active` (selectPanelState in
-      // packages/app/src/runtime/plugin/host-layout-machine.ts:17 at v2.4.2).
-      hide(key, target) {
-        hides.push({ key, session: target.id });
-        if (shown.get(`${target.id}\n${key}`) === 'visible') show(key, target.id, 'active');
-      },
-      state(key, target) {
-        layoutVersion();
-        return shown.get(`${target.id}\n${key}`) ?? 'closed';
-      },
-      // The app's folder picker for a new project on a server; nothing opens here.
-      project: (server, title) => void projects.push({ server, title }),
-      // A new draft tab with its prompt filled in; nothing opens here.
-      draft: (input) => void drafts.push({ ...input })
-    },
-    // The app's commands: `options.commands` lists the ids that run, as registered and enabled.
-    commands: {
-      run(id) {
-        const known = (options.commands ?? []).includes(id);
-        if (known) ran.push(id);
-        return known;
-      }
-    },
-    keybinds: {
-      keybind: () => [],
-      keys: (bind) => bind.split('+'),
-      // The command's default `bind`, read as the app reads it on macOS: `mod` is cmd.
-      matches(command, event) {
-        const bind = added
-          .filter((entry) => entry.registry === 'command')
-          .map((entry) => (typeof entry.item === 'function' ? entry.item() : entry.item))
-          .find((item) => `${PLUGIN_ID}.${item.id}` === command)?.bind;
-        if (bind === undefined) return false;
-        const parts = bind.toLowerCase().split('+');
-        const has = (name) => parts.includes(name);
-        return (
-          event.key.toLowerCase() === parts.at(-1) &&
-          event.metaKey === (has('mod') || has('cmd')) &&
-          event.ctrlKey === has('ctrl') &&
-          event.shiftKey === has('shift') &&
-          event.altKey === has('alt')
-        );
-      }
-    }
+    Disposing: disposing
   };
+
+  const plugin = { contract: '1.21', defineWindow: (setup) => ({ setup }) };
+  const modules = new Map([
+    ['@opencode/plugin', plugin],
+    ['@opencode/ui', ui]
+  ]);
+  const require = (name) => {
+    const found = modules.get(name);
+    if (found !== undefined) return found;
+    throw new Error(`The window bundle requires ${name}, which the app does not provide`);
+  };
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', 'task', bundleSource())(
+    require,
+    module,
+    module.exports,
+    clock.task
+  );
+  module.exports.setup(ctx);
+  await clock.settle();
+
+  const panelProps = (props = {}) => {
+    const shown = sessions.find((s) => s.id === routed);
+    return {
+      sessionId: shown?.id ?? '',
+      directory: shown?.directory ?? '',
+      active: true,
+      placement: 'side',
+      width: 360,
+      height: 800,
+      ...props
+    };
+  };
+
   return {
     ctx,
-    added,
-    opened,
-    copied,
-    tabs,
+    errors,
+    calls,
     toasts,
-    dialogs,
-    asked,
-    replies,
-    layout,
-    toggles,
-    hides,
-    projects,
-    drafts,
-    ran,
-    linked,
-    closed,
-    setSession,
-    setTabs,
-    abort,
-    /** Names the plugin's root owner, which a dialog opened under it does not close with. */
-    setRoot: (owner) => {
-      root = owner;
-    }
-  };
-}
-
-/**
- * The plugin's declared stores as the host hands them out (`ctx.stores.name`): loaded, reactive,
- * starting from `values[name]` or the declaration's `initial`.
- */
-function createStores(plugin, values = {}) {
-  return Object.fromEntries(
-    Object.entries(plugin.stores ?? {}).map(([name, declaration]) => {
-      const [value, setValue] = solid.createSignal(
-        structuredClone(values[name] ?? declaration.initial)
-      );
-      return [
-        name,
-        {
-          get value() {
-            return value();
-          },
-          ready: () => true,
-          update(mutate) {
-            const draft = structuredClone(value());
-            mutate(draft);
-            setValue(() => draft);
-          },
-          set: (next) => setValue(() => next)
-        }
-      ];
-    })
-  );
-}
-
-/** An item `ctx.add` received, read the way the host reads a reactive one. */
-function read(entry) {
-  return typeof entry.item === 'function' ? entry.item() : entry.item;
-}
-
-/**
- * Loads the built bundle, or the one at `options.bundle`, such as another checkout's for
- * scripts/bench-gui.mjs, and runs its `setup` with a fake context (see {@link createContext}).
- * Returns the context's records, `items(registryId)` to read what the GUI contributed,
- * `command(id)` to read one command, `slot(at, input)` to render a `Slot`, `panel(id, session)` to
- * render a side `Panel`'s tab of the same id (`session` may be a getter, to route another later), `pill(id, session)` to read what a `ComposerPill`
- * shows (reactive, so read it again after a change), `applyStyles()` to add the GUI's
- * stylesheets to the document for computed styles, and `dispose` to tear the plugin and
- * everything it rendered down.
- */
-export async function startGui(options = {}) {
-  const plugin = await loadBundle(options.bundle);
-  const fake = createContext(plugin, options);
-  const rendered = [];
-  const dispose = solid.createRoot((dispose) => {
-    setContext(fake.ctx);
-    fake.setRoot(solid.getOwner());
-    const cleanup = plugin.setup(fake.ctx);
-    if (typeof cleanup === 'function') solid.onCleanup(cleanup);
-    return dispose;
-  });
-  const items = (registry) =>
-    fake.added
-      .filter((entry) => entry.registry === registry)
-      .map(read)
-      .filter(Boolean);
-  return {
-    plugin,
-    ...fake,
-    items,
-    command: (id) => items('command').find((command) => command.id === id),
-    slot(at, input) {
-      const shown = items('slot')
-        .filter((slot) => slot.at === at)
-        .map((slot) => mount(fake.ctx, () => slot.render(input)));
-      rendered.push(...shown);
-      return shown;
+    external,
+    copied,
+    opened,
+    toggled,
+    panels,
+    slots,
+    pills,
+    commands,
+    stores,
+    settle: () => clock.settle(),
+    /** Moves the task clock by `seconds` and lets what ran settle. */
+    async advance(seconds) {
+      clock.advanceBy(seconds);
+      await clock.settle();
     },
-    panel(id, session) {
-      const panel = items('panel').find((item) => item.id === id);
-      // A function is the routed session's getter, as the host hands it: the render stays
-      // mounted and reads the next session from it.
-      const current = typeof session === 'function' ? session : () => session;
-      const [tab] = panel.list({ session: current(), screen: {}, open: [id] });
-      const props = {
-        tab,
-        screen: {},
-        get session() {
-          return current();
-        }
-      };
-      const shown = mount(fake.ctx, () => panel.render(props));
-      rendered.push(shown);
-      return shown;
+    /** Calls of one RPC method. */
+    callsOf: (method) => calls.filter((call) => call.method === method),
+    /** Renders a panel as the side region does, for the routed session unless `props` say else. */
+    renderPanel(id = 'sessions', props = {}) {
+      const panel = panels.get(id);
+      return panel.spec.render(panel.view, panelProps(props));
     },
-    /** Adds the stylesheets the GUI contributed to the document, as the app does. */
-    applyStyles() {
-      for (const css of items('style')) {
-        const style = document.createElement('style');
-        style.textContent = css;
-        document.head.append(style);
-      }
+    /** Renders the `session.header` slot for the routed session. */
+    renderHeader(props = {}) {
+      const slot = slots.get('header');
+      const shown = sessions.find((s) => s.id === routed);
+      return slot.spec.render(slot.view, {
+        sessionId: shown?.id,
+        directory: shown?.directory,
+        active: true,
+        compact: false,
+        ...props
+      });
     },
-    pill(id, session) {
-      const pill = items('composer-pill').find((item) => item.id === id);
-      return pill.show({ session, screen: {} });
+    /** What the composer pill shows above the routed session's composer. */
+    showPill(id = 'pull', props = {}) {
+      const shown = sessions.find((s) => s.id === routed);
+      return pills.get(id).spec.show({
+        sessionId: shown?.id ?? '',
+        directory: shown?.directory ?? '',
+        ...props
+      });
+    },
+    /** Runs a command as its keybind or the palette does, returning what `run` returned. */
+    runCommand(id) {
+      const command = commands.get(id);
+      if (command === undefined) throw new Error(`No command ${id}`);
+      return command.run();
+    },
+    setSessions(next) {
+      sessions = [...next];
+      for (const s of sessions) sessionsChanged.Fire(s);
+    },
+    route(id) {
+      routed = id;
+      routedChanged.Fire(sessions.find((s) => s.id === id));
+    },
+    setTabs(next) {
+      tabs = [...next];
+      tabsChanged.Fire();
+    },
+    emit(event) {
+      events.Fire({ serverId: 'local', ...event });
     },
     dispose() {
-      for (const mounted of [...rendered, ...fake.dialogs]) mounted.dispose();
-      fake.abort.abort();
-      dispose();
-      document.body.replaceChildren();
-      document.head.replaceChildren();
+      disposing.Fire('unload');
     }
   };
+}
+
+/** A view whose `Memo` caches by key and version, as the host does. */
+function createView() {
+  const memos = new Map();
+  return {
+    dark: true,
+    reducedMotion: false,
+    Memo(key, version, build) {
+      const cached = memos.get(key);
+      if (cached !== undefined && cached.version === String(version)) return cached.node;
+      const node = build() ?? null;
+      memos.set(key, { version: String(version), node });
+      return node;
+    },
+    Handler: (callback) => callback
+  };
+}
+
+/** `I18n.T` as the host reads the catalog: plural forms by `count`, `{{name}}` placeholders. */
+function translate(key, args) {
+  let message = catalog[key];
+  if (typeof args.count === 'number') {
+    const category = args.count === 1 ? 'one' : 'other';
+    message = catalog[`${key}.${category}`] ?? catalog[`${key}.other`] ?? message;
+  }
+  if (message === undefined) return key;
+  return message.replace(/\{\{(\w+)\}\}/g, (_, name) =>
+    args[name] === undefined || args[name] === null ? '' : String(args[name])
+  );
 }

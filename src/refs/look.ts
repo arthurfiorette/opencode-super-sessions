@@ -1,9 +1,8 @@
-import { z } from 'zod';
 import type { PullCheck, Ref, RefKind, RefReview, RefState, RefStatus } from './ref.js';
 
 // How a ref looks, decided once for every surface: the TUI draws these decisions with Nerd Font
 // glyphs and theme colors (`src/page/icons.ts`, `src/page/checks.ts`, `src/page/row.ts`), and the
-// Desktop GUI with octicons and CSS (`src/gui/ref-view.tsx`). No UI or Node.js import, so the GUI
+// Desktop plugin with octicons (`src/gui/look.ts`). No UI or Node.js import, so the GUI
 // bundle can load it.
 
 /** A glyph a ref, its review or its checks draw, named after what it stands for. */
@@ -54,28 +53,34 @@ export const GITHUB_COLORS: Record<RefStatus, { dark: string; light: string }> =
   not_planned: { dark: '#9198a1', light: '#59636e' }
 };
 
-const hex = z.string().regex(/^#[0-9a-f]{6}$/i, { message: 'Use a #rrggbb color.' });
-const color = z.union([hex, z.strictObject({ dark: hex, light: hex })]);
+/** A ref state's color: one for both modes, or one per mode, each `#rrggbb`. */
+export type StateColor = string | { dark: string; light: string };
 
-/** The `colors` option: a color per ref state, one for both modes or one per mode. */
-export const colorsSchema = z.strictObject({
-  open: color.optional(),
-  draft: color.optional(),
-  merged: color.optional(),
-  closed: color.optional(),
-  completed: color.optional(),
-  not_planned: color.optional()
-});
+/** The `colors` option: a color per ref state (its schema is in ./colors.ts). */
+export type StateColors = { [Status in RefStatus]?: StateColor | undefined };
 
-export type StateColors = z.output<typeof colorsSchema>;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Whether a value is a {@link StateColor}. */
+function isStateColor(value: unknown): value is StateColor {
+  if (typeof value === 'string') return HEX.test(value);
+  if (typeof value !== 'object' || value === null) return false;
+  const { dark, light } = value as Record<string, unknown>;
+  return typeof dark === 'string' && HEX.test(dark) && typeof light === 'string' && HEX.test(light);
+}
 
 /**
- * The `colors` option as the Desktop GUI gets it, unparsed from the plugin's options. A value
- * that does not parse counts as no override: the server plugin already warns about it.
+ * The `colors` option as the Desktop plugin gets it, unparsed from the plugin's options. A value
+ * that is not a color counts as no override: the server plugin already rejects it.
  */
 export function parseColors(value: unknown): StateColors {
-  const parsed = colorsSchema.safeParse(value ?? {});
-  return parsed.success ? parsed.data : {};
+  if (typeof value !== 'object' || value === null) return {};
+  const colors: StateColors = {};
+  for (const status of Object.keys(GITHUB_COLORS) as RefStatus[]) {
+    const color: unknown = (value as Record<string, unknown>)[status];
+    if (isStateColor(color)) colors[status] = color;
+  }
+  return colors;
 }
 
 /** The hex color of a ref state in the current mode: the user's override, else GitHub's. */

@@ -1,14 +1,18 @@
 {
   "compilerOptions": {
-    "jsx": "preserve",
-    "jsxImportSource": "solid-js",
-    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022"],
     "module": "Preserve",
     "moduleResolution": "Bundler",
     "noEmit": true,
-    "types": ["vite/client"]
+    "paths": {
+      "@opencode/plugin": ["./node_modules/@opencode/plugin/gui-experimental/types/plugin.d.ts"],
+      "@opencode/ui": ["./node_modules/@opencode/plugin/gui-experimental/types/ui.d.ts"]
+    },
+    "target": "ES2022",
+    "types": []
   },
   "exclude": [],
   "extends": "./tsconfig.json",
+  "files": ["./node_modules/@opencode/plugin/gui-experimental/opencode.d.ts"],
   "include": ["src/gui"]
 }

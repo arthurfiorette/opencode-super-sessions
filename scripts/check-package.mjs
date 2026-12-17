@@ -45,10 +45,12 @@ try {
       `Missing ${name} type export`
     );
   }
-  assert.ok(
-    packed.files.some((file) => file.path === 'dist/gui-experimental.cjs'),
-    'Missing the Desktop GUI bundle'
-  );
+  for (const file of ['dist/gui/plugin.toml', 'dist/gui/init.js', 'dist/gui/locales/en.json']) {
+    assert.ok(
+      packed.files.some((entry) => entry.path === file),
+      `Missing the Desktop plugin's ${file}`
+    );
+  }
   assert.ok(
     packed.files.every((file) =>
       /^(dist\/|(?:index|tui|rpc)\.js$|package\.json$|README\.md$|LICENSE$)/.test(file.path)
@@ -83,7 +85,6 @@ try {
     path.join(directory, 'smoke.mjs'),
     `import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBuiltin } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import server from 'opencode-super-sessions';
 import tui from 'opencode-super-sessions/tui';
@@ -98,43 +99,27 @@ const entries = Host.resolve({ directory: fileURLToPath(new URL('./node_modules/
 assert.ok(entries.server);
 assert.ok(entries.tui);
 assert.ok(entries.rpc);
-assert.ok(entries.gui);
+assert.equal(entries.guiError, undefined);
+assert.equal(entries.gui?.format, 'psychoscript');
 
-// The Desktop GUI bundle as the app's main process evaluates it (evaluatePluginBundle in
-// @opencode/plugin/gui/host at v2.3.2): shared modules are real, with the main SDK for
-// @opencode/plugin/gui, and window-only modules are inert placeholders. A window gives Node.js
-// built-ins and electron placeholders too, so the bundle must not require them at all.
-const code = readFileSync(new URL(entries.gui), 'utf8');
-const required = [...code.matchAll(/\\brequire\\((["'])([^"']+)\\1\\)/g)].map((match) => match[2]);
-assert.deepEqual(
-  required.filter((name) => isBuiltin(name) || name === 'electron'),
-  [],
-  'The GUI bundle requires a Node.js built-in or electron'
-);
-// The SDK's module list is not an export; gui() reads the same file at build time.
-const { pluginSharedModules } = await import(
-  new URL('./modules.js', import.meta.resolve('@opencode/plugin/gui/main')).href
-);
-const shared = new Set(pluginSharedModules);
-const modules = new Map();
-for (const name of new Set(required)) {
-  if (!shared.has(name)) continue;
-  modules.set(name, await import(name === '@opencode/plugin/gui' ? '@opencode/plugin/gui/main' : name));
-}
-const inert = new Proxy(function inert() {}, {
-  get: (_, key) => (key === 'then' ? undefined : inert),
-  apply: () => inert,
-  construct: () => inert
-});
+// The Desktop plugin is a Psychoscript folder (src/host/gui.ts): the export names its manifest,
+// and its init.js may require only the app's own modules, never a Node.js built-in.
+const manifest = fileURLToPath(entries.gui.manifest);
+assert.ok(manifest.endsWith('/dist/gui/plugin.toml'), manifest);
+const toml = readFileSync(manifest, 'utf8');
+assert.match(toml, /^id = "opencode-super-sessions"$/m);
+assert.doesNotMatch(toml, /\\{\\{version\\}\\}/);
+const code = readFileSync(new URL('./init.js', entries.gui.manifest), 'utf8');
+const required = new Set([...code.matchAll(/\\brequire\\((["'])([^"']+)\\1\\)/g)].map((match) => match[2]));
+assert.deepEqual([...required].sort(), ['@opencode/plugin', '@opencode/ui']);
+// Evaluated as the app does, the module exports the window's setup.
 const module = { exports: {} };
 new Function('require', 'module', 'exports', code)(
-  (name) => modules.get(name) ?? inert,
+  (name) => (name === '@opencode/plugin' ? { defineWindow: (setup) => ({ setup }) } : {}),
   module,
   module.exports
 );
-const gui = 'default' in module.exports ? module.exports.default : module.exports;
-assert.equal(typeof gui.setup, 'function');
-assert.equal(typeof gui.i18n.en, 'object');
+assert.equal(typeof module.exports.setup, 'function');
 `
   );
 
