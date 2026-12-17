@@ -3,10 +3,11 @@ id = "opencode-super-sessions"
 name = "Super Sessions"
 version = "{{version}}"
 contract = "1.21"
-description = "A session's pull requests, issues and links in its header and a side tab, with the sessions that need you"
+description = "A session browser, and a session's pull requests, issues and links in its header and a side tab, with the sessions that need you"
 homepage = "https://github.com/arthurfiorette/opencode-super-sessions"
 license = "MIT"
-# Server.RpcAsync, to read and change what a session tracks through the server plugin.
+# Server.RpcAsync, to read and change what a session tracks through the server plugin, and
+# Server.RequestAsync PATCH /api/session/<id>, to archive and restore from the session browser.
 capabilities = ["server-write"]
 
 [[stores]]
@@ -14,3 +15,6 @@ name = "side"
 
 [[stores]]
 name = "pins"
+
+[[stores]]
+name = "browser"

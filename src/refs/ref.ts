@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
-export { refKey, refKind, refNumber, TRACKED_SOURCES } from './keys.js';
+import { METADATA_KEY } from './keys.js';
 
-/** Session metadata key that holds this plugin's links. Other metadata keys are preserved on write. */
-export const METADATA_KEY = 'super-sessions';
+export { METADATA_KEY, refKey, refKind, refNumber, TRACKED_SOURCES } from './keys.js';
 
 export const providerIdSchema = z.enum(['github', 'gitlab']);
 export const refKindSchema = z.enum(['pr', 'issue']);

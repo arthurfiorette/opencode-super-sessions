@@ -1,7 +1,8 @@
 import type { SessionInfo } from '@opencode/client';
-import { rpcMethodMissing } from '../host/rpc.js';
+import { rpcMethodMissing } from '../host/rpc-error.js';
 import { activityTime } from '../host/session-info.js';
-import { type ProviderId, type Ref, type RefState, refKey } from '../refs/ref.js';
+import { refKey } from '../refs/keys.js';
+import type { ProviderId, Ref, RefState } from '../refs/ref.js';
 import { rankSessions, searchLinks } from '../refs/search.js';
 import { isDone, trackedRefs } from '../refs/summary.js';
 import type { DoneFact, SearchHit, SearchMatch, SessionRefView } from '../rpc.js';
@@ -507,6 +508,17 @@ export interface PageOptions {
    * they come. Defaults to {@link COLD_DEADLINE}.
    */
   hold?: number;
+  /**
+   * Runs `run` after `ms` and returns its cancel: the search delay and the cold hold. Defaults to
+   * `setTimeout`. The Desktop window passes its `task` clock.
+   */
+  later?: (ms: number, run: () => void) => () => void;
+}
+
+/** {@link PageOptions.later} by `setTimeout`. */
+function timeout(ms: number, run: () => void): () => void {
+  const timer = setTimeout(run, ms);
+  return () => clearTimeout(timer);
 }
 
 /** Why a session is in the search results. */
@@ -618,11 +630,12 @@ export function createPageController(
   options: PageOptions = {}
 ) {
   const hold = options.hold ?? COLD_DEADLINE;
+  const later = options.later ?? timeout;
   let data = initialData();
   let disposed = false;
   let loadToken = 0;
   let searchToken = 0;
-  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelSearch = () => {};
   const extraRequested = new Set<string>();
 
   const publish = (update: Partial<PageData>) => {
@@ -788,13 +801,13 @@ export function createPageController(
         const found: Found = {};
         const loading = loadRefs(active, ids, token, () => shown, found);
         if (!shown) {
-          let timer: ReturnType<typeof setTimeout> | undefined;
+          let cancel = () => {};
           const deadline = new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, hold > 0 ? hold : COLD_DEADLINE);
+            cancel = later(hold > 0 ? hold : COLD_DEADLINE, resolve);
           });
           // A failure shows up when `loading` is awaited below, after the lists are published.
           await Promise.race([loading, deadline]).catch(() => {});
-          clearTimeout(timer);
+          cancel();
           if (token !== loadToken) return;
           shown = true;
           publish({
@@ -829,7 +842,7 @@ export function createPageController(
     reset(): void {
       loadToken++;
       searchToken++;
-      clearTimeout(searchTimer);
+      cancelSearch();
       extraRequested.clear();
       publish(initialData());
     },
@@ -840,7 +853,7 @@ export function createPageController(
      * after the last keystroke. An empty query clears the results.
      */
     search(query: string, archived: boolean, scope: PageScope): void {
-      clearTimeout(searchTimer);
+      cancelSearch();
       const token = ++searchToken;
       const trimmed = query.trim();
       if (trimmed.length === 0) {
@@ -860,9 +873,9 @@ export function createPageController(
           reasons: reasonsOf(local)
         }
       });
-      searchTimer = setTimeout(
-        () => void runSearch(trimmed, archived, scope, local, token),
-        SEARCH_DELAY
+      cancelSearch = later(
+        SEARCH_DELAY,
+        () => void runSearch(trimmed, archived, scope, local, token)
       );
     },
 
@@ -948,7 +961,7 @@ export function createPageController(
 
     dispose(): void {
       disposed = true;
-      clearTimeout(searchTimer);
+      cancelSearch();
     }
   };
 }

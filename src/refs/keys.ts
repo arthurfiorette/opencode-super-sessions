@@ -4,6 +4,9 @@ import type { Ref, RefKind, RefSource } from './ref.js';
 // and its engine cannot run zod (no `Proxy`, `Symbol()` or `new` on plain functions). ./ref.ts
 // re-exports them for everything else.
 
+/** Session metadata key that holds this plugin's links. Other metadata keys are preserved on write. */
+export const METADATA_KEY = 'super-sessions';
+
 /** Sources whose refs count toward Done and appear on the row. `mention` is excluded on purpose. */
 export const TRACKED_SOURCES: ReadonlySet<RefSource> = new Set([
   'agent',

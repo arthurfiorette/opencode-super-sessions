@@ -1,4 +1,5 @@
 import { createActions } from './actions.js';
+import { addBrowser } from './browser.js';
 import { createDetailsStore } from './details.js';
 import { createForgeLine } from './forge-line.js';
 import { addHeader } from './header.js';
@@ -58,6 +59,7 @@ export default plugin.defineWindow((ctx) => {
   addHeader(ctx, { refs, look, side, target });
   addPill(ctx, { refs, details, look, target, answered });
   reportPresence(ctx, { rpc, sessions });
+  addBrowser(ctx, { rpc, line, look, refs, details, actions, sessions });
 
   ctx.AddCommand({
     id: 'side',

@@ -1,5 +1,5 @@
 import type { SessionInfo } from '@opencode/client';
-import { METADATA_KEY } from '../refs/ref.js';
+import { METADATA_KEY } from '../refs/keys.js';
 import type { SearchScope } from '../rpc.js';
 
 // The session API helpers that need no Node.js module, so the Desktop GUI bundle can import them:

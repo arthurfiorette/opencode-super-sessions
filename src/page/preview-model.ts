@@ -29,17 +29,23 @@ export function contextUsage(
   const boundaryIndex = boundary ? messages.findIndex((message) => message.id === boundary) : -1;
   if (boundary && boundaryIndex === -1) return undefined;
   const end = boundaryIndex === -1 ? messages.length : boundaryIndex;
-  const compaction = messages.findLastIndex(
-    (message, index) =>
-      message.type === 'compaction' && message.status === 'completed' && index < end
-  );
-  const last = messages.findLast(
-    (message, index): message is SessionMessageAssistant =>
-      message.type === 'assistant' &&
-      message.tokens !== undefined &&
-      index > compaction &&
-      index < end
-  );
+  // Loops rather than `findLast`, which the Desktop window's ES2022 engine may lack.
+  let compaction = -1;
+  for (let index = end - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message?.type === 'compaction' && message.status === 'completed') {
+      compaction = index;
+      break;
+    }
+  }
+  let last: SessionMessageAssistant | undefined;
+  for (let index = end - 1; index > compaction; index--) {
+    const message = messages[index];
+    if (message?.type === 'assistant' && message.tokens !== undefined) {
+      last = message;
+      break;
+    }
+  }
   const usage = last?.tokens;
   if (!last || !usage) return undefined;
   const tokens =

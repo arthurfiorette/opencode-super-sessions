@@ -88,7 +88,14 @@ function createSignal() {
  */
 const ui = new Proxy(
   {
-    hex: (color) => color
+    hex: (color) => color,
+    // A virtual list builds every row here, so tests read them as its children.
+    virtualList: (props) => ({
+      type: 'virtualList',
+      value: undefined,
+      props,
+      children: Array.from({ length: props.count }, (_, index) => props.renderRow(index))
+    })
   },
   {
     get(target, type) {
@@ -251,6 +258,61 @@ export function session(id, fields = {}) {
   };
 }
 
+/** A session as the HTTP routes answer it (`SessionInfo`). */
+export function sessionInfo(id, fields = {}) {
+  const { time, ...rest } = fields;
+  return {
+    id,
+    projectID: 'prj_app',
+    cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    title: `Session ${id}`,
+    location: { directory: '/work/repo' },
+    ...rest,
+    time: { created: 1_799_990_000_000, updated: 1_799_990_000_000, ...time }
+  };
+}
+
+/**
+ * The session routes of a server (src/host/server-http.ts) over `infos` by server key, which
+ * archiving changes: `GET /api/session` with `archived`, `parentID=null`, `project` and `search`,
+ * `GET` and `PATCH /api/session/<id>`, and `GET /api/session/<id>/message` from `messages`.
+ */
+export function sessionServer(infos, messages = {}, now = 1_800_000_000_000) {
+  return async (method, path, body, place) => {
+    const server = place?.server ?? 'local';
+    const list = infos[server] ?? [];
+    const url = new URL(path, 'http://host');
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    const query = url.searchParams;
+    if (method === 'GET' && url.pathname === '/api/session') {
+      const archived = query.get('archived') === 'true';
+      const data = list.filter(
+        (info) =>
+          (info.time.archived !== undefined) === archived &&
+          (query.get('parentID') !== 'null' || info.parentID === undefined) &&
+          (!query.has('project') || info.projectID === query.get('project')) &&
+          (!query.has('search') ||
+            (info.title ?? '').toLowerCase().includes(query.get('search').toLowerCase()))
+      );
+      return { status: 200, json: { data, cursor: {} } };
+    }
+    const info = list.find((item) => item.id === parts[2]);
+    if (parts.length === 3 && method === 'GET') {
+      return info === undefined ? { status: 404, json: {} } : { status: 200, json: { data: info } };
+    }
+    if (parts.length === 3 && method === 'PATCH' && info !== undefined) {
+      if (body.archived === true) info.time.archived = now;
+      if (body.archived === false) delete info.time.archived;
+      return { status: 204, json: undefined };
+    }
+    if (parts[3] === 'message' && method === 'GET') {
+      return { status: 200, json: { data: messages[parts[2]] ?? [], cursor: {} } };
+    }
+    return undefined;
+  };
+}
+
 /**
  * Loads the bundle and runs its window setup.
  *
@@ -258,11 +320,18 @@ export function session(id, fields = {}) {
  *   method without a handler answers `rpc.method_not_found`, as the host does.
  * - `sessions`, `routed` (a session id), `servers`, `tabs`: what the app knows.
  * - `prompt`, `confirm`: the answers of `Dialog.PromptAsync` and `Dialog.ConfirmAsync`.
+ * - `http`: `(method, path, body, place) => { status, json }` for `Server.RequestAsync`, such as
+ *   {@link sessionServer}'s; undefined for a request it does not know, which throws.
  */
 export async function startWindow(options = {}) {
   const errors = [];
   const clock = createTasks(errors);
   const calls = [];
+  const requests = [];
+  const drafts = [];
+  const closedTabs = [];
+  const dialogs = new Map();
+  let openDialog;
   const toasts = [];
   const external = [];
   const copied = [];
@@ -289,7 +358,8 @@ export async function startWindow(options = {}) {
   const tabsChanged = hostSignal();
   const serversChanged = hostSignal();
   const disposing = hostSignal();
-  const events = hostSignal();
+  // Every `Server.OnEvent` signal, with the prefix and server it listens to.
+  const listeners = [];
 
   const stores = new Map();
   const memory = new Map();
@@ -322,10 +392,13 @@ export async function startWindow(options = {}) {
 
   const services = {
     Server: {
-      async RequestAsync(method, path, _body, place) {
+      async RequestAsync(method, path, body, place) {
         if (method === 'GET' && path === '/api/plugin') {
           return answer(200, { data: [{ id: 'some-other-plugin' }] });
         }
+        requests.push({ method, path, body, place });
+        const routed = await options.http?.(method, path, body, place);
+        if (routed !== undefined) return answer(routed.status, routed.json);
         throw new Error(`Unexpected request ${method} ${path} ${JSON.stringify(place)}`);
       },
       async RpcAsync(rpcId, method, input, place) {
@@ -344,7 +417,11 @@ export async function startWindow(options = {}) {
           throw error;
         }
       },
-      OnEvent: () => events
+      OnEvent(prefix, filter = {}) {
+        const signal = hostSignal();
+        listeners.push({ prefix, server: filter.server, signal });
+        return signal;
+      }
     },
     Servers: {
       List: () => servers,
@@ -365,6 +442,9 @@ export async function startWindow(options = {}) {
       T: (key, args = {}) => translate(key, args),
       Has: (key) => Object.hasOwn(catalog, key),
       Locale: () => ({ id: 'en', tag: 'en-US' }),
+      Date: (ms) => new Date(ms).toISOString().slice(0, 10),
+      Number: (value, format = {}) =>
+        format.style === 'currency' ? `$${value.toFixed(2)}` : String(value),
       List: (items) =>
         items.length < 3
           ? items.join(' and ')
@@ -377,7 +457,8 @@ export async function startWindow(options = {}) {
         panelStates.set(key, panelStates.get(key) === 'visible' ? 'closed' : 'visible');
       },
       PanelState: (id, sessionId = routed) =>
-        panelStates.get(`${id}\n${sessionId ?? ''}`) ?? 'closed'
+        panelStates.get(`${id}\n${sessionId ?? ''}`) ?? 'closed',
+      OpenDraft: (spec) => drafts.push(spec)
     },
     Store: {
       Value(name, initial) {
@@ -392,6 +473,11 @@ export async function startWindow(options = {}) {
         opened.push(spec);
         return 'tab';
       },
+      Close(id) {
+        closedTabs.push(id);
+        tabs = tabs.filter((tab) => tab.id !== id);
+        tabsChanged.Fire();
+      },
       Changed: tabsChanged
     },
     System: {
@@ -405,13 +491,56 @@ export async function startWindow(options = {}) {
       IsDark: () => true
     },
     Dialog: {
+      Open(id, data) {
+        if (!dialogs.has(id)) throw new Error(`No dialog ${id}`);
+        openDialog = { id, data };
+      },
+      Close() {
+        openDialog = undefined;
+      },
+      IsOpen: (id) => openDialog?.id === id,
+      AnyOpen: () => openDialog !== undefined,
       ConfirmAsync: async () => options.confirm ?? true,
       PromptAsync: async () => options.prompt ?? null
     },
     Toast: {
       Success: (text) => toasts.push({ kind: 'success', text }),
+      Info: (text) => toasts.push({ kind: 'info', text }),
       Error: (text) => toasts.push({ kind: 'error', text })
     }
+  };
+
+  const editors = [];
+  const createEditor = (initial) => {
+    let text = initial;
+    let version = 0;
+    const editor = {
+      Text: () => text,
+      SetText(next) {
+        text = next;
+        version++;
+        editor.Changed.Fire(text);
+      },
+      Version: () => version,
+      Focus: () => undefined,
+      Blur: () => undefined,
+      SelectAll: () => undefined,
+      Focused: () => true,
+      Changed: hostSignal(),
+      Submitted: hostSignal(),
+      FocusChanged: hostSignal(),
+      KeyPressed: hostSignal(),
+      /** Types `next` as the user would: the text changes, then `Changed` fires. */
+      type(next) {
+        editor.SetText(next);
+      },
+      /** Presses a key the field hands over (`ArrowUp`, `ArrowDown`, `Escape`). */
+      press(key) {
+        editor.KeyPressed.Fire(key);
+      }
+    };
+    editors.push(editor);
+    return editor;
   };
 
   const contribution = (onRefresh = () => undefined) => ({
@@ -425,6 +554,11 @@ export async function startWindow(options = {}) {
     contract: '1.21',
     options: options.options ?? {},
     CreateSignal: () => createSignal(),
+    CreateEditor: (initial = '') => createEditor(initial),
+    AddDialog(spec) {
+      dialogs.set(spec.id, { spec, view: createView() });
+      return contribution();
+    },
     GetService(name) {
       const service = services[name];
       if (service === undefined) throw new Error(`The window asked for the ${name} service`);
@@ -489,6 +623,10 @@ export async function startWindow(options = {}) {
     ctx,
     errors,
     calls,
+    requests,
+    drafts,
+    closedTabs,
+    dialogs,
     toasts,
     external,
     copied,
@@ -533,12 +671,33 @@ export async function startWindow(options = {}) {
         ...props
       });
     },
-    /** Runs a command as its keybind or the palette does, returning what `run` returned. */
+    /**
+     * Runs a command as its keybind or the palette does, returning what `run` returned. A
+     * disabled command does not run, as the app turns its keybind off; that returns `disabled`.
+     */
     runCommand(id) {
       const command = commands.get(id);
       if (command === undefined) throw new Error(`No command ${id}`);
+      const enabled = typeof command.enabled === 'function' ? command.enabled() : command.enabled;
+      if (enabled === false) return 'disabled';
       return command.run();
     },
+    /** The open dialog's id, if any. */
+    openDialog: () => openDialog?.id,
+    /** Renders the open dialog, or the one named. */
+    renderDialog(id = openDialog?.id) {
+      const dialog = dialogs.get(id);
+      if (dialog === undefined) throw new Error(`No dialog ${id}`);
+      return dialog.spec.render(dialog.view, { data: openDialog?.data });
+    },
+    /** Closes the open dialog as esc or a click outside does. */
+    dismissDialog() {
+      const dialog = dialogs.get(openDialog?.id);
+      openDialog = undefined;
+      dialog?.spec.onDismiss?.();
+    },
+    /** The editors the window created, in order. */
+    editors,
     setSessions(next) {
       sessions = [...next];
       for (const s of sessions) sessionsChanged.Fire(s);
@@ -551,8 +710,15 @@ export async function startWindow(options = {}) {
       tabs = [...next];
       tabsChanged.Fire();
     },
+    /** Sends a server event to the `Server.OnEvent` signals that listen to it. */
     emit(event) {
-      events.Fire({ serverId: 'local', ...event });
+      const full = { serverId: 'local', ...event };
+      for (const listener of listeners) {
+        if (!full.type.startsWith(listener.prefix)) continue;
+        const server = listener.server ?? current;
+        if (server !== '*' && server !== full.serverId) continue;
+        listener.signal.Fire(full);
+      }
     },
     dispose() {
       disposing.Fire('unload');
