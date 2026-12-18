@@ -77,7 +77,8 @@ The app's `dot-grid` icon is three dots in a line, not the app's activity glyph.
 
 - `ui.loader` takes no color. `ui.iconButton` has no busy state, a 24-point minimum and weak glyphs. `ui.tabs` and `ui.keybind` cannot be restyled.
 - Only a `ui.rich` segment can be underlined, and an underline cannot follow hover without a redraw. Text has no gradient fill.
-- There are no `option` or `listbox` roles.
+- `Role` has no `option` or `listbox`. Use the `ui.listbox` and `ui.option` nodes for selectable rows.
+- The app builds a `ui.virtualList`'s rows outside the plugin's render. `ui.image`, `ui.video`, `ui.shader` and `ui.surface` throw there ("draws only while a plugin renders", `apps/desktop/src/plugin_host/services/images.rs:398`), and the row shows the error text in place of its content. Headless runs on demo data do not show this unless a row really has an image: make the test harness refuse those nodes inside `renderRow`.
 - `ui.image` takes a `data:` URL, base64 or not (`services/images.rs:321-325`, `images/load.rs:215-233`), so an image that must show offline can be carried inline.
 - `selected: true` draws the `surface-selected` fill besides reporting the state.
 - `ui.markdown` takes `size` as points or a preset (`small` 12/18, `normal` 13/20, `large` 14/22) and its own `lineHeight`.
