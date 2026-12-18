@@ -218,6 +218,43 @@ test('a session is asked once for all its surfaces, at its own Location, until i
   assert.deepEqual(app.unhandled, []);
 });
 
+// One version for every session's refs rebuilt the routed session's header and Work list
+// whenever any open tab's refresh answered.
+test('a refresh of a background tab rebuilds neither the header nor the Work list of the routed session', async () => {
+  const other = { id: 'ses_2', directory: '/work/other', title: 'Other' };
+  start(() => full, { sessions: [SESSION, other], tabs: [other.id] });
+  const otherHeader = () =>
+    app.slot('session.header', { sessionId: other.id, directory: other.directory, active: true });
+  otherHeader();
+  await until(() => numbers(otherHeader()).length > 0, 'the other session refs');
+  await until(() => numbers(header()).length > 0, 'the header refs');
+  app.setPanelState(SIDE, SESSION.id, 'visible');
+  await until(() => numbers(work()).length > 0, 'the Work list');
+  await settle();
+  // What the memos built, kept as the same objects while their versions hold.
+  const built = () => ({
+    header: header().children[0],
+    work: all(work(), { key: 'side:work' })[0]
+  });
+  const drawn = built();
+  const refreshes = () =>
+    app.requests.filter(
+      (request) => request.method === 'refresh' && request.input.sessionIDs[0] === other.id
+    ).length;
+  const before = refreshes();
+
+  app.emit('session.execution.succeeded', { sessionID: other.id });
+  await until(() => refreshes() === before + 1, 'the other session refresh');
+  await settle();
+  assert.equal(built().header, drawn.header);
+  assert.equal(built().work, drawn.work);
+
+  // Its own refresh does rebuild them.
+  app.emit('session.execution.succeeded', { sessionID: SESSION.id });
+  await until(() => built().header !== drawn.header, 'the header rebuilt');
+  assert.notEqual(built().work, drawn.work);
+});
+
 test('on a server without the server half the header draws nothing and Work says why', async () => {
   start(() => full, { rpc: false });
   header();
@@ -311,6 +348,48 @@ test('a link the server refuses becomes an error toast that says why', async () 
   );
 });
 
+test('Refresh asks the forges once while a refresh runs, and a forge that failed becomes an error toast', async () => {
+  let release;
+  let answer = full;
+  start(() => full, {
+    rpc: {
+      refresh: async ({ sessionIDs, force }) => {
+        if (force) {
+          await new Promise((resolve) => {
+            release = resolve;
+          });
+        }
+        return { [sessionIDs[0]]: answer };
+      }
+    }
+  });
+  const button = () => all(work(), { key: 'side:work:list:refresh' })[0];
+  await until(() => button() !== undefined, 'the Refresh button');
+  const forced = () => app.requests.filter((request) => request.input?.force === true).length;
+
+  // The second press comes before the first answer, on the button as it was drawn.
+  const drawn = button();
+  press(drawn);
+  press(drawn);
+  await until(() => release !== undefined, 'the forced refresh');
+  await settle();
+  assert.equal(forced(), 1);
+  assert.equal(button(), undefined);
+  assert.equal(all(work(), { key: 'side:work:list:refreshing' }).length, 1);
+  release();
+  await until(() => button() !== undefined, 'the button back');
+  assert.deepEqual(app.toasts, []);
+
+  answer = { ...full, failed: ['github'] };
+  release = undefined;
+  press(button());
+  await until(() => release !== undefined, 'the second forced refresh');
+  release();
+  const toast = await until(() => app.toasts[0], 'the failure toast');
+  assert.deepEqual(toast, { title: 'Could not refresh from GitHub.', variant: 'error' });
+  assert.equal(forced(), 2);
+});
+
 test('the composer pill shows the main pull request in its tone, failed checks first, and hides without an open one', async () => {
   let view = full;
   start(() => view);
@@ -341,6 +420,23 @@ test('the composer pill shows the main pull request in its tone, failed checks f
   app.emit('session.metadata.updated', { sessionID: SESSION.id });
   await until(() => numbers(header()).join() === '#90,#55', 'the merged pull request');
   assert.equal(pill().view, null);
+});
+
+test('the pill of a session on another machine than the app works with asks that machine at the session directory', async () => {
+  const far = { id: 'ses_far', directory: '/srv/widgets', title: 'Far', serverId: 'remote' };
+  start(() => full, {
+    servers: [
+      { key: 'local', name: 'This machine', state: 'ready', isLocal: true },
+      { key: 'remote', name: 'Far box', state: 'ready', isLocal: false }
+    ],
+    sessions: [far],
+    routed: far.id,
+    current: 'local'
+  });
+  await until(() => pill().view !== null, 'the pill');
+  assert.equal(pill().view.label, '#100');
+  const asked = app.requests.find((request) => request.method === 'refs');
+  assert.deepEqual([asked.server, asked.directory], ['remote', far.directory]);
 });
 
 test('pull.details is asked once per pull request, one at a time, and not again on a redraw', async () => {

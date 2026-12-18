@@ -38,7 +38,7 @@ const REFRESH_INTERVAL = 60_000;
 const REFRESH_ROWS = 30;
 
 /** What {@link createBrowserView} reads besides the machines. */
-export interface BrowserViewInput {
+interface BrowserViewInput {
   /** The routed session the view opened on, and the project pick. */
   readonly target: () => MachinesTarget;
   readonly view: () => PageView;
@@ -441,6 +441,7 @@ export function createBrowserView(
     }
   }, REFRESH_INTERVAL);
 
+  /** The listed machines whose server runs no server plugin, in the machines' order. */
   const missingOn = () => {
     const keys = new Set(derive().missingOn);
     return machines.servers().filter((machine) => keys.has(machine.key));

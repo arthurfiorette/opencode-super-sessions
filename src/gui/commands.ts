@@ -10,7 +10,7 @@ import type { SideControls } from './side/index.js';
 const SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
 /** What {@link addCommands} needs from the rest of the window. */
-export interface CommandDeps {
+interface CommandDeps {
   /** Opens the session browser. */
   readonly browse: () => void;
   readonly pins: Pins;

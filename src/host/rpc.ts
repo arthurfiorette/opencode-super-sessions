@@ -1,6 +1,6 @@
 import type { PluginApi, RpcApi, RpcCallOptions, RpcClient } from '@opencode/client';
 import { SuperSessions } from '../rpc.js';
-import { rpcError } from './rpc-error.js';
+import { LOAD_POLL, LOAD_WAIT, rpcError } from './rpc-error.js';
 
 export { rpcError, rpcMethodMissing, serverPluginMissing } from './rpc-error.js';
 
@@ -15,11 +15,6 @@ export interface RpcHost {
 }
 
 export type SuperSessionsClient = RpcClient<typeof SuperSessions>;
-
-// How long a call waits for a cold Location to load its plugins, and how often it looks. The
-// host's own one-shot commands use the same numbers (packages/cli/src/services/plugin-startup.ts:10).
-const LOAD_WAIT = 5000;
-const LOAD_POLL = 25;
 
 // Locations whose plugins have loaded, per client, by directory (`''` for the default one). Keyed
 // by client, so two Desktop windows, each with its own clients, never share entries.

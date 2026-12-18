@@ -64,7 +64,7 @@ function glyphButton(
 }
 
 /** What a surface draws a Work list with; see {@link createWorkList}. */
-export interface WorkList {
+interface WorkList {
   /**
    * A session's pull requests, each with its review and CI badges and the checks that failed or
    * wait for an action, the issues they close under them, then the other issues, the work links
@@ -74,14 +74,17 @@ export interface WorkList {
    * target and `view.dark`.
    */
   render(view: View, target: SessionTarget | undefined, options?: WorkListOptions): UiNode;
-  /** Moves whenever anything the list draws from changed: refs, details, refreshes. */
-  version(): string;
+  /**
+   * Moves whenever anything the list draws from changed: refs, details, refreshes. With a target,
+   * only that session's refs count.
+   */
+  version(target?: SessionTarget): string;
   /** The actions the list runs, for a surface's own Link button. */
   readonly actions: WorkActions;
 }
 
 /** How {@link WorkList.render} draws. */
-export interface WorkListOptions {
+interface WorkListOptions {
   /**
    * Draws the actions: open, copy and unlink on each item, link and refresh above the list.
    * Defaults to false.
@@ -99,6 +102,7 @@ export function createWorkList(win: Win, refs: RefsStore): WorkList {
   let hovered: string | undefined;
   let hoverVersion = 0;
   const hoverChanged = win.ctx.CreateSignal<[]>();
+  /** Follows the pointer onto a link or off it, redrawing only when the hovered link changed. */
   const hover = (key: string, entered: boolean) => {
     const next = entered ? key : hovered === key ? undefined : hovered;
     if (next === hovered) return;
@@ -108,7 +112,8 @@ export function createWorkList(win: Win, refs: RefsStore): WorkList {
   };
   return {
     actions,
-    version: () => `${refs.version()}.${details.version()}.${actions.version()}.${hoverVersion}`,
+    version: (target) =>
+      `${refs.version(target)}.${details.version()}.${actions.version()}.${hoverVersion}`,
     render(view, target, options = {}) {
       const draw: Draw = {
         win,
@@ -165,6 +170,7 @@ function workList(
   state: RefsState | undefined
 ): UiNode {
   const { win, scope } = draw;
+  /** The line the list shows in place of its items. */
   const note = (key: 'refs.none' | 'refs.unavailable' | 'refs.error' | 'refs.empty') =>
     ui.text(win.t(key), { key: `${scope}:note`, size: TEXT, color: 'text-muted', wrap: true });
   const children: UiNode[] = [];
@@ -337,6 +343,7 @@ function checksBlock(
   failed: readonly PullCheck[]
 ): UiNode {
   const { win, view } = draw;
+  /** A press handler that opens `url`, in the session's browser pane with Shift. */
   const open = (url: string) => view.Handler((event) => openUrl(win, url, target.sessionID, event));
   const text = { size: TEXT, lineHeight: LINE, color: 'text-chrome' } as const;
   const rows: UiNode[] = failed.slice(0, FAILED_SHOWN).map((check, index) => {
@@ -401,6 +408,7 @@ function itemNode(
 ): UiNode {
   const { actions, view, win } = draw;
   if (actions !== undefined) {
+    /** One of the item's hover buttons. */
     const button = (name: string, icon: IconName, label: string, run: UiHandler) =>
       glyphButton(view, `${key}:${name}`, icon, label, BUTTON, run);
     children.push(

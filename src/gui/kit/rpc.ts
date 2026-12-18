@@ -6,17 +6,12 @@ import {
   type RpcOutput,
   windowClient
 } from '../../host/gui.js';
-import { rpcError } from '../../host/rpc-error.js';
+import { LOAD_POLL, LOAD_WAIT, rpcError } from '../../host/rpc-error.js';
 
 // The server plugin's RPC from the window: which Location of a server a call goes to, and the
 // wait for that Location's plugins before the first call. The app lists several servers and a
 // session belongs to one; the server half answers only on servers where it is installed, and a
 // call there rejects with `rpc.unavailable` (`serverPluginMissing` in src/host/rpc-error.ts).
-
-// How long a call waits for a cold Location to load its plugins, and how often it looks, as the
-// TUI's client does (src/host/rpc.ts).
-const LOAD_WAIT = 5000;
-const LOAD_POLL = 25;
 
 /** How long a directory whose lookup failed sends its calls to the default Location. */
 const UNREACHABLE_RETRY = 60_000;

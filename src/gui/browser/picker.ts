@@ -32,13 +32,13 @@ const LIST_HEIGHT = 540;
 export const PICKER_SPOT = 'picker:spot';
 
 /** Where a new session runs: a server's key and a directory on it. */
-export interface DraftTarget {
+interface DraftTarget {
   readonly server: string;
   readonly directory: string;
 }
 
 /** What {@link createPicker} needs from the showing it belongs to. */
-export interface PickerDeps {
+interface PickerDeps {
   readonly machines: Machines;
   /** The routed session the browser opened on; undefined on Home. */
   readonly origin: Origin | undefined;
@@ -146,6 +146,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
     if (Popover.IsOpen(PICKER_POPOVER)) Popover.Close();
   };
 
+  /** Picks a project, or All for undefined, unless already picked; see {@link Picker.pick}. */
   const pick = (project: ProjectEntry | undefined) => {
     if ((project?.key ?? ALL_KEY) === projects.pickedKey()) return;
     machines.select(project === undefined ? { type: 'all' } : project.pick);
@@ -218,6 +219,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
     })
   ];
 
+  /** Opens the card on the projects step, the current pick active, with an empty search. */
   const open = () => {
     if (disposed) return;
     projects.want();

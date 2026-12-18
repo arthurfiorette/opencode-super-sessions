@@ -16,7 +16,7 @@ const RULE = 12;
 const LANDED: ReadonlySet<string> = new Set(['merged', 'closed']);
 
 /** What {@link headerStatus} draws. */
-export interface HeaderStatusInput {
+interface HeaderStatusInput {
   /** The header's session, whose browser pane a Shift click opens a ref in. */
   readonly sessionID: string;
   /** The session's refs as the store holds them. */
@@ -43,6 +43,7 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
   const first = row.prs[0] ?? row.issues[0];
   if (first === undefined) return null;
   const states = current.view.states;
+  /** A ref's live state, if the server knows it. */
   const stateOf = (ref: Ref) => states[refKey(ref)];
   const line = { sessionID: input.sessionID, titled: false, scope: 'header' } as const;
   // The header is for what still needs the user: a merged or closed pull request has no status

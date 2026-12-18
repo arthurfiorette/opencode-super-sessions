@@ -51,7 +51,8 @@ export const RPC_ID = 'opencode-super-sessions';
 /**
  * The key of the app's own server, the one it starts on this machine
  * (`ServerInfo.key` in packages/desktop/plugins/opencode.d.ts:8417). The app loads a plugin's
- * window half from that server only, so the server half always answers there.
+ * window half from that server only, so the server half always answers there. Not checked
+ * against a host, since only the desktop app runs a window half.
  */
 export const LOCAL_SERVER = 'local';
 
@@ -68,7 +69,7 @@ interface ServerFacts {
  * while it is unreachable, unauthorized, incompatible or still starting (`health_record`,
  * session_peer.rs:198-210). No check yet (`null`) counts as reachable. `Servers.Changed` fires
  * as either changes (`servers_version`, packages/desktop/apps/desktop/src/plugin_host/services/
- * mod.rs:680-695).
+ * mod.rs:680-695). Not checked against a host, since only the desktop app runs a window half.
  */
 export function serverReachable(
   info: ServerFacts,
@@ -124,6 +125,95 @@ export function pinSlotChord(slot: number): string {
  */
 export const ADD_PROJECT_CHORD = 'mod+o';
 
+/** What one of the session browser's letter keys does. */
+export type BrowserKeyAction = 'pin' | 'archive' | 'done' | 'web' | 'reload' | 'project' | 'new';
+
+/**
+ * The session browser's letter keys by platform, which its search field and frame take. A field
+ * parses a key it hands over by name (`HandedKey::parse`, packages/desktop/apps/desktop/src/
+ * plugin_host/ui/nodes/field.rs:26-76 at v2.6.4) and compares it with the key the user typed
+ * (`HandedKey::matches`, field.rs:78-102): on macOS alt+s types `ß`, which never matches, while
+ * Control and a letter arrive as the letter with `ctrl` and match `ctrl+s`. A handed key reaches
+ * the browser before the field's own Emacs bindings and the app's shortcuts. So macOS takes
+ * Control and the letter, and Windows and Linux keep `alt`, where Control is the app's command
+ * key. A function key has no name there, so refresh takes R. Not checked against a host, since
+ * only the desktop app runs a window half.
+ */
+export const BROWSER_ACTION_KEYS: Readonly<
+  Record<'macos' | 'other', Readonly<Record<BrowserKeyAction, string>>>
+> = {
+  macos: {
+    pin: 'ctrl+f',
+    archive: 'ctrl+s',
+    done: 'ctrl+q',
+    web: 'ctrl+g',
+    reload: 'ctrl+r',
+    project: 'ctrl+p',
+    new: 'ctrl+n'
+  },
+  other: {
+    pin: 'alt+f',
+    archive: 'alt+s',
+    done: 'alt+q',
+    web: 'alt+g',
+    reload: 'alt+r',
+    project: 'alt+p',
+    new: 'alt+n'
+  }
+};
+
+/**
+ * The keys the browser's search field hands over besides the letter keys, by the names
+ * `HandedKey::parse` reads (field.rs:50-63): arrows and tab do nothing useful in a one-line
+ * field. Not checked against a host, since only the desktop app runs a window half.
+ */
+export const BROWSER_FIELD_KEYS: readonly string[] = [
+  'ArrowUp',
+  'ArrowDown',
+  'Tab',
+  'Shift+Tab',
+  'Mod+Enter'
+];
+
+/**
+ * The keys the browser's frame takes while the focus is elsewhere in it, such as on a row's
+ * button after a click, besides the letter keys, named as the app names a key event for a
+ * frame's `onKey` (`key_name_and_text`, plugin_host/ui/surface.rs:145-172). Enter stays the
+ * focused control's and tab moves the focus, so the keyboard reaches the picker, Retry and the
+ * preview's buttons. Not checked against a host, since only the desktop app runs a window half.
+ */
+export const BROWSER_FRAME_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'mod+Enter'];
+
+/**
+ * The strokes of a binding as `Commands.Keybind` answers it, each as its keycaps: strokes
+ * separated by a space ("Ctrl+K Ctrl+C", `sequence::label` in packages/desktop/crates/
+ * opencode-ui/src/keymap/sequence.rs:17-30), and a stroke's caps run together on macOS ("⇧⌘T")
+ * or joined by `+` elsewhere (`label`, keymap/base.rs:177-181). Not checked against a host,
+ * since only the desktop app runs a window half.
+ */
+export function keybindStrokes(label: string, mac: boolean): string[][] {
+  return label
+    .split(' ')
+    .filter((stroke) => stroke !== '')
+    .map((stroke) =>
+      mac && /^[⌘⌃⌥⇧]+./u.test(stroke)
+        ? (stroke.match(/[⌘⌃⌥⇧]|[^⌘⌃⌥⇧]+$/gu) ?? [stroke])
+        : // A `+` with nothing after it is the key itself ("Ctrl++").
+          stroke.split(/\+(?=.)/u)
+    );
+}
+
+/**
+ * Closes the menu the app opened from a composer pill. The app has no call for that menu alone,
+ * but it is one of the plugin's popover overlays (`Overlay::PillMenu`), and `Popover.Close`
+ * closes any of them (packages/desktop/apps/desktop/src/plugin_host/bridge/requests.rs:211-216
+ * and requests/dispatch.rs:207 at v2.6.4). Not checked against a host, since only the desktop
+ * app runs a window half.
+ */
+export function closePillMenu(popover: { Close(): void }): void {
+  popover.Close();
+}
+
 /** A project's icon as the server stores it (`ProjectIcon` of the HTTP API). */
 export interface ProjectIconInfo {
   readonly url?: string | undefined;
@@ -168,11 +258,16 @@ const OPENCODE_PROJECT_IDS = new Set([
 ]);
 
 /**
- * The icon the app shows for the OpenCode repository, opencode.ai's favicon. The app carries its
- * drawing inline (packages/desktop/crates/opencode-kit/src/model/mod.rs:142-144); the window
- * loads it from the site, and shows the letter while offline.
+ * The icon the app shows for the OpenCode repository, opencode.ai's favicon, as the app carries
+ * it inline (packages/desktop/crates/opencode-kit/src/model/mod.rs:142-144 at v2.6.4), so it
+ * shows on the first frame and offline. `ui.image` takes a data URL
+ * (`load_src_scaled`, packages/desktop/apps/desktop/src/plugin_host/services/images.rs:321-325)
+ * and reads one without base64 as its percent-decoded text, which an SVG is
+ * (`data_url`, packages/desktop/crates/opencode-plugin-runtime/src/images/load.rs:215-233). Not
+ * checked against a host, since only the desktop app runs a window half.
  */
-const OPENCODE_FAVICON = 'https://opencode.ai/favicon.svg';
+const OPENCODE_FAVICON =
+  'data:image/svg+xml;utf8,<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#131010"/><path d="M320 224V352H192V224H320Z" fill="#5A5858"/><path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"/></svg>';
 
 /**
  * A project's avatar as the app's project lists draw it (`Style::Desktop` in

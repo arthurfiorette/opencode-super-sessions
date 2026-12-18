@@ -1,20 +1,27 @@
 import type { Win } from '../kit/window.js';
 
-// The side tab's lasting choices, one value for the app (`side` in plugin.toml). Older versions
-// stored `workFolded` and `scope` here too; nothing reads them any more, and a write keeps them.
+// The side tab's lasting choices, one value for the app (`side` in plugin.toml). A write spreads
+// the stored value, so fields other versions of the plugin keep there (`workFolded`, `scope`,
+// `width`) survive it.
+
+/** How many sessions the store remembers sizing; the oldest go first. */
+const SIZED_LIMIT = 500;
 
 /** What the `side` store holds. */
-export interface SidePrefs {
+interface SidePrefs {
   /** Whether the Working section is collapsed to its header. Absent expands it, as the app's does. */
   workingCollapsed?: boolean;
   /** Whether the Pinned section is collapsed to its header. Absent expands it. */
   pinnedCollapsed?: boolean;
-  /** The side region's width the user last left the tab at, in points. Absent until then. */
-  width?: number;
+  /**
+   * The sessions the tab set the side region's width in, oldest first, so a reload or another
+   * window never sets it again over the user's drag.
+   */
+  sized?: string[];
 }
 
 /** A section whose collapsed state the store keeps. */
-export type ShelfName = 'working' | 'pinned';
+type ShelfName = 'working' | 'pinned';
 
 /** The side tab's stored choices; see {@link sidePrefs}. */
 export interface SidePrefsStore {
@@ -22,16 +29,22 @@ export interface SidePrefsStore {
   collapsed(shelf: ShelfName): boolean;
   /** Collapses or expands a section in every session and window, and keeps the choice. */
   setCollapsed(shelf: ShelfName, collapsed: boolean): void;
-  /** The width the user left the side region at while the tab showed, if they changed it. */
-  width(): number | undefined;
-  /** Keeps the width the user left the side region at. */
-  setWidth(width: number): void;
+  /** Whether the tab already set the side region's width in a session. */
+  sized(sessionID: string): boolean;
+  /** Remembers that the tab set the side region's width in a session. */
+  markSized(sessionID: string): void;
   /** Moves whenever the stored value changed. */
   version(): number;
 }
 
 /** The field of each section's choice. */
 const FIELDS = { working: 'workingCollapsed', pinned: 'pinnedCollapsed' } as const;
+
+/** The stored sized sessions, or none when the value is not a list of ids. */
+function sizedOf(prefs: SidePrefs): string[] {
+  const sized: unknown = prefs.sized;
+  return Array.isArray(sized) ? sized.filter((id): id is string => typeof id === 'string') : [];
+}
 
 /** The side tab's stored choices, over the app's `side` store. Call it once in setup. */
 export function sidePrefs(win: Win): SidePrefsStore {
@@ -48,12 +61,12 @@ export function sidePrefs(win: Win): SidePrefsStore {
       else delete next[FIELDS[shelf]];
       store.Set(next);
     },
-    width() {
-      const width = store.Get().width;
-      return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : undefined;
-    },
-    setWidth(width) {
-      store.Set({ ...store.Get(), width: Math.round(width) });
+    sized: (sessionID) => sizedOf(store.Get()).includes(sessionID),
+    markSized(sessionID) {
+      const current = store.Get();
+      const sized = sizedOf(current);
+      if (sized.includes(sessionID)) return;
+      store.Set({ ...current, sized: [...sized, sessionID].slice(-SIZED_LIMIT) });
     },
     version: () => store.Version()
   };

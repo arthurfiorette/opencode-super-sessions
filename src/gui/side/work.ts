@@ -14,7 +14,7 @@ import type { Section } from './section.js';
 // session switch changes only what it lists.
 
 /** What {@link createWorkSection} needs from the rest of the window. */
-export interface WorkSectionDeps {
+interface WorkSectionDeps {
   readonly refs: RefsStore;
 }
 
@@ -42,7 +42,7 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
         target?.server,
         target?.sessionID,
         target?.directory,
-        list.version(),
+        list.version(target),
         view.dark
       ].join(':');
       return view.Memo('side:work', version, () => {

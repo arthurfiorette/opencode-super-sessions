@@ -13,7 +13,7 @@ import { type WorkingEntry, workingList } from './working.js';
 // sidebar's Running shelf lists them, with "All sessions…" in its header for the rest.
 
 /** What {@link createWorkingSection} needs from the rest of the window. */
-export interface WorkingSectionDeps {
+interface WorkingSectionDeps {
   /** Every server's browser model, the dialog's own. */
   readonly machines: Machines;
   /** The window's pins: a pinned session lists under Pinned only, and a row's button pins it. */
@@ -44,6 +44,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
     return built.entries;
   };
 
+  /** The section's height in points, with its note line when no session needs the user. */
   const height = () => shelfHeight(prefs.collapsed('working'), entries().length, true);
 
   return {

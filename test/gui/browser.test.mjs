@@ -5,6 +5,7 @@ import {
   byKey,
   createApp,
   describe,
+  failure,
   find,
   LOCAL,
   line,
@@ -358,6 +359,26 @@ test('a row draws its project as the project list names it, once the list answer
   await until(() => tile() === 'Gadgets', 'the project name from the list');
 });
 
+// The favicon came from opencode.ai, so an offline window drew the OpenCode project's letter.
+test('a row of the OpenCode repository draws the favicon the window carries, as the app does', async () => {
+  const opencode = '4b0ea68d7af9a6031a7ffda7ad66e0cb83315750';
+  start({
+    http: {
+      ...sessionRoutes({
+        [LOCAL]: { active: ACTIVE.map((item) => ({ ...item, projectID: opencode })), archived: [] }
+      }),
+      'GET /api/project': () => [
+        { id: opencode, canonical: '/work/widgets', name: 'opencode', time: {}, sandboxes: [] }
+      ]
+    }
+  });
+  await openBrowser();
+  const image = () =>
+    find(byKey(row('ses_busy'), 'project'), (node) => node.kind === 'image')?.props.src;
+  await until(() => image() !== undefined, 'the project image');
+  assert.match(image(), /^data:image\/svg\+xml;utf8,<svg /);
+});
+
 test('with no server connected the list says so, and fills once one connects', async () => {
   const server = { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true };
   // Home: no routed session, so the browser lists every connected server.
@@ -372,6 +393,34 @@ test('with no server connected the list says so, and fills once one connects', a
 
   app.setServers([{ ...server, health: { healthy: true } }]);
   await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
+});
+
+// Every busy flip of any live session redrew every row, so a subagent's steps rebuilt the list.
+test('a live change that leaves every row running or waiting as it was rebuilds no row', async () => {
+  start({
+    sessions: [
+      { id: 'ses_busy', directory: '/work/widgets', title: 'Split the build', busy: true },
+      { id: 'ses_plain', directory: '/work/widgets', title: 'Read the logs' },
+      { id: 'ses_sub', directory: '/work/widgets', title: 'Sub', parentId: 'ses_busy', busy: true }
+    ]
+  });
+  await openBrowser();
+  await until(() => count('done') === '1', 'the lists to settle');
+  await settle();
+  const drawn = row('ses_busy');
+  assert.equal(row('ses_busy'), drawn);
+
+  // The subagent stops and starts again, and the session takes its next step: still running.
+  app.setSession({ id: 'ses_sub', busy: false });
+  app.setSession({ id: 'ses_sub', busy: true });
+  app.setSession({ id: 'ses_busy', busy: true, status: 'busy' });
+  await settle();
+  assert.equal(row('ses_busy'), drawn);
+
+  // It waits on a question: its row changes.
+  app.setSession({ id: 'ses_busy', status: 'waiting-question' });
+  await settle();
+  assert.notEqual(row('ses_busy'), drawn);
 });
 
 // A forge refresh can take seconds, and the app runs a few requests per server at once: one
@@ -513,6 +562,66 @@ test('a project pick narrows the list on its machine, survives a reopen, and sta
     directory: 'C:/work/installer',
     prompt: 'sign the driver'
   });
+});
+
+test('enter on a project in Projects narrows the list to it and goes back to Active', async () => {
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  press(byKey(dialog(), 'tab:projects'));
+  const projectRow = (server) => all(dialog(), { key: `${server}\nproject:proj` })[0];
+  await until(() => projectRow(LOCAL) !== undefined, 'the local project');
+  // The remote project lists first, its session the newest; the local one is picked.
+  key('ArrowDown');
+  await until(() => projectRow(LOCAL).props.selected, 'the local project selected');
+  // Enter, which the search field takes.
+  byKey(dialog(), 'search-field').props.onSubmit();
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the local project sessions');
+  assert.equal(byKey(dialog(), 'tab:active').props.selected, true);
+  assert.deepEqual(app.stored('browser'), { pick: 'project' });
+});
+
+test('the pin and page keys act on the selected row with control on macOS and alt on Linux', async () => {
+  for (const [platform, pin, web] of [
+    ['linux', 'alt+f', 'alt+g'],
+    ['macos', 'ctrl+f', 'ctrl+g']
+  ]) {
+    start({ platform });
+    await openBrowser();
+    await until(() => line(row('ses_busy')).includes('#4930'), 'the ref lines');
+    key(pin);
+    await until(() => app.stored('pins')?.pins.length === 1, `the pin on ${platform}`);
+    assert.deepEqual(app.stored('pins').pins, [{ server: LOCAL, sessionID: 'ses_busy' }]);
+    // The session's main pull request, the bottom of its stack.
+    key(web);
+    assert.deepEqual(app.external, [state(pr(4930)).url], platform);
+    app.dispose();
+  }
+});
+
+test('a list that failed to load says so, and Retry asks the server again', async () => {
+  let fail = true;
+  const routes = sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } });
+  start({
+    http: {
+      ...routes,
+      'GET /api/session': (request) => {
+        if (fail) throw failure('internal', 'down', {}, 500);
+        return routes['GET /api/session'](request);
+      }
+    }
+  });
+  app.run('browse');
+  const lists = () =>
+    app.requests.filter((request) => request.kind === 'http' && request.path === '/api/session')
+      .length;
+  await until(() => all(dialog(), { key: 'retry' }).length === 1, 'the Retry button');
+  assert.ok(line(dialog()).includes('Could not load the sessions.'));
+  const before = lists();
+
+  fail = false;
+  press(byKey(dialog(), 'retry'));
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
+  assert.ok(lists() > before);
 });
 
 test('Add project asks for the machine, then closes the browser for the folder picker', async () => {

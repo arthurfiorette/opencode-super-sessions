@@ -84,7 +84,9 @@ function createWorkActions(win: Win, refs: RefsStore): WorkActions {
   const changed = win.ctx.CreateSignal<[]>();
   // Sessions whose refresh is under way, by server and id.
   const refreshing = new Set<string>();
+  /** A session's key in {@link refreshing}: sessions are unique per server only. */
   const keyOf = (target: SessionTarget) => `${target.server}\n${target.sessionID}`;
+  /** Shows a failure as an error toast. */
   const error = (title: string) => void Toast.Show({ title, variant: 'error' });
 
   return {

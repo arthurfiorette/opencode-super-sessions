@@ -5,14 +5,14 @@ import type { Group, PullGroup, PullRow } from '../../page/state.js';
 // pending hover selection, and the flat items the virtual list draws.
 
 /** How long the pointer rests on a row before the row is selected, or on a line before it arms. */
-export const DWELL = 300;
+const DWELL = 300;
 
 /**
  * One pending hover action: `start` replaces the pending one, so moving across rows does
  * nothing until the pointer rests on one, and `cancel` drops it, as leaving the row or a key
  * moving the selection does.
  */
-export interface Dwell {
+interface Dwell {
   start(run: () => void): void;
   cancel(): void;
 }
@@ -92,12 +92,12 @@ export type ListItem =
   | { readonly kind: 'pull'; readonly key: string; readonly pull: PullRow };
 
 /** The key of a session's row. Ids are unique per server only, and the list merges servers. */
-export function sessionRowKey(server: string, sessionID: string): string {
+function sessionRowKey(server: string, sessionID: string): string {
   return `s:${server}\n${sessionID}`;
 }
 
 /** The key of a pull request's row. */
-export function pullRowKey(pull: PullRow): string {
+function pullRowKey(pull: PullRow): string {
   return `p:${pull.key}`;
 }
 

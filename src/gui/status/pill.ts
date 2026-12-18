@@ -1,3 +1,4 @@
+import { closePillMenu } from '../../host/gui.js';
 import { refKey, refNumber } from '../../refs/keys.js';
 import { checkMark, type LookIcon, pullTone, refUrl, type Tone } from '../../refs/look.js';
 import type { PullCheck, PullDetails, Ref, RefState } from '../../refs/ref.js';
@@ -165,7 +166,7 @@ export function pillMenu(win: Win, view: View, input: PillInput): UiNode | null 
             ? {}
             : {
                 onPress: view.Handler((event) => {
-                  Popover.Close();
+                  closePillMenu(Popover);
                   openUrl(win, url, input.sessionID, event);
                 })
               })

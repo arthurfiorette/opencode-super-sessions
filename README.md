@@ -115,7 +115,7 @@ The same plugin adds to OpenCode Desktop:
 
 ### Super Sessions side tab
 
-The tab is pinned first in the side panel's tab strip of every session, so it stays there when you switch sessions. Open the side panel and pick it, or click `+N` in the session header. The first time the tab shows in a session, it sets the side panel to 360 points wide. Drag the panel's edge to change that, and the tab keeps your width for this session and the next ones.
+The tab is pinned first in the side panel's tab strip of every session, so it stays there when you switch sessions. Open the side panel and pick it, or click `+N` in the session header. The first time the tab shows in a session, it sets the side panel to 360 points wide. After that, a width you drag the panel's edge to stays as you left it in that session.
 
 Most of the tab is the open session's work, under a line such as "Work · 1 PR · 1 link" with the main pull request's state: its pull requests with review, CI, stack, lines added and removed and failed checks, the issues they close, other issues, links and mentioned refs. It scrolls on its own when long. You can open, copy, link and unlink work there, and refresh it from GitHub or GitLab. A session that tracks nothing reads "Nothing linked" with a link action.
 

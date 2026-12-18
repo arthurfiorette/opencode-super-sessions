@@ -22,8 +22,8 @@ const PINNED_LIMIT = 500;
  * left out until the window reloads. Stops with the window, so a closed window's entries expire
  * on the server after 15 minutes.
  */
-export function reportPresence(win: Win, pins: Pick<Pins, 'ids'>): void {
-  const { Servers, Store, System, Tabs } = win.services;
+export function reportPresence(win: Win, pins: Pick<Pins, 'ids' | 'watch'>): void {
+  const { Servers, System, Tabs } = win.services;
   // The window's presence id. Hot state is the window's own and survives its reloads, so a
   // reloaded window replaces its entry instead of leaving one that expires only after 15
   // minutes. `Store.Memory` would too, but it is one value per plugin for every window of it.
@@ -82,8 +82,8 @@ export function reportPresence(win: Win, pins: Pick<Pins, 'ids'>): void {
   follow();
   Tabs.Changed.Connect(follow);
   Servers.Changed.Connect(follow);
-  // The pins' ids come from their store, which another window may change too.
-  Store.Value('pins', {}).Changed.Connect(follow);
+  // Another window may change the pins too.
+  pins.watch(follow);
   const heartbeat = setInterval(schedule, HEARTBEAT);
   win.ctx.Disposing.Connect(() => {
     stopped = true;

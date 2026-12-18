@@ -125,7 +125,7 @@ export interface RefLineOptions {
  * its lines added and removed, in the shared order (`openBadges`). Nothing for an issue or a pull
  * request without either.
  */
-export function refBadges(
+function refBadges(
   win: Win,
   state: RefState | undefined,
   options: Pick<RefLineOptions, 'badged' | 'counts' | 'stacked' | 'diff' | 'textSize'> = {}
@@ -245,7 +245,7 @@ export function refLine(
 }
 
 /** What a work link line draws, and whose links it opens. */
-export type WorkLinkOptions = Pick<
+type WorkLinkOptions = Pick<
   RefLineOptions,
   | 'sessionID'
   | 'titled'

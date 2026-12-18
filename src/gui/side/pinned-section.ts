@@ -14,7 +14,7 @@ import { keyChips, machineTag, type Shelf, shelf, shelfHeight, shelfRow } from '
 // leaves it out.
 
 /** What {@link createPinnedSection} needs from the rest of the window. */
-export interface PinnedSectionDeps {
+interface PinnedSectionDeps {
   readonly pins: Pins;
   readonly machines: Machines;
   /** Opens a pinned session as the Working rows do. */
@@ -54,6 +54,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
     });
   };
 
+  /** The section's height in points: none without a pin. */
   const height = () =>
     pins.shown().length === 0
       ? 0

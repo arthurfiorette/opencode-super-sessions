@@ -1,4 +1,4 @@
-import { type ProjectLook, projectLook } from '../../host/gui.js';
+import { keybindStrokes, type ProjectLook, projectLook } from '../../host/gui.js';
 import { activityMark } from '../activity-mark.js';
 import { projectAvatar } from '../browser/avatar.js';
 import { ui } from '../kit/host.js';
@@ -64,7 +64,7 @@ export function shelfCaps(height: number, needs: readonly number[]): number[] {
 }
 
 /** What a shelf's header shows and does. */
-export interface ShelfHeaderInput {
+interface ShelfHeaderInput {
   readonly key: string;
   readonly label: string;
   /** The rows, counted after the label while collapsed. */
@@ -198,7 +198,7 @@ export function shelfNote(key: string, text: string): UiNode {
 }
 
 /** What a shelf row draws besides its session. */
-export interface ShelfRowInput {
+interface ShelfRowInput {
   readonly entry: ShelfEntry;
   /** The routed session's row. */
   readonly current: boolean;
@@ -400,22 +400,42 @@ const MODIFIERS: Record<'mac' | 'other', Record<string, string>> = {
  */
 export function keyChips(binding: string, mac: boolean): UiNode {
   const names = MODIFIERS[mac ? 'mac' : 'other'];
-  // The app answers macOS bindings as their symbols run together (`⌥1`), others as names
-  // joined by `+`.
-  const parts = /^[⌘⌃⌥⇧]+./u.test(binding)
-    ? (binding.match(/[⌘⌃⌥⇧]|[^⌘⌃⌥⇧]+$/gu) ?? [binding])
-    : binding.split('+').filter((part) => part !== '');
-  const keys = parts.map(
-    (part) => names[part.toLowerCase()] ?? part.charAt(0).toUpperCase() + part.slice(1)
+  const strokes = keybindStrokes(binding, mac).map((caps) =>
+    caps.map((cap) => names[cap.toLowerCase()] ?? cap.charAt(0).toUpperCase() + cap.slice(1))
   );
-  return ui.row(
-    { key: 'hint', gap: 2, align: 'center', role: 'img', label: keys.join(' ') },
+  /** One stroke's chips, numbered on from `first` so every chip of the hint has its own key. */
+  const chips = (keys: string[], first: number) =>
     keys.map((name, index) =>
       ui.row(
-        { key: `key:${index}`, h: 14, minW: 18, px: 4, radius: 2, fill: 'surface-3', center: true },
+        {
+          key: `key:${first + index}`,
+          h: 14,
+          minW: 18,
+          px: 4,
+          radius: 2,
+          fill: 'surface-3',
+          center: true
+        },
         [ui.text(name, { size: 12, lineHeight: 14, color: 'text-muted', noWrap: true })]
       )
-    )
+    );
+  const label = strokes.map((keys) => keys.join(' ')).join(', ');
+  if (strokes.length < 2) {
+    return ui.row(
+      { key: 'hint', gap: 2, align: 'center', role: 'img', label },
+      chips(strokes[0] ?? [], 0)
+    );
+  }
+  // A chord of several strokes ("Ctrl+K Ctrl+C") keeps each stroke's chips together, apart from
+  // the next stroke's.
+  let first = 0;
+  return ui.row(
+    { key: 'hint', gap: 6, align: 'center', role: 'img', label },
+    strokes.map((keys, index) => {
+      const row = ui.row({ key: `stroke:${index}`, gap: 2, align: 'center' }, chips(keys, first));
+      first += keys.length;
+      return row;
+    })
   );
 }
 

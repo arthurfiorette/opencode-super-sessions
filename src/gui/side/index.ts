@@ -36,7 +36,7 @@ export interface SideControls {
 }
 
 /** What {@link addSidePanel} needs from the rest of the window. */
-export interface SideDeps {
+interface SideDeps {
   readonly refs: RefsStore;
   /** Every server's browser model, the dialog's own. */
   readonly machines: Machines;
@@ -49,11 +49,13 @@ export interface SideDeps {
 /** Adds the side tab, and returns what the session header uses. */
 export function addSidePanel(win: Win, deps: SideDeps): SideControls {
   const { Layout, Sessions, Tabs } = win.services;
+  /** The tab's title, in the app's language. */
   const title = () => win.t('side.title');
 
   /** Whether the tab is on screen in a session. */
   const shown = (sessionID: string) => Layout.PanelState(SIDE, sessionID) === 'visible';
 
+  /** Opens a session focused on its own server, keeping the side region open if it was. */
   const open: OpenSession = (target) => {
     const routed = Sessions.Routed();
     const keep = routed !== null && shown(routed.id);

@@ -1,5 +1,12 @@
 import type { SessionInfo } from '@opencode/client';
-import { type ProjectLook, projectLook } from '../../host/gui.js';
+import {
+  BROWSER_ACTION_KEYS as ACTION_KEYS,
+  BROWSER_FIELD_KEYS as FIELD_KEYS,
+  BROWSER_FRAME_KEYS as FRAME_KEYS,
+  type BrowserKeyAction as KeyAction,
+  type ProjectLook,
+  projectLook
+} from '../../host/gui.js';
 import { isUnread } from '../../host/session-info.js';
 import { type PageView, VIEWS } from '../../page/state.js';
 import { refKey } from '../../refs/keys.js';
@@ -40,7 +47,7 @@ import { type BrowserView, createBrowserView } from './view.js';
 // project picker and start a new session from the search.
 
 /** What {@link addBrowser} needs from the rest of the window. */
-export interface BrowserDeps {
+interface BrowserDeps {
   readonly refs: RefsStore;
   /** Every server's browser model. */
   readonly machines: Machines;
@@ -49,7 +56,7 @@ export interface BrowserDeps {
 }
 
 /** What the rest of the window does with the browser. */
-export interface BrowserControls {
+interface BrowserControls {
   /**
    * Opens the browser over the routed session. While it is open this does nothing, so its keys
    * never stack a second one or reach a command under it.
@@ -78,54 +85,8 @@ const TAB_ICONS: Record<Tab, OcticonName | 'folder' | undefined> = {
   projects: 'folder'
 };
 
-/** What one of the browser's letter keys does. */
-type KeyAction = 'pin' | 'archive' | 'done' | 'web' | 'reload' | 'project' | 'new';
-
-/**
- * The letter keys by platform. A search field compares a key it hands over with the text the key
- * typed (packages/desktop/apps/desktop/src/plugin_host/ui/nodes/field.rs:79-100 at v2.6.4), and
- * on macOS alt+s types `ß`, which never matches, while Control and a letter arrive as the letter
- * with `ctrl` and match `ctrl+s` (field.rs:65-68, 96-97). A handed key reaches the browser before
- * the field's own Emacs bindings and the app's shortcuts. So macOS takes Control and the same
- * letter, and Windows and Linux keep `alt`, where Control is the app's command key. Refresh was
- * F5, which a field cannot hand over (`HandedKey::parse`, field.rs:50-73), so it takes R.
- */
-const ACTION_KEYS: Record<'macos' | 'other', Record<KeyAction, string>> = {
-  macos: {
-    pin: 'ctrl+f',
-    archive: 'ctrl+s',
-    done: 'ctrl+q',
-    web: 'ctrl+g',
-    reload: 'ctrl+r',
-    project: 'ctrl+p',
-    new: 'ctrl+n'
-  },
-  other: {
-    pin: 'alt+f',
-    archive: 'alt+s',
-    done: 'alt+q',
-    web: 'alt+g',
-    reload: 'alt+r',
-    project: 'alt+p',
-    new: 'alt+n'
-  }
-};
-
 /** The letter actions. */
 const KEY_ACTIONS = Object.keys(ACTION_KEYS.other) as KeyAction[];
-
-/**
- * The keys the search field hands to the browser instead of handling them, besides the letter
- * keys: arrows and tab do nothing useful in a one-line field.
- */
-const FIELD_KEYS = ['ArrowUp', 'ArrowDown', 'Tab', 'Shift+Tab', 'Mod+Enter'];
-
-/**
- * The keys the browser takes when the focus is elsewhere in it, such as on a row's button after a
- * click, besides the letter keys. Enter stays the focused control's, and tab moves the focus as
- * usual, so the keyboard reaches the picker, Retry and the preview's buttons.
- */
-const FRAME_KEYS = ['ArrowUp', 'ArrowDown', 'mod+Enter'];
 
 /** The browser's row height before a row is measured: a title line and one detail line. */
 const ROW_ESTIMATE = 52;
@@ -174,6 +135,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   /** The last list's number; see {@link Showing.list}. */
   let lists = 0;
 
+  /** Asks the app to draw the browser again. */
   const redraw = () => changed.Fire();
 
   /** Ends the showing: its forge calls stop, and the next open starts over. */
@@ -1038,8 +1000,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         header,
         ui.row({ key: 'main', w: 'full', grow: 1, minH: 0, gap: 16 }, main),
         hints(current),
-        // The point the picker's card hangs from: the browser's middle, 150 points from the
-        // window's top (the dialog's 16 plus this), where the old picker's dialog opened.
+        // The point the picker's card hangs from, across the browser's middle. A pin's `top` is
+        // measured from the top edge of this frame, which the app's full-window dialog puts 16
+        // points below the window's top, so the card hangs 150 points from the window's top,
+        // where the old picker's dialog opened.
         ui.row(
           { key: 'picker:spot-row', pin: { left: 0, right: 0, top: 134 }, h: 0, center: true },
           [ui.box({ key: PICKER_SPOT, w: 0, h: 0 })]
@@ -1091,7 +1055,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   });
 
   // The picker's card. The app shows one dialog of a plugin at a time, and draws a popover over
-  // it (packages/desktop/apps/desktop/src/plugin_host/overlays.rs, `wrap_popover_modal`).
+  // it (packages/desktop/apps/desktop/src/plugin_host/ui/overlays.rs:244, `wrap_popover_modal`).
   win.ctx.AddPopover({
     id: PICKER_POPOVER,
     title: win.t('browser.picker.search'),

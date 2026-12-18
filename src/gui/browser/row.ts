@@ -31,7 +31,7 @@ const ISSUE_LINES = 5;
 const META = 11;
 
 /** The height of a row's title line: the session search's 32 pt row (`COMPACT_ROW_H`). */
-export const TITLE_LINE = 32;
+const TITLE_LINE = 32;
 
 /** The project tile before a row's title, and the gap after it, which the detail lines clear. */
 const TILE = 16;
@@ -41,7 +41,7 @@ const TILE_GAP = 8;
 type ItemLine = { kind: 'ref'; ref: Ref } | { kind: 'link'; link: ShownLink };
 
 /** What a row draws under its title; see {@link rowLines}. */
-export interface RowLines {
+interface RowLines {
   readonly prs: readonly Ref[];
   readonly items: readonly ItemLine[];
   /** The refs the row leaves out, as `+N` after the first line. */
@@ -57,7 +57,7 @@ export interface RowLines {
  * `+N` of refs the row leaves out ends the first pull request line, or the first issue line when
  * there is none.
  */
-export function rowLines(view: SessionRefView): RowLines {
+function rowLines(view: SessionRefView): RowLines {
   const summary = rowRefs(view);
   const items: ItemLine[] = [
     ...summary.issues.map((ref): ItemLine => ({ kind: 'ref', ref })),
@@ -100,7 +100,7 @@ const WEEKDAY_DAYS = 6;
  * the weekday within {@link WEEKDAY_DAYS} days, then the short weekday and date, with the year
  * only when it is not this year's. The app's `I18n` names no weekday, so the catalog does.
  */
-export function dayName(win: Win, day: number, now: number): string {
+function dayName(win: Win, day: number, now: number): string {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   const date = new Date(day);
@@ -231,7 +231,7 @@ export interface RowActions {
 }
 
 /** What {@link sessionRow} draws. */
-export interface SessionRowInput {
+interface SessionRowInput {
   /** The row's key, unique in the list. */
   readonly key: string;
   readonly session: SessionInfo;
@@ -534,7 +534,7 @@ export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode
 }
 
 /** What {@link pullRow} draws. */
-export interface PullRowInput {
+interface PullRowInput {
   readonly key: string;
   readonly pull: PullRow;
   readonly selected: boolean;
