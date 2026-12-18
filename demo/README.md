@@ -15,13 +15,13 @@ This builds the plugin and runs `node demo/start.mjs`, which:
 
 Press `<leader>l` (`ctrl+x l`) to open the browser.
 
-| Option                 | Effect                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------- |
-| `--keep`               | Reuse the existing state instead of seeding again                                           |
-| `--no-running`         | Start on the home screen without prompting the running session                              |
-| `--desktop`            | Start OpenCode Desktop instead of the TUI, see [OpenCode Desktop](#opencode-desktop)         |
-| Anything else          | Passed to `opencode`, or to the app with `--desktop`                                        |
-| `OPENCODE_BIN`         | The `opencode` binary to run, `opencode` on `PATH` by default (2.2.7)                       |
+| Option                 | Effect                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| `--keep`               | Reuse the existing state instead of seeding again                                                  |
+| `--no-running`         | Start on the home screen without prompting the running session                                     |
+| `--desktop`            | Start OpenCode Desktop instead of the TUI, see [OpenCode Desktop](#opencode-desktop)               |
+| Anything else          | Passed to `opencode`, or to the app with `--desktop`                                               |
+| `OPENCODE_BIN`         | The `opencode` binary to run, `opencode` on `PATH` by default (2.2.7)                              |
 | `OPENCODE_DESKTOP_BIN` | The app's binary with `--desktop`, `/Applications/OpenCode.app/Contents/MacOS/OpenCode` by default |
 
 It needs Node.js 24.16+, git and a terminal with a Nerd Font. The fake `gh` and `glab` are POSIX shell scripts. On Windows the plugin cannot run them, so the TUI starts but shows no pull request or issue state.
@@ -49,14 +49,14 @@ node demo/start.mjs --desktop --size 1440x900 --scale 2 --theme dark --at 6 \
   --snap out.png --tree out.txt
 ```
 
-| App option                  | Effect                                                                                   |
-| --------------------------- | ---------------------------------------------------------------------------------------- |
-| `--size WxH`, `--scale N`   | The window's size in points and its pixel scale                                          |
-| `--theme dark` or `light`   | The color scheme                                                                         |
-| `--at S`                    | When the picture is taken, in seconds after start                                        |
-| `--snap FILE`, `--tree FILE` | Write the picture, and the tree of drawn nodes with their text, rects and colors         |
-| `--script FILE`             | Replay taps, typing, pointer moves and scrolls from a JSON file before the picture        |
-| `--session ID`              | Open another session than the running one                                                |
+| App option                   | Effect                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `--size WxH`, `--scale N`    | The window's size in points and its pixel scale                                    |
+| `--theme dark` or `light`    | The color scheme                                                                   |
+| `--at S`                     | When the picture is taken, in seconds after start                                  |
+| `--snap FILE`, `--tree FILE` | Write the picture, and the tree of drawn nodes with their text, rects and colors   |
+| `--script FILE`              | Replay taps, typing, pointer moves and scrolls from a JSON file before the picture |
+| `--session ID`               | Open another session than the running one                                          |
 
 ## Projects
 
