@@ -1,11 +1,13 @@
 import type { SessionInfo, SessionMessageInfo } from '@opencode/client';
+import { TIMELINE, type TimelineRowKind, timelineGap } from '../../host/gui.js';
 import { activityTime } from '../../host/session-info.js';
 import { formatAge } from '../../page/age.js';
-import { type ChatLine, chatLines, contextUsage } from '../../page/preview-model.js';
+import { contextUsage } from '../../page/preview-model.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import type { RefsStore } from '../refs-store.js';
 import { createWorkList } from '../status/work-list.js';
+import { type ChatClause, type ChatRow, type ChatSegment, chatRows } from './chat.js';
 
 // The browser's preview pane beside the list, laid out like the TUI's (src/page/preview.ts and
 // src/page/preview-header.ts): the title and age, Context (usage, cost, run state), Work, and the
@@ -60,9 +62,6 @@ const RELOADS = [
   'session.inbox.delivered'
 ] as const;
 
-/** The size of the pane's notes and context items, the Work list's text. */
-const TEXT = 12;
-
 /** The settled session: where it is, and its latest messages once they came. */
 interface Shown {
   readonly server: string;
@@ -73,7 +72,7 @@ interface Shown {
   page:
     | { status: 'loading' }
     | { status: 'error' }
-    | { status: 'ready'; lines: ChatLine[]; messages: SessionMessageInfo[] };
+    | { status: 'ready'; rows: ChatRow[]; messages: SessionMessageInfo[] };
 }
 
 /** A session's run state as the Context section names it. */
@@ -100,7 +99,7 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
       .then((answer) => {
         if (disposed || shown !== target || target.load !== ticket) return;
         const messages = [...answer.data].reverse();
-        target.page = { status: 'ready', messages, lines: chatLines(messages, target.directory) };
+        target.page = { status: 'ready', messages, rows: chatRows(messages) };
         changed.Fire();
       })
       .catch(() => {
@@ -192,16 +191,42 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
   const note = (key: string, text: string, color: 'text-muted' | 'status-danger' = 'text-muted') =>
     ui.text(text, { key, size: 13, color, wrap: true });
 
-  /** The latest messages, newest at the bottom. */
-  const messages = (current: Shown | undefined): UiNode => {
+  /**
+   * The latest messages as the session's timeline draws them, newest at the bottom, with the
+   * timeline's Working line under them while the session runs.
+   */
+  const messages = (current: Shown | undefined, running: boolean): UiNode => {
     if (current === undefined || current.page.status === 'loading') {
       return note('preview:note', win.t('browser.preview.loading'));
     }
     if (current.page.status === 'error') {
       return note('preview:note', win.t('browser.preview.messagesFailed'), 'status-danger');
     }
-    const lines = current.page.lines;
-    if (lines.length === 0) return note('preview:note', win.t('browser.preview.noMessages'));
+    const rows = current.page.rows;
+    if (rows.length === 0 && !running) {
+      return note('preview:note', win.t('browser.preview.noMessages'));
+    }
+    const drawn: UiNode[] = [];
+    let above: TimelineRowKind | undefined;
+    const push = (kind: TimelineRowKind, node: UiNode) => {
+      drawn.push(
+        above === undefined
+          ? node
+          : ui.col({ key: `gap:${drawn.length}`, w: 'full', mt: timelineGap(above, kind) }, [node])
+      );
+      above = kind;
+    };
+    for (const row of rows) {
+      push(row.kind === 'user' ? 'prompt' : row.kind === 'text' ? 'reply' : 'label', chatRow(row));
+    }
+    if (running) {
+      push(
+        'label',
+        labelRow('preview:chat:working', [
+          ui.shimmer(win.t('browser.chat.working'), { key: 'text', ...labelText('text-muted') })
+        ])
+      );
+    }
     return ui.col(
       {
         key: `preview:chat:${current.sessionID}`,
@@ -210,57 +235,193 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
         w: 'full',
         grow: 1,
         minH: 0,
-        gap: 8,
         scrollY: true,
         stickBottom: true
       },
       [
         // Pushes a short transcript to the bottom, under its newest message, as the old one sat.
         ui.spacer({ key: 'preview:chat:top' }),
-        ...lines.map((line) => chatLine(line))
+        ...drawn
       ]
     );
   };
 
-  /**
-   * One line of the transcript: a prompt behind the accent bar, a reply in markdown, a tool call
-   * in the code font.
-   */
-  const chatLine = (line: ChatLine): UiNode => {
-    if (line.kind === 'user') {
-      return ui.frame(
-        {
-          key: line.key,
-          w: 'full',
-          px: 8,
-          py: 4,
-          borderSides: [0, 0, 0, 2],
-          border: 'border-focus'
-        },
-        [ui.text(line.text, { size: 13, color: 'text-chrome', wrap: true, selectable: true })]
-      );
-    }
-    if (line.kind === 'text') {
-      return ui.markdown({
-        key: line.key,
+  /** A label line's text: the timeline's 13-point UI face. */
+  const labelText = (color: Color) => ({
+    size: TIMELINE.label.size,
+    lineHeight: TIMELINE.label.lineHeight,
+    weight: TIMELINE.label.weight,
+    tracking: TIMELINE.label.tracking,
+    color,
+    noWrap: true
+  });
+
+  /** A label line in the timeline's 28-point row, clipped where it runs past the column. */
+  const labelRow = (key: string, children: UiNode[]) =>
+    ui.row(
+      {
+        key,
         w: 'full',
-        source: line.text,
-        // The old preview drew replies with the old app's markdown at its own body size, larger
-        // than the pane's 13: measured 15 on 23 in the reference pictures.
-        size: 15,
-        lineHeight: 23,
-        selectable: true
-      });
+        h: TIMELINE.labelRow,
+        gap: TIMELINE.labelGap,
+        align: 'center',
+        clip: true
+      },
+      children
+    );
+
+  /** A clause as the app words it: a count with its noun, or a name. */
+  const clauseText = (clause: ChatClause) =>
+    clause.kind === 'name'
+      ? clause.text
+      : win.t(`browser.chat.count.${clause.word}`, { count: clause.count });
+
+  /**
+   * A summary line: each segment's verb in the muted ink, its counts and names in the body ink,
+   * segments apart by a muted `·`.
+   */
+  const summaryLine = (key: string, segments: readonly ChatSegment[]) =>
+    labelRow(
+      key,
+      segments.flatMap((segment, index) => [
+        ...(index === 0 ? [] : [ui.text('·', { key: `dot:${index}`, ...labelText('text-muted') })]),
+        ui.text(win.t(`browser.chat.verb.${segment.verb}`), {
+          key: `verb:${index}`,
+          ...labelText('text-muted')
+        }),
+        ui.text(segment.clauses.map(clauseText).join(', '), {
+          key: `clauses:${index}`,
+          ...labelText('text-chrome'),
+          shrink: true,
+          minW: 0,
+          truncate: true
+        })
+      ])
+    );
+
+  /** A duration as the timeline writes one: "3s", "1m 5s", "1h 2m". */
+  const elapsed = (seconds: number) =>
+    seconds < 60
+      ? win.t('browser.chat.seconds', { seconds })
+      : seconds < 3600
+        ? win.t('browser.chat.minutesSeconds', {
+            minutes: Math.floor(seconds / 60),
+            seconds: seconds % 60
+          })
+        : win.t('browser.chat.hoursMinutes', {
+            hours: Math.floor(seconds / 3600),
+            minutes: Math.floor(seconds / 60) % 60
+          });
+
+  /** One row of the transcript, drawn as the session's timeline draws it. */
+  const chatRow = (row: ChatRow): UiNode => {
+    switch (row.kind) {
+      case 'user':
+        // The prompt's bubble at the right, at most the timeline's share of the column.
+        return ui.row({ key: row.key, w: 'full', justify: 'end' }, [
+          ui.box({ key: 'lane', w: `${Math.round((1 - TIMELINE.bubble.share) * 100)}%` }),
+          ui.row({ key: 'end', grow: 1, minW: 0, justify: 'end' }, [
+            ui.col(
+              {
+                key: 'bubble',
+                shrink: true,
+                minW: 0,
+                maxW: TIMELINE.bubble.maxW,
+                px: TIMELINE.bubble.px,
+                py: TIMELINE.bubble.py,
+                radius: TIMELINE.bubble.radius,
+                fill: 'surface-2'
+              },
+              [
+                ui.text(row.text, {
+                  key: 'text',
+                  ...TIMELINE.prompt,
+                  color: 'text-chrome',
+                  wrap: true,
+                  selectable: true
+                })
+              ]
+            )
+          ])
+        ]);
+      case 'text':
+        return ui.markdown({
+          key: row.key,
+          w: 'full',
+          source: row.text,
+          size: TIMELINE.body.size,
+          lineHeight: TIMELINE.body.lineHeight,
+          selectable: true
+        });
+      case 'activity':
+        return summaryLine(row.key, row.segments);
+      case 'thought': {
+        // The heading, and the time only once it reached 10 seconds (style/outline.rs:28-88).
+        const took =
+          row.seconds !== undefined && row.seconds >= 10 ? elapsed(row.seconds) : undefined;
+        const children = [
+          ui.text(win.t('browser.chat.thought'), { key: 'word', ...labelText('text-muted') })
+        ];
+        if (row.heading !== undefined) {
+          children.push(
+            ui.text(row.heading, {
+              key: 'heading',
+              ...labelText('text-muted'),
+              shrink: true,
+              minW: 0,
+              truncate: true
+            })
+          );
+        }
+        if (took !== undefined) {
+          // Faint after a heading, muted in its place.
+          children.push(
+            ui.text(row.heading === undefined ? took : `· ${took}`, {
+              key: 'took',
+              ...labelText(row.heading === undefined ? 'text-muted' : 'text-faint'),
+              tabular: true
+            })
+          );
+        }
+        return labelRow(row.key, children);
+      }
+      case 'agent':
+        return labelRow(row.key, [
+          ui.text(win.t('browser.chat.agent', { name: row.agent }), {
+            key: 'agent',
+            ...labelText('text-muted')
+          }),
+          ui.text(row.title, {
+            key: 'title',
+            ...labelText('text-chrome'),
+            shrink: true,
+            minW: 0,
+            truncate: true
+          })
+        ]);
+      case 'error':
+        return ui.row({ key: row.key, w: 'full', gap: 8, align: 'start', py: 6 }, [
+          ui.icon('outline-hexagonal-warning', { key: 'icon', size: 16, color: 'status-danger' }),
+          ui.text(row.text, {
+            key: 'text',
+            ...labelText('text-chrome'),
+            noWrap: false,
+            wrap: true,
+            shrink: true,
+            minW: 0,
+            selectable: true
+          })
+        ]);
+      case 'compaction':
+        return ui.row({ key: row.key, w: 'full', gap: 12, align: 'center', h: TIMELINE.labelRow }, [
+          ui.divider({ key: 'before', grow: 1 }),
+          ui.text(win.t(`browser.chat.compaction.${row.status}`), {
+            key: 'label',
+            ...labelText('text-faint')
+          }),
+          ui.divider({ key: 'after', grow: 1 })
+        ]);
     }
-    return ui.text(line.text, {
-      key: line.key,
-      w: 'full',
-      size: TEXT,
-      mono: true,
-      color: line.running ? 'status-warning' : line.failed ? 'status-danger' : 'text-muted',
-      truncate: true,
-      noWrap: true
-    });
   };
 
   return {
@@ -367,7 +528,7 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
             border: 'border-base',
             clip: true
           },
-          [messages(current)]
+          [messages(current, input.running)]
         )
       ]);
     },

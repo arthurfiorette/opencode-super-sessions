@@ -297,6 +297,49 @@ export function coversDisplay(
 }
 
 /**
+ * The session timeline's measures at its default detail, which the browser's preview copies
+ * (packages/desktop/crates at v2.6.4: `UI`, `MD` and `BUBBLE` in opencode-ui/src/style.rs:17-21;
+ * the prompt bubble in session-view/src/timeline/parts_ui.rs:19-40 and :133-164; the summary row
+ * in session-view/src/turns/chrome.rs:23-48 and turns/labels.rs:67-207). Not checked against a
+ * host, since only the desktop app runs a window half.
+ */
+export const TIMELINE = {
+  /** A reply's markdown body. */
+  body: { size: 14, lineHeight: 22.4 },
+  /** A prompt's text in its bubble. */
+  prompt: { size: 14, lineHeight: 21, weight: 440 },
+  /** A summary, thought or error line. */
+  label: { size: 13, lineHeight: 16, weight: 440, tracking: -0.04 },
+  /** The row a label line sits in, and the space after a verb and around a `·`. */
+  labelRow: 28,
+  labelGap: 6,
+  /** The prompt bubble: at most 82% of the column and 570.5 points wide. */
+  bubble: { share: 0.82, maxW: 570.5, px: 12, py: 8, radius: 10 }
+} as const;
+
+/** What a transcript row is to the timeline's rhythm. */
+export type TimelineRowKind = 'prompt' | 'reply' | 'label';
+
+/**
+ * The space between two rows' boxes: the timeline's gaps between what is drawn (32 around a
+ * prompt, 20 between a reply and a label row or two label rows, 16 between replies; session-view
+ * src/timeline/rhythm.rs:7-35 and :389-401) less the insets of each box: 6 above and below a label
+ * row's line (rhythm.rs:187-188) and the markdown's trimmed half-leading, about 2.5 above and 2.9
+ * below its text (rhythm.rs:193-199). Not checked against a host, since only the desktop app runs
+ * a window half.
+ */
+export function timelineGap(above: TimelineRowKind, below: TimelineRowKind): number {
+  const inset = { prompt: [0, 0], reply: [2.5, 2.9], label: [6, 6] } as const;
+  const drawn =
+    above === 'prompt' || below === 'prompt'
+      ? 32
+      : above === 'reply' && below === 'reply'
+        ? 16
+        : 20;
+  return Math.max(0, Math.round(drawn - inset[above][1] - inset[below][0]));
+}
+
+/**
  * Whether a `ui.virtualList` row may draw a `ui.image`. It may not: the app builds a list's rows
  * outside the plugin's render, where `ui.image` throws "draws only while a plugin renders"
  * (`node`, packages/desktop/apps/desktop/src/plugin_host/services/images.rs:398, reading

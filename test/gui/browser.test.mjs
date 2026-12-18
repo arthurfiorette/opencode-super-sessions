@@ -706,6 +706,69 @@ test('the preview never shows the work or messages of the row the selection left
   assert.ok(!preview().includes('#4930'));
 });
 
+test('the preview folds each run of tool calls into one line worded as the app words it', async () => {
+  const at = { created: NOW };
+  const tool = (id, name, input, state = {}) => ({
+    type: 'tool',
+    id,
+    name,
+    time: at,
+    state: { status: 'completed', input, content: [{ type: 'text', text: 'ok' }], ...state }
+  });
+  const assistant = (id, content) => ({
+    id,
+    type: 'assistant',
+    agent: 'build',
+    model: { providerID: 'demo', id: 'demo' },
+    time: { created: NOW, completed: NOW },
+    content
+  });
+  const messages = [
+    { id: 'msg_u1', type: 'user', text: 'Rebuild the summary step', time: at },
+    // A thought, the same file read twice, a search, a command, two edited files and an MCP
+    // tool, across two steps: one run, which the reply's text ends.
+    assistant('msg_a1', [
+      { type: 'reasoning', text: 'Look at the totals first.', time: { created: NOW } },
+      tool('t1', 'read', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t2', 'read', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t3', 'grep', { pattern: 'Totals' })
+    ]),
+    assistant('msg_a2', [
+      tool('t4', 'bash', { command: 'pnpm test' }),
+      tool('t5', 'edit', { filePath: '/work/widgets/src/SummaryStep.tsx' }),
+      tool('t6', 'write', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t7', 'github_get_issue', { number: 4 }),
+      { type: 'text', text: 'The summary step now uses the new totals.' },
+      // A command that has not started yet counts for nothing, a fetched page does.
+      tool(
+        't8',
+        'shell',
+        { command: 'pnpm lint' },
+        {
+          status: 'running',
+          metadata: {},
+          content: undefined
+        }
+      ),
+      tool('t9', 'webfetch', { url: 'https://example.com' })
+    ])
+  ];
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/session/:id/message': () => ({ data: messages.toReversed() })
+    }
+  });
+  await openBrowser();
+  const summary = (key) => line(byKey(dialog(), key));
+  await until(() => all(dialog(), { key: 'msg_a1:0' }).length === 1, 'the transcript');
+  assert.equal(
+    summary('msg_a1:0'),
+    'Edited SummaryStep.tsx, totals.ts · Ran 1 command · Used github_get_issue · Read 1 file, 1 search'
+  );
+  assert.equal(summary('msg_a2:5'), 'Explored 1 page');
+});
+
 test('the first row shows from the top of a new list, its group header above it', async () => {
   start();
   await openBrowser();
