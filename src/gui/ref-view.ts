@@ -102,6 +102,18 @@ export interface RefLineOptions {
   readonly link?: boolean;
   /** A prefix that keeps the line's node keys apart from another list's on the same surface. */
   readonly scope?: string;
+  /** The size of the number, the title and the badges' text. Defaults to 12. */
+  readonly textSize?: number;
+  /** The size of the state glyph. Defaults to 14. */
+  readonly glyphSize?: number;
+  /** The weight of the number and the title. Defaults to the text's own. */
+  readonly weight?: FontWeight;
+  /** The title's color. Defaults to `text-muted`. */
+  readonly titleColor?: Color;
+  /** Underlines the title, as a line the pointer rested on shows it. Defaults to false. */
+  readonly underline?: boolean;
+  /** Shows the title's tooltip above the line at once, without the hover delay. Defaults to false. */
+  readonly tip?: boolean;
 }
 
 /**
@@ -112,8 +124,9 @@ export interface RefLineOptions {
 export function refBadges(
   win: Win,
   state: RefState | undefined,
-  options: Pick<RefLineOptions, 'badged' | 'counts' | 'stacked' | 'diff'> = {}
+  options: Pick<RefLineOptions, 'badged' | 'counts' | 'stacked' | 'diff' | 'textSize'> = {}
 ): UiNode[] {
+  const size = options.textSize ?? TEXT;
   const nodes: UiNode[] = [];
   const stack = state?.stack;
   if ((options.stacked ?? true) && stack !== undefined) {
@@ -121,7 +134,7 @@ export function refBadges(
       ui.row({ gap: 2, align: 'center', help: win.t('ref.stack') }, [
         ui.icon(lookIcon('stack'), { size: BADGE_GLYPH, color: 'text-muted' }),
         ui.text(`${stack.position}/${stack.size}`, {
-          size: TEXT,
+          size,
           color: 'text-muted',
           tabular: true,
           noWrap: true
@@ -131,25 +144,44 @@ export function refBadges(
   }
   if (options.badged ?? true) {
     const badges = openBadges(state, options.counts ?? true, options.diff ?? false);
-    for (const badge of badges) nodes.push(badgeNode(win, badge));
+    for (const badge of badges) nodes.push(badgeNode(win, badge, size));
   }
   return nodes;
 }
 
 /** One badge: its glyph, its text, or both, in its tone, named by its tooltip. */
-function badgeNode(win: Win, badge: Badge): UiNode {
+function badgeNode(win: Win, badge: Badge, size: number): UiNode {
   const color = toneColor(badge.tone);
   const parts: UiNode[] = [];
   if (badge.icon !== undefined) {
     parts.push(ui.icon(lookIcon(badge.icon), { size: BADGE_GLYPH, color }));
   }
   if (badge.text !== undefined) {
-    parts.push(ui.text(badge.text, { size: TEXT, color, tabular: true, noWrap: true }));
+    parts.push(ui.text(badge.text, { size, color, tabular: true, noWrap: true }));
   }
   const name = win.t(`badge.${badge.icon ?? badge.kind}` as 'badge.counts', {
     count: badge.count ?? ''
   });
   return ui.row({ gap: 2, align: 'center', help: name }, parts);
+}
+
+/** A ref's or link's title in the line's size, weight and color, underlined when asked. */
+function titleText(title: string, options: RefLineOptions): UiNode {
+  const style: UiTextProps = {
+    size: options.textSize ?? TEXT,
+    ...(options.weight === undefined ? {} : { weight: options.weight }),
+    color: options.titleColor ?? 'text-muted',
+    truncate: true,
+    shrink: true
+  };
+  // Only a rich text's segment draws an underline.
+  if (options.underline === true) return ui.rich([{ text: title, underline: true }], style);
+  return ui.text(title, style);
+}
+
+/** The tooltip a line shows at once, above it: the full title, which the row may cut. */
+function tipProps(title: string) {
+  return { help: title, helpSide: 'top' as const, helpOpen: true };
 }
 
 /**
@@ -169,24 +201,33 @@ export function refLine(
   const key = `${options.scope ?? 'ref'}:${refKey(item)}`;
   const children: UiNode[] = [
     ui.row({ gap: 4, align: 'center' }, [
-      ui.icon(lookIcon(refGlyph(item.kind, state?.status)), { size: GLYPH, color }),
-      ui.text(refNumber(item), { size: TEXT, color, tabular: true, noWrap: true })
+      ui.icon(lookIcon(refGlyph(item.kind, state?.status)), {
+        size: options.glyphSize ?? GLYPH,
+        color
+      }),
+      ui.text(refNumber(item), {
+        size: options.textSize ?? TEXT,
+        ...(options.weight === undefined ? {} : { weight: options.weight }),
+        color,
+        tabular: true,
+        noWrap: true
+      })
     ]),
     ...refBadges(win, state, options)
   ];
   if ((options.titled ?? true) && state?.title !== undefined) {
-    children.push(
-      ui.text(state.title, { size: TEXT, color: 'text-muted', truncate: true, shrink: true })
-    );
+    children.push(titleText(state.title, options));
   }
+  const tip = options.tip === true && state?.title !== undefined ? tipProps(state.title) : {};
   if (options.link === false)
-    return ui.row({ key, gap: 4, align: 'center', shrink: true }, children);
+    return ui.row({ key, gap: 4, align: 'center', shrink: true, ...tip }, children);
   return ui.row(
     {
       key,
       role: 'link',
       label: `${refNumber(item)} ${state?.title ?? ''}`.trim(),
       ...(state?.title === undefined || (options.titled ?? true) ? {} : { help: state.title }),
+      ...tip,
       gap: 4,
       align: 'center',
       shrink: true,
@@ -198,7 +239,19 @@ export function refLine(
 }
 
 /** What a work link line draws, and whose links it opens. */
-export type WorkLinkOptions = Pick<RefLineOptions, 'sessionID' | 'titled' | 'link' | 'scope'>;
+export type WorkLinkOptions = Pick<
+  RefLineOptions,
+  | 'sessionID'
+  | 'titled'
+  | 'link'
+  | 'scope'
+  | 'textSize'
+  | 'glyphSize'
+  | 'weight'
+  | 'titleColor'
+  | 'underline'
+  | 'tip'
+>;
 
 /**
  * One work link: the link glyph and the tracker's id, such as `COR-1466`, in the info color, then
@@ -213,26 +266,32 @@ export function workLinkLine(
   const key = `${options.scope ?? 'link'}:${link.url}`;
   // A link without an id, such as a Notion page, shows its title in the id's place.
   const titled = (options.titled ?? true) || link.name === undefined;
-  const mark: UiNode[] = [ui.icon(octicon('link'), { size: GLYPH, color: 'status-info' })];
+  const mark: UiNode[] = [
+    ui.icon(octicon('link'), { size: options.glyphSize ?? GLYPH, color: 'status-info' })
+  ];
   if (link.name !== undefined) {
     mark.push(
-      ui.text(link.name, { size: TEXT, color: 'status-info', tabular: true, noWrap: true })
+      ui.text(link.name, {
+        size: options.textSize ?? TEXT,
+        ...(options.weight === undefined ? {} : { weight: options.weight }),
+        color: 'status-info',
+        tabular: true,
+        noWrap: true
+      })
     );
   }
   const children: UiNode[] = [ui.row({ gap: 4, align: 'center' }, mark)];
-  if (titled && link.title !== undefined) {
-    children.push(
-      ui.text(link.title, { size: TEXT, color: 'text-muted', truncate: true, shrink: true })
-    );
-  }
+  if (titled && link.title !== undefined) children.push(titleText(link.title, options));
+  const tip = options.tip === true && link.title !== undefined ? tipProps(link.title) : {};
   if (options.link === false)
-    return ui.row({ key, gap: 4, align: 'center', shrink: true }, children);
+    return ui.row({ key, gap: 4, align: 'center', shrink: true, ...tip }, children);
   return ui.row(
     {
       key,
       role: 'link',
       label: `${link.name ?? ''} ${link.title ?? ''}`.trim() || link.url,
       help: LINK_PROVIDER_NAMES[link.provider],
+      ...tip,
       gap: 4,
       align: 'center',
       shrink: true,
