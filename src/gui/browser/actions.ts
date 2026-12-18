@@ -22,7 +22,7 @@ export interface RowActions {
 }
 
 /** Closes every tab of a session on a server, as the user does. */
-export function closeSessionTabs(win: Win, server: string, sessionID: string): void {
+function closeSessionTabs(win: Win, server: string, sessionID: string): void {
   const { Tabs } = win.services;
   for (const tab of Tabs.List()) {
     if (tab.server === server && tab.sessionId === sessionID) Tabs.Close(tab.id);

@@ -14,7 +14,7 @@ import type { Section } from './section.js';
 // session switch changes only what it lists.
 
 /** What {@link createWorkSection} needs from the rest of the window. */
-export interface WorkSectionDeps {
+interface WorkSectionDeps {
   readonly refs: RefsStore;
 }
 

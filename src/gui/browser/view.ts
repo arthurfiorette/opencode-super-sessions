@@ -38,7 +38,7 @@ const REFRESH_INTERVAL = 60_000;
 const REFRESH_ROWS = 30;
 
 /** What {@link createBrowserView} reads besides the machines. */
-export interface BrowserViewInput {
+interface BrowserViewInput {
   /** The routed session the view opened on, and the project pick. */
   readonly target: () => MachinesTarget;
   readonly view: () => PageView;

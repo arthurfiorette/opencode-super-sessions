@@ -13,7 +13,7 @@ import { createWorkList } from '../status/work-list.js';
 // so a slow answer for a row the selection passed never shows.
 
 /** What the preview shows: the selected session, on the server its row came from. */
-export interface PreviewInput {
+interface PreviewInput {
   readonly session: SessionInfo | undefined;
   /** The key of the session's server. */
   readonly server: string | undefined;
@@ -23,7 +23,7 @@ export interface PreviewInput {
 }
 
 /** What {@link createPreview} needs from the rest of the window. */
-export interface PreviewDeps {
+interface PreviewDeps {
   /** The store the side tab's Work section reads, so the preview shares its entries. */
   readonly refs: RefsStore;
 }

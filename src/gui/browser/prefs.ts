@@ -5,7 +5,7 @@ import type { MachinePick } from './machines.js';
 // project picker's choice lives here: the view, search and selection start over with every open.
 
 /** What the `browser` store holds. */
-export interface BrowserPrefs {
+interface BrowserPrefs {
   /**
    * What the user last picked in the project picker: `all` for every project, `project` for a
    * project, which the next open reads as the routed session's own. Absent follows the `scope`

@@ -7,14 +7,14 @@ import type { ProjectEntry } from './projects.js';
 // and a typed name should land on top.
 
 /** Projects the picker lists before its "Other projects" row while nothing is typed. */
-export const RECENT_PROJECTS = 12;
+const RECENT_PROJECTS = 12;
 
 /**
  * How well a project matches a lowercased, trimmed query: 0 for a name starting with it, 1 for a
  * name holding it, 2 for a path holding it, 3 for the machine name a row shows. Undefined when
  * nothing holds it.
  */
-export function projectRank(project: ProjectEntry, needle: string): number | undefined {
+function projectRank(project: ProjectEntry, needle: string): number | undefined {
   const name = project.look.name.toLowerCase();
   if (name.startsWith(needle)) return 0;
   if (name.includes(needle)) return 1;

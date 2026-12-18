@@ -47,7 +47,7 @@ import { type BrowserView, createBrowserView } from './view.js';
 // project picker and start a new session from the search.
 
 /** What {@link addBrowser} needs from the rest of the window. */
-export interface BrowserDeps {
+interface BrowserDeps {
   readonly refs: RefsStore;
   /** Every server's browser model. */
   readonly machines: Machines;
@@ -56,7 +56,7 @@ export interface BrowserDeps {
 }
 
 /** What the rest of the window does with the browser. */
-export interface BrowserControls {
+interface BrowserControls {
   /**
    * Opens the browser over the routed session. While it is open this does nothing, so its keys
    * never stack a second one or reach a command under it.

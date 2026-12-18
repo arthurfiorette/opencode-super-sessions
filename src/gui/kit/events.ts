@@ -9,7 +9,7 @@ import type { OpenCodeEvent } from '@opencode/client';
 type EventOf<Type extends OpenCodeEvent['type']> = Extract<OpenCodeEvent, { type: Type }>;
 
 /** An event with the key of the server that sent it. */
-export interface ServerEventOf<Type extends OpenCodeEvent['type']> {
+interface ServerEventOf<Type extends OpenCodeEvent['type']> {
   readonly type: Type;
   readonly data: EventOf<Type>['data'];
   /** The key of the server it came from, `local` for the app's own. */

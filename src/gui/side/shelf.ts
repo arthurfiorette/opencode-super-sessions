@@ -64,7 +64,7 @@ export function shelfCaps(height: number, needs: readonly number[]): number[] {
 }
 
 /** What a shelf's header shows and does. */
-export interface ShelfHeaderInput {
+interface ShelfHeaderInput {
   readonly key: string;
   readonly label: string;
   /** The rows, counted after the label while collapsed. */
@@ -198,7 +198,7 @@ export function shelfNote(key: string, text: string): UiNode {
 }
 
 /** What a shelf row draws besides its session. */
-export interface ShelfRowInput {
+interface ShelfRowInput {
   readonly entry: ShelfEntry;
   /** The routed session's row. */
   readonly current: boolean;

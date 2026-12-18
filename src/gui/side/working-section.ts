@@ -13,7 +13,7 @@ import { type WorkingEntry, workingList } from './working.js';
 // sidebar's Running shelf lists them, with "All sessions…" in its header for the rest.
 
 /** What {@link createWorkingSection} needs from the rest of the window. */
-export interface WorkingSectionDeps {
+interface WorkingSectionDeps {
   /** Every server's browser model, the dialog's own. */
   readonly machines: Machines;
   /** The window's pins: a pinned session lists under Pinned only, and a row's button pins it. */

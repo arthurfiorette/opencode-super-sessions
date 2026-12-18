@@ -64,7 +64,7 @@ function glyphButton(
 }
 
 /** What a surface draws a Work list with; see {@link createWorkList}. */
-export interface WorkList {
+interface WorkList {
   /**
    * A session's pull requests, each with its review and CI badges and the checks that failed or
    * wait for an action, the issues they close under them, then the other issues, the work links
@@ -84,7 +84,7 @@ export interface WorkList {
 }
 
 /** How {@link WorkList.render} draws. */
-export interface WorkListOptions {
+interface WorkListOptions {
   /**
    * Draws the actions: open, copy and unlink on each item, link and refresh above the list.
    * Defaults to false.

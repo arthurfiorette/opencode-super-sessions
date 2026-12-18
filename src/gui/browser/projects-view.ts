@@ -14,7 +14,7 @@ import { dot, relativeAge, rowFill, runningMark } from './row.js';
 const META = 11;
 
 /** What a project's row does on the user's input. */
-export interface ProjectRowActions {
+interface ProjectRowActions {
   /** Scopes the browser to the project. */
   open(): void;
   hover(entered: boolean): void;
@@ -23,7 +23,7 @@ export interface ProjectRowActions {
 }
 
 /** A project's machine after its folder: the server icon and the machine's name, muted. */
-export function machineMark(key: string, name: string): UiNode {
+function machineMark(key: string, name: string): UiNode {
   return ui.row({ key, gap: 3, align: 'center', shrink: true, minW: 0, help: name }, [
     ui.icon('server', { size: 12, color: 'icon-weak' }),
     ui.text(name, { size: 12, color: 'text-muted', truncate: true, noWrap: true, shrink: true })
@@ -101,7 +101,7 @@ function sessionLine(
 }
 
 /** What {@link projectRow} draws. */
-export interface ProjectRowInput {
+interface ProjectRowInput {
   readonly key: string;
   readonly project: ProjectEntry;
   readonly selected: boolean;
@@ -205,7 +205,7 @@ export function projectRow(win: Win, view: View, input: ProjectRowInput): UiNode
 }
 
 /** What {@link projectPreview} draws. */
-export interface ProjectPreviewInput {
+interface ProjectPreviewInput {
   readonly project: ProjectEntry | undefined;
   /** The machine's name, when the app lists more than one. */
   readonly machine: string | undefined;

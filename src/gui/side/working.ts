@@ -7,13 +7,13 @@ import { activityTime, isUnread } from '../../host/session-info.js';
 // first. The state these read lives in ./activity.ts.
 
 /** Why a session needs the user, in the order the section lists them. */
-export type Attention = 'waiting' | 'running' | 'unread';
+type Attention = 'waiting' | 'running' | 'unread';
 
 /** What a waiting session waits for. */
 export type Waiting = 'permission' | 'question' | undefined;
 
 /** How long a finished, unread session stays listed after its run ended. */
-export const UNREAD_FOR = 24 * 3_600_000;
+const UNREAD_FOR = 24 * 3_600_000;
 
 /** The place of each {@link Attention} in the list. */
 const RANK: Readonly<Record<Attention, number>> = { waiting: 0, running: 1, unread: 2 };
@@ -63,7 +63,7 @@ export function attentionOf(
 }
 
 /** One machine's sessions and what the app and the server say of them. */
-export interface MachineFacts {
+interface MachineFacts {
   /** The server's key. */
   readonly server: string;
   /** Every project's active root sessions as the server listed them, once it did. */
@@ -152,7 +152,7 @@ export function workingList(
 }
 
 /** The words of a row's age. */
-export interface AgeCopy {
+interface AgeCopy {
   readonly now: string;
   minutes(count: number): string;
   hours(count: number): string;

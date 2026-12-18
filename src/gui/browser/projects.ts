@@ -14,7 +14,7 @@ import type { BrowserModel } from './model.js';
 export type SessionStatus = 'waiting' | 'running' | 'unread' | undefined;
 
 /** A session the Projects view lists under its project, with what it is doing. */
-export interface ProjectSession {
+interface ProjectSession {
   readonly session: SessionInfo;
   readonly status: SessionStatus;
 }
@@ -73,7 +73,7 @@ export function machineKey(server: string, project: string): string {
 }
 
 /** The key of a pick, given the routed session's project's. */
-export function pickKey(pick: MachinePick, routed: string | undefined): string | undefined {
+function pickKey(pick: MachinePick, routed: string | undefined): string | undefined {
   if (pick.type === 'all') return ALL_KEY;
   if (pick.type === 'routed') return routed;
   return machineKey(
@@ -83,7 +83,7 @@ export function pickKey(pick: MachinePick, routed: string | undefined): string |
 }
 
 /** The folder a project's root sits in. */
-export function parentFolder(root: string): string {
+function parentFolder(root: string): string {
   const trimmed = root.replace(/[/\\]+$/, '');
   const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
   // A root at the top of its drive, such as `/work`, keeps its separator.
@@ -100,7 +100,7 @@ interface CatalogProject {
 }
 
 /** Each server's project list, read for the window; see {@link createProjectCatalogs}. */
-export interface ProjectCatalogs {
+interface ProjectCatalogs {
   /** A server's projects by id, once its list answered. */
   get(server: string): ReadonlyMap<string, CatalogProject> | undefined;
   /** Reads a server's list unless a fresh one is in or a read runs. */

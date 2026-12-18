@@ -16,13 +16,13 @@ export interface Pin {
 }
 
 /** What the `pins` store holds. */
-export interface PinPrefs {
+interface PinPrefs {
   /** The pins in pin order. Absent is none. */
   pins?: Pin[];
 }
 
 /** A pin's key, `${server key}\n${session id}`, unique across machines as the Working rows'. */
-export function pinKey(server: string, sessionID: string): string {
+function pinKey(server: string, sessionID: string): string {
   return `${server}\n${sessionID}`;
 }
 

@@ -16,7 +16,7 @@ const RULE = 12;
 const LANDED: ReadonlySet<string> = new Set(['merged', 'closed']);
 
 /** What {@link headerStatus} draws. */
-export interface HeaderStatusInput {
+interface HeaderStatusInput {
   /** The header's session, whose browser pane a Shift click opens a ref in. */
   readonly sessionID: string;
   /** The session's refs as the store holds them. */

@@ -36,7 +36,7 @@ export interface SideControls {
 }
 
 /** What {@link addSidePanel} needs from the rest of the window. */
-export interface SideDeps {
+interface SideDeps {
   readonly refs: RefsStore;
   /** Every server's browser model, the dialog's own. */
   readonly machines: Machines;

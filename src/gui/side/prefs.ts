@@ -8,7 +8,7 @@ import type { Win } from '../kit/window.js';
 const SIZED_LIMIT = 500;
 
 /** What the `side` store holds. */
-export interface SidePrefs {
+interface SidePrefs {
   /** Whether the Working section is collapsed to its header. Absent expands it, as the app's does. */
   workingCollapsed?: boolean;
   /** Whether the Pinned section is collapsed to its header. Absent expands it. */
@@ -21,7 +21,7 @@ export interface SidePrefs {
 }
 
 /** A section whose collapsed state the store keeps. */
-export type ShelfName = 'working' | 'pinned';
+type ShelfName = 'working' | 'pinned';
 
 /** The side tab's stored choices; see {@link sidePrefs}. */
 export interface SidePrefsStore {
