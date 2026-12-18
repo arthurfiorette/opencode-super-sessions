@@ -326,6 +326,7 @@ function matchRoute(pattern, method, path) {
  * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
  *   as dismissed.
  * - `platform`: what `App.Platform` answers. Defaults to `linux`.
+ * - `fullScreen`: the window covers its display, as only full screen does. Defaults to false.
  * - `sideWidth`: what `Layout.SideWidth` answers before a resize. Defaults to 816.
  * - `contextLimit`: the context window `Models.Get` answers for every model; none by default.
  * - `fakeTimers`: timers the window starts with a delay, and every interval, wait for
@@ -850,6 +851,28 @@ export function createApp(options = {}) {
   let ids = 0;
   const services = {
     App: { Version: '2.6.4', Channel: 'prod', Platform: options.platform ?? 'linux' },
+    // The main window and its one display in physical pixels, as the app gives them; the window
+    // covers the display while `options.fullScreen` holds.
+    Windows: {
+      ParentBounds: () =>
+        options.fullScreen
+          ? { x: 0, y: 0, width: 3024, height: 1964, scale: 2 }
+          : { x: 232, y: 68, width: 2560, height: 1600, scale: 2 },
+      Displays: () => [
+        {
+          x: 0,
+          y: 0,
+          width: 3024,
+          height: 1964,
+          workX: 0,
+          workY: 68,
+          workWidth: 3024,
+          workHeight: 1896,
+          scale: 2,
+          primary: true
+        }
+      ]
+    },
     Commands,
     Sessions,
     Tabs,

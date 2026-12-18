@@ -215,6 +215,88 @@ export function closePillMenu(popover: { Close(): void }): void {
 }
 
 /**
+ * How far a `fullscreen` dialog sits from each edge of the window, in points
+ * (`DialogSize::Fullscreen`, packages/desktop/crates/opencode-ui/src/dialog.rs:40 and :51 at
+ * v2.6.4). Not checked against a host, since only the desktop app runs a window half.
+ */
+export const FULLSCREEN_DIALOG_INSET = 16;
+
+/**
+ * The room the window's own buttons take at its top, in window points, drawn over everything the
+ * app draws, dialogs included: what a dialog that reaches the window's top must keep clear of.
+ */
+export interface WindowControls {
+  /** Where the buttons along the left edge end, from that edge; 0 without any. */
+  readonly start: number;
+  /** Where the buttons along the right edge start, from that edge; 0 without any. */
+  readonly end: number;
+  /** The buttons' middle line, from the window's top. */
+  readonly middle: number;
+}
+
+/** No buttons over the window's content. */
+const NO_CONTROLS: WindowControls = { start: 0, end: 0, middle: 0 };
+
+/**
+ * The window's buttons at 100% zoom, by platform. The plugin reads neither the zoom nor the tab
+ * layout, so each spot is the widest the app uses at 100%.
+ *
+ * - macOS: three 14-point traffic lights on a 23-point pitch (`Chrome::TRAFFIC_LIGHT` and
+ *   `TRAFFIC_PITCH`, rune crates/rune-el/src/chrome.rs:26-27), the close button at (14, 15) with
+ *   top tabs and at (20, 25) with side tabs (`mac_titlebar`, packages/desktop/apps/desktop/src/
+ *   shell/view/chrome.rs:87-89 at v2.6.4; the launch spot `traffic_lights: Some((20.0, 25.0))`,
+ *   apps/desktop/src/lib.rs:490). So they end 80 points in, and their middle line is side tabs'
+ *   32, where the title row reads as one bar with them.
+ * - Windows: three 46-point caption buttons at the right of the 44-point titlebar
+ *   (`Titlebar::CAPTION_BUTTON_WIDTH`, rune crates/rune-el/src/window/titlebar.rs:41;
+ *   `TITLEBAR_H`, chrome.rs:23).
+ * - Linux: where the app draws the frame itself (GNOME on Wayland), three round buttons in
+ *   34-point cells 3 points apart, 7 points from the edge (rune crates/rune-el/src/runtime_pods/
+ *   titlebar/caption.rs:46-50), at the right in GNOME's default layout. Under a native frame
+ *   there are none, which the plugin cannot tell apart, so it keeps the room anyway.
+ *
+ * Full screen hides every platform's buttons (chrome.rs:125 for Windows; AppKit hides the traffic
+ * lights). Not checked against a host, since only the desktop app runs a window half.
+ */
+export function windowControls(platform: string, fullScreen: boolean): WindowControls {
+  if (fullScreen) return NO_CONTROLS;
+  if (platform === 'macos') return { start: 20 + 2 * 23 + 14, end: 0, middle: 25 + 14 / 2 };
+  if (platform === 'windows') return { start: 0, end: 3 * 46, middle: 44 / 2 };
+  if (platform === 'linux') return { start: 0, end: 7 + 3 * 34 + 2 * 3, middle: 44 / 2 };
+  return NO_CONTROLS;
+}
+
+/** A rectangle in physical pixels, as `Windows.ParentBounds` and `Windows.Displays` give one. */
+interface PixelRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Whether the window covers a whole display, which only full screen does: the API has no full
+ * screen state. `Windows.ParentBounds` gives the main window's content in physical pixels (probed
+ * in OpenCode Desktop 2.6.4), as `Windows.Displays` gives each display. A window in full screen
+ * on a display with a camera housing sits below it and reads as not in full screen, so it keeps
+ * room for buttons that are hidden then. Not checked against a host, since only the desktop app
+ * runs a window half.
+ */
+export function coversDisplay(
+  window: PixelRect | null | undefined,
+  displays: readonly PixelRect[]
+): boolean {
+  if (window === null || window === undefined) return false;
+  return displays.some(
+    (display) =>
+      display.x === window.x &&
+      display.y === window.y &&
+      display.width === window.width &&
+      display.height === window.height
+  );
+}
+
+/**
  * Whether a `ui.virtualList` row may draw a `ui.image`. It may not: the app builds a list's rows
  * outside the plugin's render, where `ui.image` throws "draws only while a plugin renders"
  * (`node`, packages/desktop/apps/desktop/src/plugin_host/services/images.rs:398, reading

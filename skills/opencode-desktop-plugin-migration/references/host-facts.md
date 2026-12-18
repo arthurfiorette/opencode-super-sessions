@@ -70,6 +70,7 @@ The app's `dot-grid` icon is three dots in a line, not the app's activity glyph.
 
 - `DialogSize` `x-large` stops at 880 by 680. `fullscreen` is the window less 16 points a side (`crates/opencode-ui/src/dialog.rs:35-55`). Nothing lies between.
 - `Dialog.Open` closes the plugin's other dialog. A layer over a dialog is a popover, which draws no surface, border, shadow or scrim, and cannot be placed relative to the window because no API gives the window's size.
+- The window's own buttons draw over every dialog, and headless snapshots leave them out (add `--chrome` to a headless run: it paints the traffic lights and prints every control within 4 points of them). On macOS the traffic lights are 14 points on a 23-point pitch, close at (14, 15) with top tabs and (20, 25) with side tabs at 100% zoom (`mac_titlebar`, `apps/desktop/src/shell/view/chrome.rs:87-89`). Windows draws three 46-point caption buttons at the right of a 44-point row, and Linux draws its own only where the app frames the window (GNOME on Wayland). A `fullscreen` dialog's top corners sit under them. The API gives neither the zoom, the tab layout nor a full screen state: `Windows.ParentBounds()` (the main window's content, physical pixels) equal to a display of `Windows.Displays()` means full screen, except on a display with a camera housing.
 - `Dialog.PromptAsync` cannot validate its input.
 - A `ui.virtualList` keeps its scroll across reopenings and holds the visible rows still when rows load in above them. To start at the top, draw the list under a new key.
 
