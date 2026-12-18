@@ -1,11 +1,15 @@
 import type { SessionInfo } from '@opencode/client';
 import {
   BROWSER_ACTION_KEYS as ACTION_KEYS,
+  coversDisplay,
   BROWSER_FIELD_KEYS as FIELD_KEYS,
   BROWSER_FRAME_KEYS as FRAME_KEYS,
+  FULLSCREEN_DIALOG_INSET,
   type BrowserKeyAction as KeyAction,
   type ProjectLook,
-  projectLook
+  projectLook,
+  type WindowControls,
+  windowControls
 } from '../../host/gui.js';
 import { isUnread } from '../../host/session-info.js';
 import { type PageView, VIEWS } from '../../page/state.js';
@@ -91,6 +95,31 @@ const KEY_ACTIONS = Object.keys(ACTION_KEYS.other) as KeyAction[];
 /** The browser's row height before a row is measured: a title line and one detail line. */
 const ROW_ESTIMATE = 52;
 
+/** The browser frame's padding at the sides, and at the top where no window button is in the way. */
+const FRAME_X = 16;
+const FRAME_Y = 12;
+/** The title row's height, and the space between its items. */
+const BAR_H = 28;
+const BAR_GAP = 16;
+
+/**
+ * Where the title row sits in the frame so the window's buttons stay clear of it: after the
+ * buttons by the row's own gap, so it reads as a title bar (buttons, title, tabs), and on the
+ * traffic lights' middle line, but at least 4 points below the dialog's top edge.
+ */
+function barInsets(controls: WindowControls): { pt: number; pl: number; pr: number } {
+  const clear = (edge: number) =>
+    edge === 0 ? 0 : Math.max(0, edge + BAR_GAP - FULLSCREEN_DIALOG_INSET - FRAME_X);
+  return {
+    pt:
+      controls.start === 0
+        ? FRAME_Y
+        : Math.max(4, Math.round(controls.middle - FULLSCREEN_DIALOG_INSET - BAR_H / 2)),
+    pl: clear(controls.start),
+    pr: clear(controls.end)
+  };
+}
+
 /** One open browser: its target, view and list state, from open to close. */
 interface Showing {
   readonly origin: Origin | undefined;
@@ -105,6 +134,8 @@ interface Showing {
   list: number;
   /** The key of the detail line the pointer rested on, whose page a press opens. */
   armed: string | undefined;
+  /** The window's buttons over the title row, read once per open. */
+  readonly controls: WindowControls;
 }
 
 /** A project's name as the sidebar shows one without a name of its own: its last segment. */
@@ -918,36 +949,48 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   /** The browser's whole body for the showing. */
   const body = (view: View, current: Showing): UiNode => {
     const session = selectedSession(current);
-    const header = ui.row({ key: 'bar', w: 'full', h: 28, gap: 16, align: 'center' }, [
-      gradientTitle(view, 'title', win.t('browser.title')),
-      tabs(current),
-      ui.spacer({ key: 'gap' }),
-      current.picker.render(view),
-      // The old browser's "esc" in the corner: the key that closes it, and a press closes it too.
-      ui.row(
-        {
-          key: 'close',
-          role: 'button',
-          label: win.t('browser.close'),
-          help: win.t('browser.close'),
-          px: 4,
-          py: 2,
-          radius: 4,
-          hover: 'surface-hover',
-          hoverGroup: true,
-          onPress: close
-        },
-        [
-          ui.text(win.t('browser.esc'), {
-            size: 12,
-            lineHeight: 16,
-            color: 'text-faint',
-            hoverGroupColor: 'text-chrome',
-            noWrap: true
-          })
-        ]
-      )
-    ]);
+    const inset = barInsets(current.controls);
+    const header = ui.row(
+      {
+        key: 'bar',
+        w: 'full',
+        h: BAR_H,
+        gap: BAR_GAP,
+        pl: inset.pl,
+        pr: inset.pr,
+        align: 'center'
+      },
+      [
+        gradientTitle(view, 'title', win.t('browser.title')),
+        tabs(current),
+        ui.spacer({ key: 'gap' }),
+        current.picker.render(view),
+        // The old browser's "esc" in the corner: the key that closes it, and a press closes it too.
+        ui.row(
+          {
+            key: 'close',
+            role: 'button',
+            label: win.t('browser.close'),
+            help: win.t('browser.close'),
+            px: 4,
+            py: 2,
+            radius: 4,
+            hover: 'surface-hover',
+            hoverGroup: true,
+            onPress: close
+          },
+          [
+            ui.text(win.t('browser.esc'), {
+              size: 12,
+              lineHeight: 16,
+              color: 'text-faint',
+              hoverGroupColor: 'text-chrome',
+              noWrap: true
+            })
+          ]
+        )
+      ]
+    );
     // The list on the session content's surface, raised off the shell as the main window's is.
     const island = ui.col(
       {
@@ -985,9 +1028,9 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         w: 'full',
         h: 'full',
         gap: 12,
-        pt: 12,
-        px: 16,
-        pb: 12,
+        pt: inset.pt,
+        px: FRAME_X,
+        pb: FRAME_Y,
         // The main window's shell under the island, over the dialog's own surface.
         fill: 'bg-weak',
         radius: 12,
@@ -1047,7 +1090,9 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         current.projects.version(),
         Tabs.List().length,
         picking(),
-        view.dark
+        view.dark,
+        current.controls.start,
+        current.controls.end
       ].join(':');
       return view.Memo('browser', version, () => body(view, current));
     },
@@ -1115,7 +1160,11 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         },
         scrollTo: undefined,
         list: ++lists,
-        armed: undefined
+        armed: undefined,
+        controls: windowControls(
+          win.services.App.Platform,
+          coversDisplay(win.services.Windows.ParentBounds(), win.services.Windows.Displays())
+        )
       };
       showing = current;
       search.SetText('');

@@ -603,6 +603,34 @@ test('the pin and page keys act on the selected row with control on macOS and al
   }
 });
 
+test('the title row keeps clear of the window buttons, and takes their room back in full screen', async () => {
+  // The app draws the window's buttons over the dialog, which sits 16 points from the window's
+  // edges: macOS's traffic lights, 14 points on a 23-point pitch, close at (20, 25) with side
+  // tabs, and Windows' three 46-point caption buttons at the right. A control keeps 4 points
+  // clear of them, as the app's engine checks.
+  const clear = 4;
+  for (const [platform, fullScreen, room] of [
+    ['macos', false, { left: 20 + 2 * 23 + 14 + clear, right: 0 }],
+    ['windows', false, { left: 0, right: 3 * 46 + clear }],
+    ['macos', true, { left: 0, right: 0 }]
+  ]) {
+    start({ platform, fullScreen });
+    await openBrowser();
+    const frame = byKey(dialog(), 'browser').props;
+    const bar = byKey(dialog(), 'bar').props;
+    const left = 16 + frame.px + (bar.pl ?? 0);
+    const right = 16 + frame.px + (bar.pr ?? 0);
+    const label = `${platform}${fullScreen ? ' in full screen' : ''}`;
+    assert.ok(left >= room.left && right >= room.right, `${label}: ${left}, ${right}`);
+    // No more room than the buttons take: the row starts within its own gap of them.
+    assert.ok(
+      left <= Math.max(room.left, 32) + 16 && right <= Math.max(room.right, 32) + 16,
+      label
+    );
+    app.dispose();
+  }
+});
+
 test('a list that failed to load says so, and Retry asks the server again', async () => {
   let fail = true;
   const routes = sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } });
@@ -676,6 +704,69 @@ test('the preview never shows the work or messages of the row the selection left
   assert.ok(preview().includes('Read the build log'));
   assert.ok(!preview().includes('Split the build in two'));
   assert.ok(!preview().includes('#4930'));
+});
+
+test('the preview folds each run of tool calls into one line worded as the app words it', async () => {
+  const at = { created: NOW };
+  const tool = (id, name, input, state = {}) => ({
+    type: 'tool',
+    id,
+    name,
+    time: at,
+    state: { status: 'completed', input, content: [{ type: 'text', text: 'ok' }], ...state }
+  });
+  const assistant = (id, content) => ({
+    id,
+    type: 'assistant',
+    agent: 'build',
+    model: { providerID: 'demo', id: 'demo' },
+    time: { created: NOW, completed: NOW },
+    content
+  });
+  const messages = [
+    { id: 'msg_u1', type: 'user', text: 'Rebuild the summary step', time: at },
+    // A thought, the same file read twice, a search, a command, two edited files and an MCP
+    // tool, across two steps: one run, which the reply's text ends.
+    assistant('msg_a1', [
+      { type: 'reasoning', text: 'Look at the totals first.', time: { created: NOW } },
+      tool('t1', 'read', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t2', 'read', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t3', 'grep', { pattern: 'Totals' })
+    ]),
+    assistant('msg_a2', [
+      tool('t4', 'bash', { command: 'pnpm test' }),
+      tool('t5', 'edit', { filePath: '/work/widgets/src/SummaryStep.tsx' }),
+      tool('t6', 'write', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t7', 'github_get_issue', { number: 4 }),
+      { type: 'text', text: 'The summary step now uses the new totals.' },
+      // A command that has not started yet counts for nothing, a fetched page does.
+      tool(
+        't8',
+        'shell',
+        { command: 'pnpm lint' },
+        {
+          status: 'running',
+          metadata: {},
+          content: undefined
+        }
+      ),
+      tool('t9', 'webfetch', { url: 'https://example.com' })
+    ])
+  ];
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/session/:id/message': () => ({ data: messages.toReversed() })
+    }
+  });
+  await openBrowser();
+  const summary = (key) => line(byKey(dialog(), key));
+  await until(() => all(dialog(), { key: 'msg_a1:0' }).length === 1, 'the transcript');
+  assert.equal(
+    summary('msg_a1:0'),
+    'Edited SummaryStep.tsx, totals.ts · Ran 1 command · Used github_get_issue · Read 1 file, 1 search'
+  );
+  assert.equal(summary('msg_a2:5'), 'Explored 1 page');
 });
 
 test('the first row shows from the top of a new list, its group header above it', async () => {
