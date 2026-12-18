@@ -106,12 +106,23 @@ export const OCTICON_NAMES = Object.keys(PATHS) as OcticonName[];
  */
 const PREFIX = 'octicon-';
 
-/**
- * The name a window node or an icon field of the app takes for an octicon, which is also its file
- * name in the plugin folder's `icons` (see {@link octiconSvg}).
- */
-export function octicon(name: OcticonName): `octicon-${OcticonName}` {
+/** The plugin's id (src/gui/plugin.toml), which owns the icons. */
+const OWNER = 'opencode-super-sessions';
+
+/** An octicon's file name in the plugin folder's `icons`, without `.svg` (see {@link octiconSvg}). */
+export function octiconFile(name: OcticonName): `octicon-${OcticonName}` {
   return `${PREFIX}${name}`;
+}
+
+/**
+ * The name a window node or an icon field of the app takes for an octicon: qualified with the
+ * plugin's id. The app looks a bare name up among the icons of the plugin whose render runs,
+ * and it builds a `ui.virtualList`'s rows outside that render, so a bare name there drew its
+ * fallback glyph (packages/desktop/crates/opencode-plugin-runtime/src/ui_nodes.rs:93-95 at
+ * v2.6.4). A qualified name resolves wherever it is drawn (icons.rs:731-745).
+ */
+export function octicon(name: OcticonName): `${typeof OWNER}:octicon-${OcticonName}` {
+  return `${OWNER}:${octiconFile(name)}`;
 }
 
 /**
