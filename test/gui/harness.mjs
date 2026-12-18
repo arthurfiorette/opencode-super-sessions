@@ -326,7 +326,6 @@ function matchRoute(pattern, method, path) {
  * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
  *   as dismissed.
  * - `platform`: what `App.Platform` answers. Defaults to `linux`.
- * - `fullScreen`: the window covers its display, as only full screen does. Defaults to false.
  * - `sideWidth`: what `Layout.SideWidth` answers before a resize. Defaults to 816.
  * - `contextLimit`: the context window `Models.Get` answers for every model; none by default.
  * - `fakeTimers`: timers the window starts with a delay, and every interval, wait for
@@ -737,7 +736,15 @@ export function createApp(options = {}) {
       const health = servers.find((server) => server.key === key)?.health;
       return health === undefined || health === null ? null : { ...health };
     },
-    Connect: () => {},
+    // Refused without the `servers` capability
+    // (packages/desktop/apps/desktop/src/plugin_host/services/session_peer.rs:415 at v2.6.4).
+    Connect: () => {
+      if (!manifest.capabilities.includes('servers')) {
+        throw new Error(
+          `Servers.Connect: plugin "${manifest.id}" does not declare required capability "servers" in plugin.toml`
+        );
+      }
+    },
     Endpoint: () => null,
     Changed: appSignal()
   };
@@ -851,28 +858,6 @@ export function createApp(options = {}) {
   let ids = 0;
   const services = {
     App: { Version: '2.6.4', Channel: 'prod', Platform: options.platform ?? 'linux' },
-    // The main window and its one display in physical pixels, as the app gives them; the window
-    // covers the display while `options.fullScreen` holds.
-    Windows: {
-      ParentBounds: () =>
-        options.fullScreen
-          ? { x: 0, y: 0, width: 3024, height: 1964, scale: 2 }
-          : { x: 232, y: 68, width: 2560, height: 1600, scale: 2 },
-      Displays: () => [
-        {
-          x: 0,
-          y: 0,
-          width: 3024,
-          height: 1964,
-          workX: 0,
-          workY: 68,
-          workWidth: 3024,
-          workHeight: 1896,
-          scale: 2,
-          primary: true
-        }
-      ]
-    },
     Commands,
     Sessions,
     Tabs,
@@ -911,10 +896,35 @@ export function createApp(options = {}) {
       Error: (title, description) => void app.toasts.push({ variant: 'error', title, description })
     }
   };
+  // The services the app hands an installed plugin only when its manifest declares a capability
+  // (`required_capability`, packages/desktop/crates/opencode-plugin-spec/src/generated/
+  // services.rs:901-915 at v2.6.4). A `--plugin-dir` run of the real app grants every capability
+  // (`from_manifest`, crates/opencode-plugin-runtime/src/capabilities.rs:53-60), so only these
+  // fakes refuse one as a user's app does. Add a fake for such a service only with its capability
+  // in `plugin.toml`.
+  const SERVICE_CAPABILITY = {
+    Http: 'network',
+    WebSocket: 'network',
+    Process: 'process',
+    Askpass: 'process',
+    Terminal: 'terminal',
+    Browser: 'embeds',
+    Embeds: 'embeds',
+    Power: 'power',
+    Windows: 'windows',
+    Secrets: 'secrets'
+  };
   /** Fails with the name of what a fake lacks, instead of an undefined call somewhere later. */
   const strict = (what, target) =>
     new Proxy(target, {
       get(object, name) {
+        const capability = what === 'services' ? SERVICE_CAPABILITY[name] : undefined;
+        if (capability !== undefined && !manifest.capabilities.includes(capability)) {
+          // The app's own words (`denied_error`, capabilities.rs:176-181).
+          throw new Error(
+            `${name}: plugin "${manifest.id}" does not declare required capability "${capability}" in plugin.toml`
+          );
+        }
         if (name in object || typeof name !== 'string' || name === 'then') return object[name];
         throw new Error(`The fake app has no ${what}.${name}; add it to test/gui/harness.mjs`);
       }

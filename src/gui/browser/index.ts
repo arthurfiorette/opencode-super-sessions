@@ -1,7 +1,6 @@
 import type { SessionInfo } from '@opencode/client';
 import {
   BROWSER_ACTION_KEYS as ACTION_KEYS,
-  coversDisplay,
   BROWSER_FIELD_KEYS as FIELD_KEYS,
   BROWSER_FRAME_KEYS as FRAME_KEYS,
   FULLSCREEN_DIALOG_INSET,
@@ -1161,10 +1160,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         scrollTo: undefined,
         list: ++lists,
         armed: undefined,
-        controls: windowControls(
-          win.services.App.Platform,
-          coversDisplay(win.services.Windows.ParentBounds(), win.services.Windows.Displays())
-        )
+        controls: windowControls(win.services.App.Platform)
       };
       showing = current;
       search.SetText('');

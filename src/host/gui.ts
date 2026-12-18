@@ -256,44 +256,18 @@ const NO_CONTROLS: WindowControls = { start: 0, end: 0, middle: 0 };
  *   there are none, which the plugin cannot tell apart, so it keeps the room anyway.
  *
  * Full screen hides every platform's buttons (chrome.rs:125 for Windows; AppKit hides the traffic
- * lights). Not checked against a host, since only the desktop app runs a window half.
+ * lights), and the room stays kept then: the window's bounds, the only sign of full screen, come
+ * from the `Windows` service, which an installed plugin gets only with the `windows` capability
+ * ("Open and control auxiliary app windows"; `required_capability`, packages/desktop/crates/
+ * opencode-plugin-spec/src/generated/services.rs:901-915, denied in `require`,
+ * apps/desktop/src/plugin_host/runtime/plugin.rs:351-365). Asking every user for that to move a
+ * title is a bad trade. Not checked against a host, since only the desktop app runs a window half.
  */
-export function windowControls(platform: string, fullScreen: boolean): WindowControls {
-  if (fullScreen) return NO_CONTROLS;
+export function windowControls(platform: string): WindowControls {
   if (platform === 'macos') return { start: 20 + 2 * 23 + 14, end: 0, middle: 25 + 14 / 2 };
   if (platform === 'windows') return { start: 0, end: 3 * 46, middle: 44 / 2 };
   if (platform === 'linux') return { start: 0, end: 7 + 3 * 34 + 2 * 3, middle: 44 / 2 };
   return NO_CONTROLS;
-}
-
-/** A rectangle in physical pixels, as `Windows.ParentBounds` and `Windows.Displays` give one. */
-interface PixelRect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/**
- * Whether the window covers a whole display, which only full screen does: the API has no full
- * screen state. `Windows.ParentBounds` gives the main window's content in physical pixels (probed
- * in OpenCode Desktop 2.6.4), as `Windows.Displays` gives each display. A window in full screen
- * on a display with a camera housing sits below it and reads as not in full screen, so it keeps
- * room for buttons that are hidden then. Not checked against a host, since only the desktop app
- * runs a window half.
- */
-export function coversDisplay(
-  window: PixelRect | null | undefined,
-  displays: readonly PixelRect[]
-): boolean {
-  if (window === null || window === undefined) return false;
-  return displays.some(
-    (display) =>
-      display.x === window.x &&
-      display.y === window.y &&
-      display.width === window.width &&
-      display.height === window.height
-  );
 }
 
 /**

@@ -603,29 +603,27 @@ test('the pin and page keys act on the selected row with control on macOS and al
   }
 });
 
-test('the title row keeps clear of the window buttons, and takes their room back in full screen', async () => {
+test('the title row keeps clear of the window buttons', async () => {
   // The app draws the window's buttons over the dialog, which sits 16 points from the window's
   // edges: macOS's traffic lights, 14 points on a 23-point pitch, close at (20, 25) with side
   // tabs, and Windows' three 46-point caption buttons at the right. A control keeps 4 points
   // clear of them, as the app's engine checks.
   const clear = 4;
-  for (const [platform, fullScreen, room] of [
-    ['macos', false, { left: 20 + 2 * 23 + 14 + clear, right: 0 }],
-    ['windows', false, { left: 0, right: 3 * 46 + clear }],
-    ['macos', true, { left: 0, right: 0 }]
+  for (const [platform, room] of [
+    ['macos', { left: 20 + 2 * 23 + 14 + clear, right: 0 }],
+    ['windows', { left: 0, right: 3 * 46 + clear }]
   ]) {
-    start({ platform, fullScreen });
+    start({ platform });
     await openBrowser();
     const frame = byKey(dialog(), 'browser').props;
     const bar = byKey(dialog(), 'bar').props;
     const left = 16 + frame.px + (bar.pl ?? 0);
     const right = 16 + frame.px + (bar.pr ?? 0);
-    const label = `${platform}${fullScreen ? ' in full screen' : ''}`;
-    assert.ok(left >= room.left && right >= room.right, `${label}: ${left}, ${right}`);
+    assert.ok(left >= room.left && right >= room.right, `${platform}: ${left}, ${right}`);
     // No more room than the buttons take: the row starts within its own gap of them.
     assert.ok(
       left <= Math.max(room.left, 32) + 16 && right <= Math.max(room.right, 32) + 16,
-      label
+      platform
     );
     app.dispose();
   }
