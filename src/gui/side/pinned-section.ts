@@ -7,7 +7,15 @@ import type { Pins, ShownPin } from '../pins.js';
 import type { Activity } from './activity.js';
 import type { SidePrefsStore } from './prefs.js';
 import type { OpenSession } from './section.js';
-import { keyChips, machineTag, type Shelf, shelf, shelfHeight, shelfRow } from './shelf.js';
+import {
+  keyChips,
+  machineTag,
+  type Shelf,
+  shelf,
+  shelfFit,
+  shelfHeight,
+  shelfRow
+} from './shelf.js';
 
 // The side tab's Pinned section, above Working: the window's pins in pin order, each with the
 // key that opens it and an unpin button. A pinned session lists only here: the Working section
@@ -62,7 +70,10 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
 
   return {
     height,
-    fit: (cap) => Math.min(cap, height()),
+    fit: (cap) =>
+      pins.shown().length === 0
+        ? 0
+        : shelfFit(cap, prefs.collapsed('pinned'), pins.shown().length, false),
     render(view, props, size) {
       const shown = pins.shown();
       if (shown.length === 0) return null;

@@ -11,6 +11,8 @@ import { type ShelfEntry, shelfAge } from './working.js';
 // a 24-point header with the label, its count while collapsed and the triangle, then the rows,
 // 54 points each, scrolling on their own once the tab gives the section less than all of them.
 // The first shelf of the tab's lower island draws no rule, since the island's edge is above it.
+// A shelf shows whole rows: its scroll then also ends on whole rows, where a row cut through its
+// title would read as a row with only its second line.
 
 /** A section of the side tab under Work, as tall as the tab lets it be. */
 export interface Shelf extends Section {
@@ -19,7 +21,7 @@ export interface Shelf extends Section {
    * it is left out.
    */
   height(): number;
-  /** The section's height within `cap` points. */
+  /** The section's height within `cap` points that shows whole rows; see {@link shelfFit}. */
   fit(cap: number): number;
   /** Draws the section `height` points tall, a {@link fit}, or all of it; its rows scroll in it. */
   render(view: View, props: PanelProps, height?: number): UiNode | null;
@@ -48,6 +50,17 @@ export function shelfHeight(collapsed: boolean, rows: number, note: boolean): nu
   if (collapsed) return head + RULE_PAD;
   if (rows === 0) return note ? head + HEAD_GAP + NOTE + BOTTOM : head + RULE_PAD;
   return head + HEAD_GAP + rows * ROW + (rows - 1) * ROW_GAP + BOTTOM;
+}
+
+/**
+ * The tallest height of a shelf within `cap` points that shows a whole number of its rows, and at
+ * least one row, else its whole height when it shows no rows. Its scroll then moves by whole rows
+ * between its ends, so neither end cuts a row.
+ */
+export function shelfFit(cap: number, collapsed: boolean, rows: number, note: boolean): number {
+  let shown = collapsed ? 0 : rows;
+  while (shown > 1 && shelfHeight(false, shown, note) > cap) shown--;
+  return shelfHeight(collapsed, shown, note);
 }
 
 /**

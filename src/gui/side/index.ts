@@ -184,8 +184,8 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
       // the shelves in a second one under it, apart by the app's gap in the window's color. The
       // region clips its body to its card's corners and draws the card's ring outside it, so the
       // gap opens the card in two and the shadows draw the facing edges.
-      // Each shelf takes what it lists up to its share of the tab's height (`shelfCaps`),
-      // scrolling the rest; Work takes what is left and scrolls in its island.
+      // Each shelf takes what it lists up to its share of the tab's height (`shelfCaps`), in
+      // whole rows, scrolling the rest; Work takes what is left and scrolls in its island.
       const gap = Math.min(ISLAND.gap, props.height);
       const [pinnedCap = 0, workingCap = 0] = shelfCaps(
         props.height - gap,

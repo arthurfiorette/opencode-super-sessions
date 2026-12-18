@@ -6,7 +6,15 @@ import type { Pins } from '../pins.js';
 import type { Activity } from './activity.js';
 import type { SidePrefsStore } from './prefs.js';
 import type { OpenSession } from './section.js';
-import { machineTag, type Shelf, shelf, shelfHeight, shelfNote, shelfRow } from './shelf.js';
+import {
+  machineTag,
+  type Shelf,
+  shelf,
+  shelfFit,
+  shelfHeight,
+  shelfNote,
+  shelfRow
+} from './shelf.js';
 import { type WorkingEntry, workingList } from './working.js';
 
 // The bottom of the side tab: the sessions that need the user on every machine, as the app
@@ -49,7 +57,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
 
   return {
     height,
-    fit: (cap) => Math.min(cap, height()),
+    fit: (cap) => shelfFit(cap, prefs.collapsed('working'), entries().length, true),
     render(view, props, size) {
       const list = entries();
       // The first show asks each machine for its sessions; later ones only what changed meanwhile.
