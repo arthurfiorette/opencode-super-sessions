@@ -892,7 +892,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   win.ctx.AddDialog({
     id: DIALOG,
     title: win.t('browser.title'),
-    size: 'x-large',
+    // The window less 16 points on each side (`DialogSize::Fullscreen` in packages/desktop/
+    // crates/opencode-ui/src/dialog.rs:40 and :51 at v2.6.4), as the terminal browser takes most
+    // of the screen: `x-large` stops at 880 by 680, a small box in a large window.
+    size: 'fullscreen',
     render: (view) => {
       const current = showing;
       if (current === undefined) return null;

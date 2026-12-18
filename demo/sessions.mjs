@@ -12,6 +12,16 @@ export const MODEL = { providerID: 'demo', id: 'assistant' };
 /** The session start.mjs prompts on launch, so the browser has a Running session. */
 export const RUNNING = 'ses_demo_search_suggest';
 
+/**
+ * The session the Desktop demo prompts with {@link WAITING_PROMPT}, which then waits on a
+ * question. The app tells a question apart from a run only in a session it opened, so open it
+ * with `--session` to show it waiting.
+ */
+export const WAITING = 'ses_demo_safari_flake';
+
+/** The prompt the scripted model answers with a question for the user. */
+export const WAITING_PROMPT = 'Rerun the webkit suite on the preview build.';
+
 /** A GitHub link `source` added to `repo`'s `kind` number `number`. */
 function gh(repo, kind, number, source, via) {
   return {
