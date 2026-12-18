@@ -29,7 +29,7 @@ It replaces OpenCode's session list with a larger overlay where you can:
 ## Requirements
 
 - OpenCode 2.4.0 or later.
-- For the Desktop part, OpenCode Desktop 2.6 or later. Earlier Desktop versions load no part of this plugin, and the terminal part works as usual.
+- For the Desktop part, OpenCode Desktop 2.6 or later. Earlier Desktop versions show none of the Desktop part, and the terminal part works as usual.
 - A [Nerd Font](https://www.nerdfonts.com/) in your terminal. A Mono variant keeps the columns aligned. The Notion and Sentry icons need Nerd Fonts 3.3 or later.
 - `gh` for GitHub or `glab` for GitLab, logged in (see [Forge support](#forge-support)). Without them the browser still works, without pull requests and issues.
 
