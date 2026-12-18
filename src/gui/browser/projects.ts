@@ -68,7 +68,7 @@ export function projectKey(session: Pick<SessionInfo, 'projectID' | 'location'>)
 }
 
 /** A project's key across machines. */
-function machineKey(server: string, project: string): string {
+export function machineKey(server: string, project: string): string {
   return `${server}\n${project}`;
 }
 

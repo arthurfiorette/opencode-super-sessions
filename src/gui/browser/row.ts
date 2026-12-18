@@ -1,4 +1,5 @@
 import type { SessionInfo } from '@opencode/client';
+import type { ProjectLook } from '../../host/gui.js';
 import { activityTime } from '../../host/session-info.js';
 import type { PullRow } from '../../page/state.js';
 import { refKey, refNumber } from '../../refs/keys.js';
@@ -8,13 +9,16 @@ import type { SessionRefView } from '../../rpc.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
-import { refLine, workLinkLine } from '../ref-view.js';
+import { type RefLineOptions, refLine, workLinkLine } from '../ref-view.js';
+import { projectAvatar } from './avatar.js';
+import { rowHover } from './look.js';
 
 // The browser's rows: a session with its pull request, issue and link lines, and a pull request
 // of the Pull requests view, drawn as the app's session search draws its rows
 // (packages/desktop/features/switcher/src/view/entry_row.rs at v2.6.4): 6 pt corners, 8 and 6 in,
-// the hover fill on the selected row, the 13 pt title with its faint description, and the 11 pt
-// muted age at the end.
+// the hover fill on the selected row, the project's tile and the 13 pt title with its faint
+// description, and the 11 pt muted age at the end. A row is the app's option node, whose
+// selected state draws no fill of its own, so the selected row keeps the app's hover overlay.
 
 /**
  * Issue and link lines a row lists before the rest fold into `N more`, as the TUI's rows do
@@ -27,6 +31,10 @@ const META = 11;
 
 /** The height of a row's title line: the session search's 32 pt row (`COMPACT_ROW_H`). */
 export const TITLE_LINE = 32;
+
+/** The project tile before a row's title, and the gap after it, which the detail lines clear. */
+const TILE = 16;
+const TILE_GAP = 8;
 
 /** A line under a session's title after its pull requests: an issue or a work link. */
 type ItemLine = { kind: 'ref'; ref: Ref } | { kind: 'link'; link: ShownLink };
@@ -123,30 +131,71 @@ export function groupName(win: Win, title: string, day: number | undefined, now:
 
 /**
  * A group header, as the session search draws its sections (`compact_group_heading` in
- * packages/desktop/crates/opencode-ui/src/dialog.rs:178 at v2.6.4): 12 pt faint text, 10 above it
- * and 8 in.
+ * packages/desktop/crates/opencode-ui/src/dialog.rs:178 at v2.6.4): 12 pt faint text on an 18 pt
+ * line, 10 above it and 8 in. A group after another keeps 4 more above, as the old list did.
  */
-export function groupHeader(key: string, text: string): UiNode {
-  return ui.row({ key, w: 'full', h: 30, px: 8, pt: 10, pb: 2, align: 'center' }, [
-    ui.text(text, { size: 12, color: 'text-faint', noWrap: true, truncate: true })
-  ]);
+export function groupHeader(key: string, text: string, first = true): UiNode {
+  return ui.row(
+    { key, w: 'full', h: first ? 30 : 34, px: 8, pt: first ? 10 : 14, pb: 2, align: 'center' },
+    [
+      ui.text(text, {
+        size: 12,
+        lineHeight: 18,
+        tracking: 0.05,
+        color: 'text-faint',
+        noWrap: true,
+        truncate: true
+      })
+    ]
+  );
 }
 
-/** The mark of a running session at a row's end, in place of its age. */
-export function runningMark(win: Win, key: string): UiNode {
+/**
+ * The mark of a running session at a row's end, in place of its age: the app's dot grid in the
+ * warning color, pulsing, as the old activity ring drew it. `ui.loader` takes no color, and its
+ * gray ring is hard to spot beside the ages.
+ */
+export function runningMark(win: Win, key: string, size = 14): UiNode {
   const label = win.t('browser.running');
   return ui.row(
-    { key, role: 'img', label, help: label, w: 14, h: 16, center: true },
-    // The app's spinner, as its session list draws a running session. It takes no color.
-    [ui.loader({ size: 12 })]
+    { key, role: 'img', label, help: label, w: size, h: 16, center: true, loop: 'blink:1.2:0.35' },
+    [ui.icon('dot-grid', { size, color: 'status-warning' })]
   );
 }
 
 /** The 6 pt dot at a row's end while the session waits on the user or is unread. */
 export function dot(key: string, label: string): UiNode {
   return ui.row({ key, role: 'img', label, help: label, w: 16, h: 16, center: true }, [
-    ui.box({ w: 6, h: 6, radius: 3, fill: 'text-base' })
+    ui.box({ w: 6, h: 6, radius: 3, fill: 'text-chrome' })
   ]);
+}
+
+/**
+ * A row's hover button as the old rows drew theirs: 20 points square with 4-point corners and a
+ * 16-point muted icon, the hover overlay under the pointer. `ui.iconButton` stops at 24.
+ */
+export function smallButton(
+  key: string,
+  icon: string,
+  label: string,
+  run: () => void,
+  pressed = false
+): UiNode {
+  return ui.row(
+    {
+      key,
+      role: 'button',
+      label,
+      w: 20,
+      h: 20,
+      radius: 4,
+      center: true,
+      ...(pressed ? { fill: 'surface-press' as const } : {}),
+      hover: 'surface-hover',
+      onPress: run
+    },
+    [ui.icon(icon, { size: 16, color: pressed ? 'icon-base' : 'icon-weak' })]
+  );
 }
 
 /** A row's hover button with its tooltip: what it does, and its key when the browser has one. */
@@ -158,14 +207,7 @@ function rowButton(
   run: () => void,
   pressed?: boolean
 ): UiNode {
-  const button = ui.iconButton({
-    key,
-    icon,
-    label,
-    size: 'small',
-    ...(pressed === undefined ? {} : { pressed }),
-    onPress: run
-  });
+  const button = smallButton(key, icon, label, run, pressed);
   if (chord === undefined) {
     return ui.tooltip({ key: `${key}:tip`, side: 'top' }, [button, label]);
   }
@@ -200,6 +242,8 @@ export interface SessionRowInput {
   /** The row's key, unique in the list. */
   readonly key: string;
   readonly session: SessionInfo;
+  /** The session's project, whose tile leads the row. */
+  readonly project: ProjectLook;
   readonly refs: SessionRefView | undefined;
   readonly selected: boolean;
   readonly running: boolean;
@@ -229,12 +273,13 @@ export interface SessionRowInput {
   readonly actions: RowActions;
 }
 
-/** The muted `+N` after a line. */
+/** The faint `+N` after a line. */
 function extra(key: string, count: number): UiNode | null {
   if (count <= 0) return null;
   return ui.text(`+${count}`, {
     key,
     size: META,
+    tracking: 0.05,
     color: 'text-faint',
     tabular: true,
     noWrap: true
@@ -247,17 +292,17 @@ function extra(key: string, count: number): UiNode | null {
  */
 function detailLine(
   key: string,
-  content: (link: boolean) => UiNode,
+  content: (armed: boolean) => UiNode,
   after: UiNode | null,
   input: Pick<SessionRowInput, 'armed' | 'actions'>
 ): UiNode {
   return ui.row(
     {
       key,
-      gap: 6,
+      gap: 8,
       align: 'center',
       shrink: true,
-      h: 18,
+      h: 16,
       onHover: (event) => input.actions.hoverLine(key, event.entered === true)
     },
     [content(input.armed === key), after]
@@ -265,9 +310,25 @@ function detailLine(
 }
 
 /**
- * The detail lines under a session's title, by the TUI's rule ({@link rowLines}): pull requests,
- * then issues and links, with the `+N` of the refs left out. Nothing when the session tracks
- * nothing.
+ * How a detail line draws its ref: the sidebar's 11 pt secondary text with the faint title, the
+ * glyph at 12, and once armed the line's own press, the title underlined and its tooltip shown.
+ */
+function lineLook(armed: boolean): RefLineOptions {
+  return {
+    link: armed,
+    underline: armed,
+    tip: armed,
+    textSize: 11,
+    glyphSize: 12,
+    weight: 400,
+    titleColor: 'text-faint'
+  };
+}
+
+/**
+ * The detail lines under a session's title, by the TUI's rule ({@link rowLines}): pull requests
+ * with their badges and check counts, then issues and links, with the `+N` of the refs left out.
+ * Nothing when the session tracks nothing.
  */
 function detailLines(win: Win, view: View, input: SessionRowInput): UiNode | null {
   const refs = input.refs;
@@ -275,16 +336,15 @@ function detailLines(win: Win, view: View, input: SessionRowInput): UiNode | nul
   const lines = rowLines(refs);
   if (lines.empty) return null;
   const scope = `${input.key}:line`;
-  const options = (link: boolean) => ({
+  const options = (armed: boolean): RefLineOptions => ({
     sessionID: input.linkSession,
-    link,
     scope,
-    counts: false
+    ...lineLook(armed)
   });
   const nodes: UiNode[] = lines.prs.map((ref, index) =>
     detailLine(
       `${scope}:${refKey(ref)}`,
-      (link) => refLine(win, view, ref, refs.states[refKey(ref)], options(link)),
+      (armed) => refLine(win, view, ref, refs.states[refKey(ref)], options(armed)),
       index === 0 ? extra(`${scope}:extra`, lines.extra) : null,
       input
     )
@@ -296,9 +356,9 @@ function detailLines(win: Win, view: View, input: SessionRowInput): UiNode | nul
       nodes.push(
         detailLine(
           `${scope}:${refKey(item.ref)}`,
-          (link) =>
+          (armed) =>
             refLine(win, view, item.ref, refs.states[refKey(item.ref)], {
-              ...options(link),
+              ...options(armed),
               badged: false
             }),
           after,
@@ -309,8 +369,7 @@ function detailLines(win: Win, view: View, input: SessionRowInput): UiNode | nul
       nodes.push(
         detailLine(
           `${scope}:${item.link.url}`,
-          (link) =>
-            workLinkLine(win, view, item.link, { sessionID: input.linkSession, link, scope }),
+          (armed) => workLinkLine(win, view, item.link, options(armed)),
           after,
           input
         )
@@ -322,12 +381,13 @@ function detailLines(win: Win, view: View, input: SessionRowInput): UiNode | nul
       ui.text(win.t('browser.more', { count: lines.hidden }), {
         key: `${scope}:more`,
         size: META,
+        lineHeight: 16,
         color: 'text-faint'
       })
     );
   }
-  // Under the title, past the avatar's place.
-  return ui.col({ key: `${scope}s`, gap: 2, pl: 0, pb: 8, mt: -6 }, nodes);
+  // Under the title, past the project tile.
+  return ui.col({ key: `${scope}s`, gap: 2, pl: TILE + TILE_GAP, pb: 8, mt: -6 }, nodes);
 }
 
 /**
@@ -378,22 +438,33 @@ function rowButtons(win: Win, input: SessionRowInput): UiNode {
 }
 
 /**
- * One session as the app's session search lists it: the title and its faint description, the
- * hover buttons, the pin, the age at the end or the running mark while it runs, and the dot while
- * it waits or is unread. Under it the detail lines. A press opens the session, and resting the
- * pointer on the row selects it.
+ * The fill of a list row: the app's hover overlay on the selected row, half of it under the
+ * pointer on another, as the old list drew them.
+ */
+export function rowFill(view: View, selected: boolean) {
+  // A hover fill paints over the fill, and the selected row keeps one overlay under the pointer.
+  return selected ? { fill: 'surface-hover' as const } : { hover: rowHover(view) };
+}
+
+/**
+ * One session as the app's session search lists it: the project's tile, the title and its faint
+ * description, the hover buttons, the pin, the age at the end or the running mark while it runs,
+ * and the dot while it waits or is unread. Under it the detail lines. A press opens the session,
+ * and resting the pointer on the row selects it.
  */
 export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode {
   const { session } = input;
   const title = session.title || win.t('browser.untitled');
   const then = activityTime(session);
   const head: UiNode[] = [
+    projectAvatar('project', input.project, TILE),
     ui.row({ key: 'text', gap: 6, align: 'center', grow: 1, shrink: true, minW: 0 }, [
       ui.text(title, {
         key: 'title',
         size: 13,
         weight: 440,
-        color: 'text-base',
+        tracking: -0.04,
+        color: 'text-chrome',
         truncate: true,
         noWrap: true,
         shrink: input.description === undefined,
@@ -405,6 +476,7 @@ export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode
             key: 'description',
             size: 13,
             weight: 440,
+            tracking: -0.04,
             color: 'text-faint',
             truncate: true,
             noWrap: true,
@@ -432,6 +504,7 @@ export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode
       ui.text(relativeAge(win, then, input.now), {
         key: 'age',
         size: META,
+        tracking: 0.05,
         color: 'text-muted',
         tabular: true,
         noWrap: true,
@@ -444,7 +517,7 @@ export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode
   } else if (input.unread) {
     head.push(dot('unread', win.t('browser.unread')));
   }
-  return ui.col(
+  return ui.option(
     {
       key: input.key,
       role: 'button',
@@ -454,15 +527,14 @@ export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode
       pl: 8,
       pr: 6,
       radius: 6,
-      ...(input.selected ? { fill: 'surface-hover' as const } : {}),
-      hover: 'surface-hover',
+      ...rowFill(view, input.selected),
       hoverTransition: 'instant',
       hoverGroup: true,
       onPress: input.actions.open,
       onHover: (event) => input.actions.hover(event.entered === true)
     },
     [
-      ui.row({ key: 'head', w: 'full', h: TITLE_LINE, gap: 8, align: 'center' }, head),
+      ui.row({ key: 'head', w: 'full', h: TITLE_LINE, gap: TILE_GAP, align: 'center' }, head),
       detailLines(win, view, input)
     ]
   );
@@ -480,56 +552,60 @@ export interface PullRowInput {
 
 /**
  * A pull request of the Pull requests view in one line, as in the TUI (`pullLine` in
- * src/page/row.ts): its state, number, badges and title, and the number of sessions that worked
- * on it. A press opens its newest session; the pull request's page opens from the line once the
- * pointer rested on it.
+ * src/page/row.ts): its state, number, badges and title at the row title's size and strength,
+ * and the number of sessions that worked on it. A press opens its newest session; the pull
+ * request's page opens from the line once the pointer rested on it.
  */
 export function pullRow(win: Win, view: View, input: PullRowInput): UiNode {
   const { pull } = input;
   const line = `${input.key}:line`;
-  return ui.row(
+  const armed = input.armed === line;
+  return ui.option(
     {
       key: input.key,
       role: 'button',
       label: `${refNumber(pull.ref)} ${pull.state?.title ?? ''}`.trim(),
       selected: input.selected,
       w: 'full',
-      h: TITLE_LINE,
       pl: 8,
       pr: 6,
-      gap: 8,
-      align: 'center',
       radius: 6,
-      ...(input.selected ? { fill: 'surface-hover' as const } : {}),
-      hover: 'surface-hover',
+      ...rowFill(view, input.selected),
       hoverTransition: 'instant',
       onPress: input.actions.open,
       onHover: (event) => input.actions.hover(event.entered === true)
     },
     [
-      ui.row(
-        {
-          key: line,
-          grow: 1,
-          shrink: true,
-          minW: 0,
-          onHover: (event) => input.actions.hoverLine(line, event.entered === true)
-        },
-        [
-          refLine(win, view, pull.ref, pull.state, {
-            sessionID: input.linkSession,
-            link: input.armed === line,
-            scope: line
-          })
-        ]
-      ),
-      ui.text(win.t('browser.sessions', { count: pull.sessions.length }), {
-        key: 'count',
-        size: META,
-        color: 'text-muted',
-        tabular: true,
-        noWrap: true
-      })
+      ui.row({ key: 'head', w: 'full', h: TITLE_LINE, gap: 8, align: 'center' }, [
+        ui.row(
+          {
+            key: line,
+            grow: 1,
+            shrink: true,
+            minW: 0,
+            onHover: (event) => input.actions.hoverLine(line, event.entered === true)
+          },
+          [
+            refLine(win, view, pull.ref, pull.state, {
+              sessionID: input.linkSession,
+              link: armed,
+              underline: armed,
+              scope: line,
+              textSize: 13,
+              glyphSize: 16,
+              titleColor: 'text-chrome'
+            })
+          ]
+        ),
+        ui.text(win.t('browser.sessions', { count: pull.sessions.length }), {
+          key: 'count',
+          size: META,
+          tracking: 0.05,
+          color: 'text-muted',
+          tabular: true,
+          noWrap: true
+        })
+      ])
     ]
   );
 }

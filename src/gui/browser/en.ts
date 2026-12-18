@@ -63,6 +63,8 @@ export const browserEn = {
   'browser.waiting.permission': 'Waiting for a permission',
   'browser.waiting.question': 'Waiting for an answer',
   'browser.close': 'Close',
+  // The key that closes the browser, as its corner button reads it.
+  'browser.esc': 'esc',
   'browser.more': '{{count}} more',
   'browser.sessions.one': '{{count}} session',
   'browser.sessions.other': '{{count}} sessions',

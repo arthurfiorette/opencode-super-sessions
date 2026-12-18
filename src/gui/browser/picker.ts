@@ -2,10 +2,12 @@ import { ADD_PROJECT_CHORD } from '../../host/gui.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import { projectAvatar } from './avatar.js';
+import { keyChips } from './look.js';
 import type { Machine, Machines, Origin } from './machines.js';
 import { browserPrefs } from './prefs.js';
 import { searchProjects, splitRecent } from './project-search.js';
 import { ALL_KEY, type ProjectEntry, type Projects } from './projects.js';
+import { dot, runningMark } from './row.js';
 
 // The project picker in the browser's header, and its "Search projects" card, which follows the
 // app's own dialog (packages/desktop/features/switcher/src/project/view.rs at v2.6.4): a search
@@ -17,11 +19,17 @@ import { ALL_KEY, type ProjectEntry, type Projects } from './projects.js';
 /** The popover's id, which the browser adds once in setup. */
 export const PICKER_POPOVER = 'project-picker';
 
-/** The card's width: the app's large dialog, less the room a popover under the header leaves. */
-export const PICKER_WIDTH = 560;
+/** The card's width: the app's large dialog, as the old picker's dialog was. */
+export const PICKER_WIDTH = 680;
 
-/** The tallest the card's list grows before it scrolls. */
-const LIST_HEIGHT = 440;
+/** The tallest the card's list grows before it scrolls: the old dialog's 540 cap. */
+const LIST_HEIGHT = 540;
+
+/**
+ * The key of the spot the card hangs from: the middle of the browser, as far down as the app's
+ * dialogs open, since a popover takes no place of its own and no API tells the window's size.
+ */
+export const PICKER_SPOT = 'picker:spot';
 
 /** Where a new session runs: a server's key and a directory on it. */
 export interface DraftTarget {
@@ -222,11 +230,11 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
     redraw();
     Popover.Open({
       id: PICKER_POPOVER,
-      anchorKey: 'picker',
+      anchorKey: PICKER_SPOT,
       triggerKey: deps.returnKey,
       side: 'bottom',
-      align: 'end',
-      gap: 6
+      align: 'center',
+      gap: 0
     });
     search.Focus();
   };
@@ -263,8 +271,9 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
       ui.text(label, {
         key: 'title',
         size: 13,
-        weight: 530,
-        color: muted ? 'text-muted' : 'text-base',
+        weight: 440,
+        tracking: -0.04,
+        color: muted ? 'text-muted' : 'text-chrome',
         truncate: true,
         noWrap: true,
         shrink: true
@@ -310,6 +319,8 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
           ui.text(project.look.root, {
             key: 'path',
             size: 13,
+            weight: 440,
+            tracking: -0.04,
             color: 'text-faint',
             truncate: true,
             noWrap: true,
@@ -323,20 +334,17 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
         const running = win.t('browser.projects.running', { count: project.running });
         children.push(
           ui.row({ key: 'running', gap: 4, align: 'center', help: running, label: running }, [
-            ui.loader({ size: 12 }),
-            ui.text(String(project.running), { size: 11, color: 'text-muted', tabular: true })
+            runningMark(win, 'spinner', 12),
+            ui.text(String(project.running), {
+              size: 11,
+              tracking: 0.05,
+              color: 'icon-weak',
+              tabular: true
+            })
           ])
         );
       }
-      if (project.unread) {
-        const unread = win.t('browser.unread');
-        children.push(
-          ui.row(
-            { key: 'unread', role: 'img', label: unread, help: unread, w: 16, h: 16, center: true },
-            [ui.box({ w: 6, h: 6, radius: 3, fill: 'text-base' })]
-          )
-        );
-      }
+      if (project.unread) children.push(dot('unread', win.t('browser.unread')));
     } else if (row.type === 'server') {
       const here = row.machine.builtin || row.machine.local;
       children.push(glyph(here ? 'monitor' : 'globe'), title(false));
@@ -353,7 +361,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
         glyph('plus'),
         title(true),
         ui.spacer({ key: 'gap' }),
-        ui.keybind({ keys: ADD_PROJECT_CHORD })
+        keyChips(ADD_PROJECT_CHORD, win.services.App.Platform)
       );
     }
     if (row.id === picked) children.push(glyph('check'));
@@ -370,7 +378,8 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
         gap: 8,
         align: 'center',
         radius: 6,
-        ...(lit ? { fill: 'surface-hover' as const } : {}),
+        // The old card's lit row: white at 10% in dark, the hover overlay in light.
+        ...(lit ? { fill: 'surface-selected' as const } : {}),
         hoverTransition: 'instant',
         onHover: (event) => {
           if (event.entered !== true || active === row.id) return;
@@ -409,7 +418,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
         );
       }
       if (row.type === 'add' && index > 0) {
-        nodes.push(ui.box({ key: 'picker:rule', h: 1, mx: -6, my: 2, fill: 'border-weak' }));
+        nodes.push(ui.box({ key: 'picker:rule', h: 0.5, mx: -6, my: 2, fill: 'border-base' }));
       }
       nodes.push(rowNode(row, row.id === lit, picked));
     });
@@ -428,14 +437,14 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
             key: 'picker',
             role: 'button',
             label: `${win.t('browser.picker')}: ${name}`,
-            h: 28,
+            h: 24,
             maxW: 240,
             px: 6,
-            gap: 6,
+            gap: 4,
             align: 'center',
             radius: 6,
-            border: 'border-base',
-            borderWidth: 0.5,
+            border: 'border-weak',
+            borderWidth: 1,
             hover: 'surface-hover',
             cursor: 'pointer',
             onPress: () => {
@@ -452,12 +461,14 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
                 }),
             ui.text(name, {
               size: 13,
-              color: 'text-base',
+              weight: 530,
+              tracking: -0.04,
+              color: 'text-chrome',
               truncate: true,
               noWrap: true,
               shrink: true
             }),
-            ui.icon('chevron-down', { size: 16, color: 'icon-weaker' })
+            ui.icon('chevron-down', { size: 16, color: 'icon-weak' })
           ]
         ),
         ui.row({ gap: 6, align: 'center' }, [
@@ -482,14 +493,12 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
           w: PICKER_WIDTH,
           radius: 12,
           fill: 'bg-base',
-          border: 'border-weak',
-          borderWidth: 0.5,
           shadow: 'overlay',
           clip: true
         },
         [
           ui.row(
-            { key: 'picker:search', w: 'full', h: 28, mt: 6, px: 12, gap: 6, align: 'center' },
+            { key: 'picker:search', w: 'full', h: 28, mt: 6, px: 12, gap: 8, align: 'center' },
             [
               ui.icon('magnifying-glass', { size: 16, color: 'icon-weak' }),
               ui.field({
@@ -504,7 +513,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
               })
             ]
           ),
-          ui.box({ key: 'picker:divider', w: 'full', h: 1, mt: 6, mb: 2, fill: 'border-weak' }),
+          ui.box({ key: 'picker:divider', w: 'full', h: 0.5, mt: 6, mb: 2, fill: 'border-base' }),
           ui.col(
             {
               key: 'picker:results',
