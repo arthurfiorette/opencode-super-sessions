@@ -258,11 +258,16 @@ const OPENCODE_PROJECT_IDS = new Set([
 ]);
 
 /**
- * The icon the app shows for the OpenCode repository, opencode.ai's favicon. The app carries its
- * drawing inline (packages/desktop/crates/opencode-kit/src/model/mod.rs:142-144); the window
- * loads it from the site, and shows the letter while offline.
+ * The icon the app shows for the OpenCode repository, opencode.ai's favicon, as the app carries
+ * it inline (packages/desktop/crates/opencode-kit/src/model/mod.rs:142-144 at v2.6.4), so it
+ * shows on the first frame and offline. `ui.image` takes a data URL
+ * (`load_src_scaled`, packages/desktop/apps/desktop/src/plugin_host/services/images.rs:321-325)
+ * and reads one without base64 as its percent-decoded text, which an SVG is
+ * (`data_url`, packages/desktop/crates/opencode-plugin-runtime/src/images/load.rs:215-233). Not
+ * checked against a host, since only the desktop app runs a window half.
  */
-const OPENCODE_FAVICON = 'https://opencode.ai/favicon.svg';
+const OPENCODE_FAVICON =
+  'data:image/svg+xml;utf8,<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg"><rect width="512" height="512" fill="#131010"/><path d="M320 224V352H192V224H320Z" fill="#5A5858"/><path fill-rule="evenodd" clip-rule="evenodd" d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z" fill="white"/></svg>';
 
 /**
  * A project's avatar as the app's project lists draw it (`Style::Desktop` in

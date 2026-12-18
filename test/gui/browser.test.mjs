@@ -358,6 +358,26 @@ test('a row draws its project as the project list names it, once the list answer
   await until(() => tile() === 'Gadgets', 'the project name from the list');
 });
 
+// The favicon came from opencode.ai, so an offline window drew the OpenCode project's letter.
+test('a row of the OpenCode repository draws the favicon the window carries, as the app does', async () => {
+  const opencode = '4b0ea68d7af9a6031a7ffda7ad66e0cb83315750';
+  start({
+    http: {
+      ...sessionRoutes({
+        [LOCAL]: { active: ACTIVE.map((item) => ({ ...item, projectID: opencode })), archived: [] }
+      }),
+      'GET /api/project': () => [
+        { id: opencode, canonical: '/work/widgets', name: 'opencode', time: {}, sandboxes: [] }
+      ]
+    }
+  });
+  await openBrowser();
+  const image = () =>
+    find(byKey(row('ses_busy'), 'project'), (node) => node.kind === 'image')?.props.src;
+  await until(() => image() !== undefined, 'the project image');
+  assert.match(image(), /^data:image\/svg\+xml;utf8,<svg /);
+});
+
 test('with no server connected the list says so, and fills once one connects', async () => {
   const server = { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true };
   // Home: no routed session, so the browser lists every connected server.
