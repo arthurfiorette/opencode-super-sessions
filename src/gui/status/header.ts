@@ -9,6 +9,9 @@ import type { RefsState } from '../refs-store.js';
 // The session's pull requests and issues in its title row, as a session row in the TUI browser
 // draws them.
 
+/** The height of the rule between two refs, the refs' text size. */
+const RULE = 12;
+
 /** What {@link headerStatus} draws. */
 export interface HeaderStatusInput {
   /** The header's session, whose browser pane a Shift click opens a ref in. */
@@ -42,7 +45,7 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
   const drawn = input.compact ? 1 : row.prs.length + row.issues.length;
   // What `+N` counts: everything the current form leaves out.
   const more = row.prs.length + row.issues.length + row.extra - drawn;
-  const children: UiNode[] = input.compact
+  const lines: UiNode[] = input.compact
     ? [refLine(win, view, first, stateOf(first), { ...line, badged: false, stacked: false })]
     : [
         ...row.prs.map((pr) => refLine(win, view, pr, stateOf(pr), { ...line, counts: false })),
@@ -50,6 +53,21 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
           refLine(win, view, issue, stateOf(issue), { ...line, badged: false })
         )
       ];
+  // A rule between two refs: a ref's badges end in glyphs and counts that would otherwise read
+  // as the start of the next ref.
+  const children: UiNode[] = lines.flatMap((node, index) =>
+    index === 0
+      ? [node]
+      : [
+          ui.divider({
+            key: `header:rule:${index}`,
+            vertical: true,
+            h: RULE,
+            color: 'border-base'
+          }),
+          node
+        ]
+  );
   if (more > 0) {
     // What `+N` does, as its tooltip and accessible name say.
     const label = win.t(input.workShown ? 'header.hideWork' : 'header.showWork', { count: more });
@@ -82,5 +100,5 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
       )
     );
   }
-  return ui.row({ key: 'header', gap: 10, align: 'center', shrink: true }, children);
+  return ui.row({ key: 'header', gap: 8, align: 'center', shrink: true }, children);
 }
