@@ -65,6 +65,9 @@ The app's `dot-grid` icon is three dots in a line, not the app's activity glyph.
 - `Sessions.RoutedChanged` passes `null` where the types say `undefined`. A panel's `props.active` is its visible flag.
 - `PanelSpec.width` is parsed but never read for a panel. Only aux windows read it (`apps/desktop/src/plugin_host/aux_windows/mod.rs:303`). The chat keeps 600 points or its dragged width and the side region takes the rest (`features/panels/src/width.rs:311-341`). A plugin that wants a width calls `Layout.ResizeSide`, which stores the session's chat width as a drag does (`plugin_host/bridge/requests/dispatch.rs:177-189`). Do it once per session and leave later widths alone. The API exposes no chat width, so a drag cannot be told from a window resize or the app's sidebar toggling, which also change the region's width: do not store a width to reuse in other sessions.
 - Tab close fires `Tabs.Changed` and `Sessions.RoutedChanged` in an order the app does not promise.
+- The side region's card clips a tab's content to its 10-point corners (`CARD_RADIUS`, `features/panels/src/view/region/frame.rs:58`) and draws its edge as the `raised` shadow outside the card, a 0.5-point ring a plugin cannot paint over. A tab that fills part of itself with `bg-weak` opens the card visually, but the ring still runs down both sides.
+- The `split` pane is not a second card. It sits in the same card under a 1-point rule (`frame.rs:720-729`), with its own tab strip, close button and `+` launcher, at half the region's height.
+- `PanelSpec.pane` takes `side`, `bottom` or `dock`. `split` there makes `AddPanel` throw and the plugin fails to load. Only `Layout.OpenPanel`'s `pane` option takes `split`.
 
 ## Dialogs and popovers
 

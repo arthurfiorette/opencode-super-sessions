@@ -163,6 +163,8 @@ OpenCode --server <url> --live --plugin-dir <dist/gui> --session <id> \
 
 A real macOS Option plus S arrives as `{ "name": "ß", "alt": true, "code": "KeyS", "base": "s" }`. Script it that way when you test a key, or the test passes on a key the user cannot produce.
 
+A positive `dy` in a `scroll` event moves the content down. Scrolling toward the end of a list needs a negative `dy`.
+
 The `--tree` file is JSON with one element per node: rect, fill, text, color, `textStyle` (size, weight, line height). `scripts/texts.mjs <tree> [filter]` prints the texts with rects and colors. Use it to check sizes and colors against the reference.
 
 Wrap all of this in one script in the repository (`demo/start.mjs --desktop [app flags...]`), so every contributor and agent runs the same thing.
