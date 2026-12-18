@@ -345,6 +345,8 @@ What the window assumes about the app and the server lives in `src/host/gui.ts` 
 - Stores: Desktop 2.6 moved only its built-in plugins' stores from the app before it, so a user's pins and choices from the old GUI do not carry over.
 - Projects: no plugin API reads a project's icon file (`projectLook`), and none gives the user's link setting (`src/gui/kit/links.ts`).
 
+`skills/opencode-desktop-plugin-migration` is an agent skill for moving another plugin's Desktop GUI from the Electron app to the plugin folder: the order of work, the build and test setup used here, and these host facts with their source lines. It is not part of the npm package.
+
 ## Providers
 
 `src/providers/provider.ts` defines a forge as a static half and a runtime half:
