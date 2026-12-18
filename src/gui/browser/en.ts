@@ -117,5 +117,6 @@ export const browserEn = {
   'browser.hint.restore': 'restore',
   'browser.hint.done': 'done',
   'browser.hint.web': 'open PR',
-  'browser.hint.project': 'project'
+  'browser.hint.project': 'project',
+  'browser.hint.reload': 'refresh'
 } as const;

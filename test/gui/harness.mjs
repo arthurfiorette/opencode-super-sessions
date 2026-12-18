@@ -265,7 +265,11 @@ const DEFAULT_HTTP = {
   // A listed plugin: the window's RPC does not wait for a cold Location.
   'GET /api/plugin': () => ({ data: [{ id: PLUGIN_ID, features: { server: true, rpc: true } }] }),
   // Every directory resolves.
-  'GET /api/location': (request) => ({ directory: request.directory ?? '/' })
+  'GET /api/location': (request) => ({ directory: request.directory ?? '/' }),
+  // No project has a name or an icon of its own.
+  'GET /api/project': () => [],
+  // No session has messages.
+  'GET /api/session/:id/message': () => ({ data: [] })
 };
 
 /** Whether a route pattern such as `GET /api/session/:id` takes a request; its `:name` parts. */
@@ -305,6 +309,7 @@ function matchRoute(pattern, method, path) {
  * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
  *   as dismissed.
  * - `platform`: what `App.Platform` answers. Defaults to `linux`.
+ * - `contextLimit`: the context window `Models.Get` answers for every model; none by default.
  * - `fakeTimers`: timers the window starts with a delay, and every interval, wait for
  *   `app.advance(ms)` instead of real time, so a test of a debounce or a heartbeat never sleeps.
  *   Zero-delay ones (`task.defer`, `task.spawn`) still run on their own, and `Date.now` is real.
@@ -552,6 +557,21 @@ export function createApp(options = {}) {
     PromptAsync: (spec) => ask('prompt', spec, null),
     SelectAsync: (spec) => ask('select', spec, null)
   };
+  // One popover at a time, as the app shows them, over the open dialog.
+  let popover;
+  const Popover = {
+    Open(spec) {
+      const item = live('popover').find((entry) => entry.spec.id === spec.id);
+      if (item === undefined)
+        throw new Error(`Popover.Open: the window added no popover ${spec.id}`);
+      memos.delete(item);
+      popover = { spec, contribution: item };
+    },
+    Close() {
+      popover = undefined;
+    },
+    IsOpen: (id) => popover !== undefined && (id === undefined || popover.spec.id === id)
+  };
 
   /** Whether the manifest lets the window send a request that changes something. */
   const mayWrite = (...capabilities) =>
@@ -798,6 +818,12 @@ export function createApp(options = {}) {
     Tabs,
     Layout,
     Dialog,
+    Popover,
+    // Every model has the context window `options.contextLimit` gives, none by default.
+    Models: {
+      Get: () => (options.contextLimit === undefined ? {} : { contextLimit: options.contextLimit }),
+      Changed: appSignal()
+    },
     Server,
     Servers,
     I18n,
@@ -1112,6 +1138,16 @@ export function createApp(options = {}) {
         data,
         spec: contribution.spec,
         node: render(contribution, (view) => contribution.spec.render(view, { data }))
+      };
+    },
+    /** The open popover: its spec as opened and what it draws. Undefined when none is open. */
+    popover() {
+      if (popover === undefined) return undefined;
+      const { spec, contribution } = popover;
+      return {
+        id: spec.id,
+        spec,
+        node: render(contribution, (view) => contribution.spec.render(view, {}))
       };
     },
     /** A composer pill for a session: what `show` answers, and its menu's nodes. */
