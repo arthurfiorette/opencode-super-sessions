@@ -149,7 +149,7 @@ function dot(key: string, label: string): UiNode {
   ]);
 }
 
-/** A row's hover button with its tooltip: what it does, and its key when the dialog has one. */
+/** A row's hover button with its tooltip: what it does, and its key when the browser has one. */
 function rowButton(
   key: string,
   icon: string,
@@ -166,7 +166,9 @@ function rowButton(
     ...(pressed === undefined ? {} : { pressed }),
     onPress: run
   });
-  if (chord === undefined) return ui.tooltip({ key: `${key}:tip`, side: 'top' }, [button, label]);
+  if (chord === undefined) {
+    return ui.tooltip({ key: `${key}:tip`, side: 'top' }, [button, label]);
+  }
   return ui.tooltip({ key: `${key}:tip`, side: 'top' }, [
     button,
     ui.row({ gap: 6, align: 'center' }, [ui.text(label, { size: 12 }), ui.keybind({ keys: chord })])
@@ -222,7 +224,8 @@ export interface SessionRowInput {
   readonly armed: string | undefined;
   /** The open session a ref's Shift click opens it beside. */
   readonly linkSession: string | undefined;
-  readonly chords: RowChords;
+  /** The keys that do what the buttons do; undefined where the browser has none (macOS). */
+  readonly chords: RowChords | undefined;
   readonly actions: RowActions;
 }
 
@@ -340,14 +343,14 @@ function rowButtons(win: Win, input: SessionRowInput): UiNode {
       `${input.key}:pin`,
       octicon(input.pinned ? 'pin-slash' : 'pin'),
       win.t(input.pinned ? 'browser.unpin' : 'browser.pin'),
-      chords.pin,
+      chords?.pin,
       actions.pin
     ),
     rowButton(
       `${input.key}:archive`,
       archived ? 'outline-undo' : 'archive',
       win.t(archived ? 'browser.restore' : 'browser.archive'),
-      chords.archive,
+      chords?.archive,
       actions.archive
     )
   ];
@@ -357,7 +360,7 @@ function rowButtons(win: Win, input: SessionRowInput): UiNode {
         `${input.key}:done`,
         'circle-check',
         win.t(input.done ? 'browser.markNotDone' : 'browser.markDone'),
-        chords.done,
+        chords?.done,
         actions.done,
         input.done
       )

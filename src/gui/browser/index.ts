@@ -23,9 +23,9 @@ import { type BrowserView, createBrowserView } from './view.js';
 // a preview and the project picker. The TUI's browser (src/page/view.ts) in the window, on the
 // same controller and grouping. The search field keeps the focus, and the keys reach the browser
 // through it: up and down move, tab and shift+tab switch views, enter opens in a focused tab and
-// mod+enter in the background, alt+f pins or unpins, alt+s archives or restores, alt+q marks Done
-// or not Done, alt+g opens the session's pull request, issue or link, alt+p opens the project
-// picker and alt+n starts a new session from the search.
+// mod+enter in the background. Except on macOS (see ALT_KEYS), alt+f pins or unpins, alt+s
+// archives or restores, alt+q marks Done or not Done, alt+g opens the session's pull request,
+// issue or link, alt+p opens the project picker and alt+n starts a new session from the search.
 
 /** What {@link addBrowser} needs from the rest of the window. */
 export interface BrowserDeps {
@@ -59,7 +59,13 @@ const TAB_ICONS: Record<PageView, OcticonName | undefined> = {
 /** What an `alt` chord does. */
 type AltAction = 'pin' | 'archive' | 'done' | 'web' | 'project' | 'new';
 
-/** The `alt` chords, as the hints and tooltips name them. */
+/**
+ * The `alt` chords, everywhere but on macOS. A search field compares a key it hands over with the
+ * text the key typed (packages/desktop/apps/desktop/src/plugin_host/ui/nodes/field.rs:79-100 at
+ * v2.6.4), and on macOS alt+s types `ß`. A key it does not hand over types its text and stops
+ * there, without reaching the frame or the window's commands (field.rs:396-409), so nothing in
+ * the browser sees an `alt` letter while the search has the focus: its buttons do those actions.
+ */
 const ALT_KEYS: Record<AltAction, string> = {
   pin: 'alt+f',
   archive: 'alt+s',
@@ -69,28 +75,21 @@ const ALT_KEYS: Record<AltAction, string> = {
   new: 'alt+n'
 };
 
-/** The chords the row buttons' tooltips show. */
-const ROW_CHORDS: RowChords = { pin: ALT_KEYS.pin, archive: ALT_KEYS.archive, done: ALT_KEYS.done };
+/** The `alt` actions. */
+const ALT_ACTIONS = Object.keys(ALT_KEYS) as AltAction[];
 
 /**
- * The keys the search field hands to the browser instead of handling them: arrows and tab do
- * nothing useful in a one-line field, and the `alt` letters would only type symbols.
+ * The keys the search field hands to the browser instead of handling them, besides the `alt`
+ * chords: arrows and tab do nothing useful in a one-line field.
  */
-const FIELD_KEYS = [
-  'ArrowUp',
-  'ArrowDown',
-  'Tab',
-  'Shift+Tab',
-  'Mod+Enter',
-  ...Object.values(ALT_KEYS)
-];
+const FIELD_KEYS = ['ArrowUp', 'ArrowDown', 'Tab', 'Shift+Tab', 'Mod+Enter'];
 
 /**
  * The keys the browser takes when the focus is elsewhere in it, such as on a row's button after a
- * click. Enter stays the focused control's, and tab moves the focus as usual, so the keyboard
- * reaches the picker, Retry and the preview's buttons.
+ * click, besides the `alt` chords. Enter stays the focused control's, and tab moves the focus as
+ * usual, so the keyboard reaches the picker, Retry and the preview's buttons.
  */
-const FRAME_KEYS = ['ArrowUp', 'ArrowDown', 'mod+Enter', ...Object.values(ALT_KEYS)];
+const FRAME_KEYS = ['ArrowUp', 'ArrowDown', 'mod+Enter'];
 
 /** The browser's row height before a row is measured: a title line and one detail line. */
 const ROW_ESTIMATE = 52;
@@ -120,6 +119,10 @@ function projectName(directory: string): string {
 export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   const { machines, pins } = deps;
   const { Dialog, Sessions, Tabs, Layout, System, Toast } = win.services;
+  // See ALT_KEYS for why macOS has none.
+  const altKeys = win.services.App.Platform !== 'macos';
+  const fieldKeys = altKeys ? [...FIELD_KEYS, ...Object.values(ALT_KEYS)] : FIELD_KEYS;
+  const frameKeys = altKeys ? [...FRAME_KEYS, ...Object.values(ALT_KEYS)] : FRAME_KEYS;
   const changed = win.ctx.CreateSignal<[]>();
   const search = win.ctx.CreateEditor('');
   const rows = createSelection();
@@ -266,40 +269,52 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     else go(url);
   };
 
-  /**
-   * One of the browser's keys, from the search field or the browser's frame, by its name. Without
-   * the server plugin on the selected row's server, `alt+q` and `alt+g` have nothing to act on
-   * and do nothing.
-   */
+  /** One of the browser's keys, from the search field or the browser's frame, by its name. */
   const onKey = (name: string) => {
     const current = showing;
     if (current === undefined) return;
     const key = name.toLowerCase();
-    const session = selectedSession(current);
-    const actions = createRowActions(win, current.browser, () => current.origin?.server ?? '');
-    if (key === 'arrowdown') moveByKeys(current, 1);
+    const action = altKeys ? ALT_ACTIONS.find((item) => ALT_KEYS[item] === key) : undefined;
+    if (action !== undefined) runAction(current, action);
+    else if (key === 'arrowdown') moveByKeys(current, 1);
     else if (key === 'arrowup') moveByKeys(current, -1);
     else if (key === 'tab' || key === 'shift+tab') {
       const index = VIEWS.indexOf(current.view) + (key === 'tab' ? 1 : -1);
       switchView(current, VIEWS[(index + VIEWS.length) % VIEWS.length] ?? 'active');
     } else if (key === 'mod+enter') {
+      const session = selectedSession(current);
       if (session === undefined) return;
       dwell.cancel();
-      openSession(actions.serverOf(session.id), session.id, true);
-    } else if (key === ALT_KEYS.pin) {
+      openSession(current.browser.modelOf(session.id)?.server ?? '', session.id, true);
+    }
+  };
+
+  search.KeyPressed.Connect(onKey);
+
+  /**
+   * One of the `alt` actions on the selected row. Without the server plugin on the row's server,
+   * Done and the web page have nothing to act on and do nothing.
+   */
+  const runAction = (current: Showing, action: AltAction) => {
+    const session = selectedSession(current);
+    const actions = createRowActions(win, current.browser, () => current.origin?.server ?? '');
+    if (action === 'pin') {
       if (session !== undefined) pins.toggle(actions.serverOf(session.id), session.id);
-    } else if (key === ALT_KEYS.archive) void actions.archive(session);
-    else if (key === ALT_KEYS.done) void actions.toggleDone(session);
-    else if (key === ALT_KEYS.project) current.picker.open();
-    else if (key === ALT_KEYS.new) newSession(current);
-    else if (key === ALT_KEYS.web) {
+    } else if (action === 'archive') void actions.archive(session);
+    else if (action === 'done') void actions.toggleDone(session);
+    else if (action === 'project') current.picker.open();
+    else if (action === 'new') newSession(current);
+    else {
       const missing =
         session === undefined ? current.browser.allMissing() : current.browser.missing(session.id);
       if (!missing) openWeb(current);
     }
   };
 
-  search.KeyPressed.Connect(onKey);
+  /** The chords the row buttons' tooltips show, where the browser has them. */
+  const rowChords: RowChords | undefined = altKeys
+    ? { pin: ALT_KEYS.pin, archive: ALT_KEYS.archive, done: ALT_KEYS.done }
+    : undefined;
 
   /** Opens the selected session in a focused tab, as enter does. */
   const submit = () => {
@@ -318,28 +333,34 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
       ui.text(label, { size: 12, color: 'text-weak', noWrap: true })
     ]);
 
-  /** The footer: actions on the selected row on the left, the picker's key on the right. */
+  /** The hint of an `alt` action. */
+  const actionHint = (action: AltAction, label: string) => hint(action, ALT_KEYS[action], label);
+
+  /**
+   * The footer: actions on the selected row on the left, the picker's key on the right. Without
+   * the `alt` chords it names enter alone.
+   */
   const hints = (current: Showing): UiNode => {
     const { browser } = current;
     const left: UiNode[] = [hint('open', 'enter', win.t('browser.hint.open'))];
+    if (!altKeys) {
+      return ui.row({ key: 'hints', w: 'full', gap: 16, align: 'center' }, left);
+    }
     if (current.view === 'pulls') {
-      if (!browser.allMissing()) left.push(hint('web', ALT_KEYS.web, win.t('browser.hint.web')));
+      if (!browser.allMissing()) left.push(actionHint('web', win.t('browser.hint.web')));
     } else {
-      left.push(hint('pin', ALT_KEYS.pin, win.t('browser.hint.pin')));
+      left.push(actionHint('pin', win.t('browser.hint.pin')));
       left.push(
-        hint(
+        actionHint(
           'archive',
-          ALT_KEYS.archive,
           win.t(current.view === 'archived' ? 'browser.hint.restore' : 'browser.hint.archive')
         )
       );
-      if (!browser.allMissing()) {
-        left.push(hint('done', ALT_KEYS.done, win.t('browser.hint.done')));
-      }
+      if (!browser.allMissing()) left.push(actionHint('done', win.t('browser.hint.done')));
     }
     return ui.row({ key: 'hints', w: 'full', gap: 16, align: 'center', justify: 'between' }, [
       ui.row({ key: 'actions', gap: 16, align: 'center', wrap: true, shrink: true }, left),
-      hint('project', ALT_KEYS.project, win.t('browser.hint.project'))
+      actionHint('project', win.t('browser.hint.project'))
     ]);
   };
 
@@ -382,7 +403,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         icon: 'magnifying-glass',
         clearable: search.Text() !== '',
         grow: 1,
-        keys: FIELD_KEYS,
+        keys: fieldKeys,
         onSubmit: submit
       }),
       ui.tooltip({ key: 'new:tip', side: 'top' }, [
@@ -393,10 +414,12 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
           size: 'small',
           onPress: () => newSession(current)
         }),
-        ui.row({ gap: 6, align: 'center' }, [
-          ui.text(label, { size: 12 }),
-          ui.keybind({ keys: ALT_KEYS.new })
-        ])
+        altKeys
+          ? ui.row({ gap: 6, align: 'center' }, [
+              ui.text(label, { size: 12 }),
+              ui.keybind({ keys: ALT_KEYS.new })
+            ])
+          : label
       ])
     ]);
   };
@@ -572,7 +595,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         missing: browser.missing(session.id),
         armed: current.armed,
         linkSession: linkSession(server, session.id),
-        chords: ROW_CHORDS,
+        chords: rowChords,
         actions: {
           ...rowActions(item.key, server, session),
           pin: () => pins.toggle(server, session.id),
@@ -686,7 +709,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         pt: 12,
         px: 16,
         pb: 12,
-        keys: FRAME_KEYS,
+        keys: frameKeys,
         onKey: (event) => {
           if (event.keyName !== undefined) onKey(event.keyName);
         }
