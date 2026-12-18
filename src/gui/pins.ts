@@ -52,6 +52,8 @@ export interface Pins {
   toggle(server: string, sessionID: string): void;
   /** Drops a pin, if pinned. */
   remove(server: string, sessionID: string): void;
+  /** Calls `listener` whenever the stored pins change, here or in another window. */
+  watch(listener: () => void): void;
   /** Moves whenever the pins or a shown pin's session changed, after which the window redraws. */
   version(): number;
 }
@@ -241,6 +243,9 @@ export function createPins(win: Win): Pins {
       );
     },
     remove,
+    watch(listener) {
+      store.Changed.Connect(listener);
+    },
     version: () => changed.Version()
   };
 }
