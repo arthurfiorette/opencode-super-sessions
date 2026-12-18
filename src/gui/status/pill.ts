@@ -2,16 +2,14 @@ import { refKey, refNumber } from '../../refs/keys.js';
 import { checkMark, type LookIcon, pullTone, refUrl, type Tone } from '../../refs/look.js';
 import type { PullCheck, PullDetails, Ref, RefState } from '../../refs/ref.js';
 import { rowRefs } from '../../refs/summary.js';
-import { checksPage } from '../../refs/work.js';
 import type { SessionRefView } from '../../rpc.js';
+import { ui } from '../kit/host.js';
 import { openUrl } from '../kit/links.js';
 import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
+import { toneColor } from '../ref-view.js';
 
 // The composer pill: the session's main open pull request and its checks, above the composer.
-
-/** Check rows the pill's menu lists before the rest fold into `+N more`. */
-const CHECKS_SHOWN = 12;
 
 /** The session's main pull request, the first a row shows, while it is open or a draft. */
 export function mainPull(
@@ -51,9 +49,9 @@ function pillTone(tone: Tone): ComposerPillView['tone'] {
   return tone === 'muted' ? undefined : tone;
 }
 
-/** What {@link pillView} draws. */
+/** What {@link pillView} and {@link pillMenu} draw. */
 export interface PillInput {
-  /** The session the pill sits above, whose browser pane a link would open in. */
+  /** The session the pill sits above, whose browser pane a link opens in. */
   readonly sessionID: string;
   readonly view: SessionRefView | undefined;
   /** The main pull request's details, once read. */
@@ -62,57 +60,154 @@ export interface PillInput {
 
 /**
  * What the pill shows for a session, or null when it has no open pull request: the pull
- * request's number with its glyph in the tone of its review and CI together. The menu opens the
- * pull request, then lists its checks, failed first in the forge's order within each outcome,
- * each opening its own page.
+ * request's number with its glyph in the tone of its review and CI together. Its menu is
+ * {@link pillMenu}.
  */
-export function pillView(win: Win, input: PillInput): ComposerPillView | null {
+export function pillView(input: PillInput): ComposerPillView | null {
   const pull = mainPull(input.view);
   if (pull === undefined) return null;
   const { ref, state } = pull;
-  // The menu's rows carry no press event, so a link always opens in the system browser.
-  const open = (url: string) => () => openUrl(win, url, input.sessionID);
   const shared = pullTone(state.review);
   const tone = shared === undefined ? undefined : pillTone(shared);
+  return {
+    label: refNumber(ref),
+    icon: octicon(state.status === 'draft' ? 'git-pull-request-draft' : 'git-pull-request'),
+    ...(tone === undefined ? {} : { tone }),
+    ...(state.title === undefined ? {} : { title: state.title })
+  };
+}
+
+/** One row of the menu. */
+interface MenuRow {
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: IconName | undefined;
+  readonly color: Color;
+  /** The number at the row's end, in a bordered chip. */
+  readonly chip?: string | undefined;
+  readonly url?: string | undefined;
+}
+
+/** A row's height, and the menu heading's. */
+const ROW = 28;
+const HEADING = 36;
+
+/**
+ * The pill's menu, as the old Desktop GUI's host menu drew it: the pull request's title as a
+ * faint heading, "Open pull request" with the number in a bordered chip at its end, then every
+ * check, failed first in the forge's order within each outcome, each opening its own page. Null
+ * when the session has no open pull request.
+ */
+export function pillMenu(win: Win, view: View, input: PillInput): UiNode | null {
+  const pull = mainPull(input.view);
+  if (pull === undefined) return null;
+  const { ref, state } = pull;
   const checks =
     state.review?.checks === undefined
       ? []
       : (input.details(ref, state)?.checks ?? []).toSorted(
           (a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status]
         );
-  const rows: ComposerPillRow[] = [
+  const rows: MenuRow[] = [
     {
       id: 'open',
       label: win.t('pill.open'),
       icon: 'square-arrow-top-right',
-      detail: refNumber(ref),
-      run: open(refUrl(ref, state))
+      color: 'icon-weak',
+      chip: refNumber(ref),
+      url: refUrl(ref, state)
     },
-    ...checks.slice(0, CHECKS_SHOWN).map((check, index): ComposerPillRow => {
+    ...checks.map((check, index): MenuRow => {
       const mark = checkMark(check.status);
-      const icon = CHECK_ICONS[mark.icon];
-      const checkTone = pillTone(mark.tone);
       return {
         id: `check-${index}`,
         label: check.name,
-        ...(icon === undefined ? {} : { icon }),
-        ...(checkTone === undefined ? {} : { tone: checkTone }),
-        ...(check.url === undefined ? {} : { run: open(check.url) })
+        icon: CHECK_ICONS[mark.icon],
+        color: mark.tone === 'muted' ? 'icon-weak' : toneColor(mark.tone),
+        url: check.url
       };
     })
   ];
-  if (checks.length > CHECKS_SHOWN) {
-    rows.push({
-      id: 'more',
-      label: win.t('pill.more', { count: checks.length - CHECKS_SHOWN }),
-      run: open(checksPage(ref, state))
-    });
+  const { Popover } = win.services;
+  const children: UiNode[] = [];
+  if (state.title !== undefined) {
+    children.push(
+      ui.row({ key: 'pill:heading', w: 'full', h: HEADING, px: 12, align: 'center' }, [
+        ui.text(state.title, {
+          size: 11,
+          weight: 530,
+          lineHeight: 24,
+          color: 'text-faint',
+          truncate: true,
+          shrink: true
+        })
+      ])
+    );
   }
-  return {
-    label: refNumber(ref),
-    icon: octicon(state.status === 'draft' ? 'git-pull-request-draft' : 'git-pull-request'),
-    ...(tone === undefined ? {} : { tone }),
-    ...(state.title === undefined ? {} : { title: state.title }),
-    rows
-  };
+  for (const row of rows) {
+    const url = row.url;
+    children.push(
+      ui.row(
+        {
+          key: `pill:${row.id}`,
+          role: 'button',
+          label: row.chip === undefined ? row.label : `${row.label} ${row.chip}`,
+          w: 'full',
+          h: ROW,
+          pl: 12,
+          pr: 6,
+          gap: 8,
+          radius: 4,
+          align: 'center',
+          hover: 'surface-hover',
+          hoverTransition: 'instant',
+          ...(url === undefined
+            ? {}
+            : {
+                onPress: view.Handler((event) => {
+                  Popover.Close();
+                  openUrl(win, url, input.sessionID, event);
+                })
+              })
+        },
+        [
+          row.icon === undefined
+            ? ui.box({ w: 14, h: 14 })
+            : ui.icon(row.icon, { size: 14, color: row.color }),
+          ui.text(row.label, {
+            size: 13,
+            lineHeight: 16,
+            color: 'text-chrome',
+            truncate: true,
+            grow: 1,
+            shrink: true
+          }),
+          row.chip === undefined
+            ? null
+            : ui.row(
+                {
+                  key: 'chip',
+                  h: 16,
+                  px: 4,
+                  radius: 4,
+                  fill: 'surface-2',
+                  border: 'border-base',
+                  borderWidth: 0.5,
+                  center: true
+                },
+                [
+                  ui.text(row.chip, {
+                    size: 12,
+                    lineHeight: 16,
+                    color: 'text-muted',
+                    tabular: true,
+                    noWrap: true
+                  })
+                ]
+              )
+        ]
+      )
+    );
+  }
+  return ui.col({ key: 'pill:menu', w: 'full' }, children);
 }

@@ -116,6 +116,12 @@ const work = () => app.panel(SIDE);
 /** The composer pill above the routed session's composer. */
 const pill = () => app.pill('pull');
 
+/** The rows of the pill's menu, none while it has no menu. */
+const menuRows = () => {
+  const menu = pill().menu();
+  return menu === null ? [] : all(menu, { role: 'button' });
+};
+
 /** The header of the routed session. */
 const header = (props = {}) =>
   app.slot('session.header', {
@@ -304,18 +310,20 @@ test('a link the server refuses becomes an error toast that says why', async () 
 test('the composer pill shows the main pull request in its tone, failed checks first, and hides without an open one', async () => {
   let view = full;
   start(() => view);
-  const shown = await until(() => {
-    const current = pill().view;
-    return current?.rows.length > 1 && current;
+  const rows = await until(() => {
+    const current = menuRows();
+    return current.length > 1 && current;
   }, 'the check rows');
   // The stack's bottom layer is the session's main pull request: approved and passing.
+  const shown = pill().view;
   assert.equal(shown.label, '#100');
   assert.equal(shown.tone, 'success');
+  assert.deepEqual(texts(pill().menu()).slice(0, 1), [shown.title]);
   assert.deepEqual(
-    shown.rows.map((row) => row.label),
-    ['Open pull request', 'lint', 'deploy', 'e2e', 'build']
+    rows.map((row) => row.props.label),
+    ['Open pull request #100', 'lint', 'deploy', 'e2e', 'build']
   );
-  shown.rows[1].run();
+  press(rows[1]);
   assert.deepEqual(app.external, ['https://ci.example/lint']);
 
   view = sessionRefViewSchema.parse({
@@ -346,10 +354,7 @@ test('pull.details is asked once per pull request, one at a time, and not again 
     }
   });
   // The Work list lists the failing #101's checks, the pill the main #100's.
-  await until(
-    () => texts(work()).includes('lint') && pill().view?.rows.length > 1,
-    'the checks of both'
-  );
+  await until(() => texts(work()).includes('lint') && menuRows().length > 1, 'the checks of both');
   const reads = app.requests.filter((request) => request.method === 'refs').length;
   app.emit('session.metadata.updated', { sessionID: SESSION.id });
   await until(() => app.requests.filter((request) => request.method === 'refs').length > reads);
