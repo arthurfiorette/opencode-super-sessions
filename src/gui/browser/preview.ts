@@ -336,7 +336,8 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
                 ]
               )
         ]),
-        ui.col({ key: 'preview:messages', w: 'full', grow: 1, minH: 0, gap: 4 }, [
+        // A wide code block scrolls in its own box; the column clips what still runs over.
+        ui.col({ key: 'preview:messages', w: 'full', grow: 1, minH: 0, gap: 4, clip: true }, [
           heading('preview:messages:title', win.t('browser.preview.messages')),
           messages(current)
         ])
