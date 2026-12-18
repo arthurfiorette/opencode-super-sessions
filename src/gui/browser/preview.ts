@@ -245,7 +245,10 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
         key: line.key,
         w: 'full',
         source: line.text,
-        size: 13,
+        // The old preview drew replies with the old app's markdown at its own body size, larger
+        // than the pane's 13: measured 15 on 23 in the reference pictures.
+        size: 15,
+        lineHeight: 23,
         selectable: true
       });
     }
