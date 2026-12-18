@@ -335,6 +335,9 @@ export async function startWindow(options = {}) {
   const toasts = [];
   const external = [];
   const copied = [];
+  // Context menus the window opened; a test picks an item with `menuPick`.
+  const menus = [];
+  let menuPick = null;
   const opened = [];
   const toggled = [];
   const panels = new Map();
@@ -486,6 +489,12 @@ export async function startWindow(options = {}) {
       OpenExternal: (url) => external.push(url),
       CopyText: (text) => copied.push(text)
     },
+    Menu: {
+      OpenAsync(spec) {
+        menus.push(spec);
+        return Promise.resolve(menuPick);
+      }
+    },
     Theme: {
       Current: () => ({ id: 'opencode', name: 'OpenCode' }),
       IsDark: () => true
@@ -630,6 +639,11 @@ export async function startWindow(options = {}) {
     toasts,
     external,
     copied,
+    menus,
+    /** The item id the next context menu answers with, or null to dismiss it. */
+    pickMenu(id) {
+      menuPick = id;
+    },
     opened,
     toggled,
     panels,

@@ -106,6 +106,25 @@ export function createLook(ctx: WindowContext): Look {
     if (webUrl(url)) System.OpenExternal(url);
   };
 
+  /** A ref's context menu, as a link's was in the Electron app: open it or copy its address. */
+  const linkMenu = (anchorKey: string, url: string) => {
+    if (!webUrl(url)) return;
+    ctx
+      .GetService('Menu')
+      .OpenAsync({
+        anchorKey,
+        items: [
+          { id: 'open', title: I18n.T('ref.menu.open'), icon: 'arrow-up-right' },
+          { id: 'copy', title: I18n.T('ref.menu.copy'), icon: 'copy' }
+        ]
+      })
+      .then((picked) => {
+        if (picked === 'open') open(url);
+        else if (picked === 'copy') System.CopyText(url);
+      })
+      .catch(() => undefined);
+  };
+
   /** A badge's tooltip, when the catalog words it. */
   const badgeHelp = (badge: Badge): string | undefined => {
     const key = `badge.${badge.icon ?? badge.kind}`;
@@ -164,9 +183,12 @@ export function createLook(ctx: WindowContext): Look {
         );
       }
       const url = refUrl(ref, state);
-      return ui.row(
+      const nodeKey = `${key}:${refKey(ref)}`;
+      // A frame, not a row: only a frame takes a secondary click.
+      return ui.frame(
         {
-          key: `${key}:${refKey(ref)}`,
+          key: nodeKey,
+          direction: 'row',
           gap: 4,
           align: 'center',
           shrink: true,
@@ -177,7 +199,8 @@ export function createLook(ctx: WindowContext): Look {
           role: 'link',
           label: state?.title ? `${refNumber(ref)} ${state.title}` : refNumber(ref),
           ...(state?.title ? { help: state.title } : {}),
-          onPress: () => open(url)
+          onPress: () => open(url),
+          onContextMenu: () => linkMenu(nodeKey, url)
         },
         children
       );

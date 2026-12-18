@@ -62,6 +62,8 @@
   "refs.unavailable": "The opencode-super-sessions server plugin is not installed on this server.",
   "refs.error": "Could not load what this session tracks.",
   "ref.stack": "Place in its stack",
+  "ref.menu.open": "Open in browser",
+  "ref.menu.copy": "Copy link",
   "badge.changesRequested": "Changes requested",
   "badge.approved": "Approved",
   "badge.reviewRequired": "Review required",

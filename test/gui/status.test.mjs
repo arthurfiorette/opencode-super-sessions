@@ -31,6 +31,24 @@ test("the header shows the session's pull requests, and the side tab toggle for 
   byKey(tree, 'header:github:github.com/acme/app/pr/42').props.onPress();
   assert.deepEqual(gui.external, ['https://github.com/acme/app/pull/42']);
 
+  // A right-click offers to open the page or copy its address, as a link did in the old app.
+  const ref = byKey(gui.renderHeader(), 'header:github:github.com/acme/app/pr/42');
+  gui.pickMenu('copy');
+  ref.props.onContextMenu({ kind: 'context-menu' });
+  await gui.settle();
+  assert.deepEqual(
+    gui.menus.at(-1).items.map((item) => item.id),
+    ['open', 'copy']
+  );
+  assert.deepEqual(gui.copied, ['https://github.com/acme/app/pull/42']);
+  gui.pickMenu('open');
+  ref.props.onContextMenu({ kind: 'context-menu' });
+  await gui.settle();
+  assert.deepEqual(gui.external, [
+    'https://github.com/acme/app/pull/42',
+    'https://github.com/acme/app/pull/42'
+  ]);
+
   // The compact form keeps the first ref only.
   const compact = texts(gui.renderHeader({ compact: true }));
   assert.ok(compact.includes('#42'));
