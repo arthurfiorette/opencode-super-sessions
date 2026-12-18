@@ -477,6 +477,14 @@ test('the Pull requests preview sums the checks up and lists only the failed and
   for (const name of ['Unit tests', 'Old e2e run', 'Docs', 'Typecheck']) {
     assert.ok(!frame.includes(name), `${name} is counted, not listed`);
   }
+  // A listed check with a page is a terminal link; one without stays plain.
+  const lines = frame.split('\n');
+  const at = (text) => {
+    const y = lines.findIndex((line) => line.includes(text));
+    return rendered.renderer.getLinkAt(lines[y].indexOf(text), y);
+  };
+  assert.equal(at('Lint'), 'https://ci.example/lint');
+  assert.equal(at('Approve deploy'), null);
 });
 
 test('rows list each issue on its own line up to five, and "Group issues" joins them', async () => {
@@ -777,11 +785,14 @@ test('ctrl+n starts a new session with the search in its prompt, where the host 
   });
 });
 
-/** Opens the browser in a remote session; `copied` records its OSC 52 copies. */
-async function openBrowserOverSsh(terminal, width) {
+/**
+ * Opens the browser in a remote session, in a terminal that draws hyperlinks when `hyperlinks` is
+ * set; `copied` records its OSC 52 copies.
+ */
+async function openBrowserOverSsh(terminal, width, { hyperlinks = false } = {}) {
   const rendered = await openBrowser(terminal, width);
   // The test renderer detects a remote session from the developer's shell.
-  setRendererCapabilities(rendered.renderer, { remote: true });
+  setRendererCapabilities(rendered.renderer, { remote: true, hyperlinks });
   const copied = [];
   rendered.renderer.copyToClipboardOSC52 = (text) => {
     copied.push(text);
@@ -804,9 +815,9 @@ const COPIED_OVER_SSH = {
   variant: 'success'
 };
 
-test('ctrl+g copies the pull request link over SSH without a display', async () => {
+test('ctrl+g copies the pull request link over SSH without a display, with no shortcut hint where links are drawn', async () => {
   const terminal = await host();
-  const { rendered, copied } = await openBrowserOverSsh(terminal);
+  const { rendered, copied } = await openBrowserOverSsh(terminal, undefined, { hyperlinks: true });
   await eventually(rendered, (frame) => frame.includes('Mastra build') && frame.includes('#4930'));
   await rendered.mockInput.typeText('Mastra build');
   await eventually(rendered, (frame) => !frame.includes('Rspack issue 1'));

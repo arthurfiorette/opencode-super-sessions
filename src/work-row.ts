@@ -15,7 +15,7 @@ import {
 import { createStore, reconcile } from 'solid-js/store';
 import { refUrl } from './browser.js';
 import type { Options } from './config.js';
-import { clickLink } from './link.js';
+import { clickLink, linked } from './link.js';
 import { type createMarquee, marqueeText } from './marquee.js';
 import { checkLook, hasListedChecks, listedChecks } from './page/checks.js';
 import { linkColor, linkIcon, refColor, refIcon, stackText } from './page/icons.js';
@@ -114,7 +114,8 @@ export function createFailedChecks(input: {
  * are counted on the rows, never listed. The icons sit here rather than on the pull request's
  * line so a narrow sidebar keeps room for the title. A listed check links to its page and
  * `+N more` to the pull request's checks page; a click opens them and a ctrl+click copies them,
- * and hover makes them bold. The icons are not a link. Empty for any other ref.
+ * and hover makes them bold. They are also terminal hyperlinks. The icons are not a link. Empty
+ * for any other ref.
  */
 export function workStatus(input: {
   context: Plugin.Context;
@@ -176,9 +177,7 @@ export function workStatus(input: {
       onMouseUp: (event: MouseEvent) => {
         clickLink(context, url(), event);
       },
-      get children() {
-        return fitted(segments(), hovered(), room() - indent());
-      }
+      children: linked(url, () => fitted(segments(), hovered(), room() - indent()))
     });
   };
 
@@ -244,8 +243,9 @@ export function workStatus(input: {
  * icon, starting in the column of the section's triangle like the host's MCP dots, the number in
  * `text.base`, then the muted title. An open pull request's review and CI icons go on the line
  * under it (see {@link workStatus}). Hover brightens the number and the title and scrolls a cut
- * title; a click opens the ref's page and a ctrl+click copies its URL. Built once per position,
- * so updates change properties, never the tree.
+ * title; a click opens the ref's page and a ctrl+click copies its URL, and the line is also a
+ * terminal hyperlink to it. Built once per position, so updates change properties, and the tree
+ * only where a link appears or goes.
  */
 export function workRow(input: WorkRowInput): JSX.Element {
   return lineRow({
@@ -356,9 +356,7 @@ function lineRow(input: LineInput): JSX.Element {
         get fg() {
           return selectedFg() ?? input.iconFg();
         },
-        get children() {
-          return `${input.icon()} `;
-        }
+        children: linked(input.url, () => `${input.icon()} `)
       }),
       jsx('text', {
         ...id('number'),
@@ -372,9 +370,7 @@ function lineRow(input: LineInput): JSX.Element {
         get attributes() {
           return hovered() || selected() ? TextAttributes.BOLD : TextAttributes.NONE;
         },
-        get children() {
-          return number();
-        }
+        children: linked(input.url, number)
       }),
       jsx('text', {
         ...id('tag'),
@@ -387,9 +383,7 @@ function lineRow(input: LineInput): JSX.Element {
         get fg() {
           return selectedFg() ?? theme().text.muted;
         },
-        get children() {
-          return tag();
-        }
+        children: linked(input.url, tag)
       }),
       jsx('text', {
         ...id('title'),
@@ -400,12 +394,12 @@ function lineRow(input: LineInput): JSX.Element {
         get fg() {
           return selectedFg() ?? (hovered() ? theme().text.base : theme().text.muted);
         },
-        get children() {
+        children: linked(input.url, () => {
           if (!title() || room() <= 0) return '';
           return input.marquee.active() === key() && input.marquee.offset() > 0
             ? `${gap()}${marqueeText(title(), room(), input.marquee.offset())}`
             : `${gap()}${fitText(title(), room())}`;
-        }
+        })
       }),
       jsx('text', {
         flexShrink: 0,
@@ -416,9 +410,7 @@ function lineRow(input: LineInput): JSX.Element {
         get fg() {
           return selectedFg() ?? theme().text.muted;
         },
-        get children() {
-          return `${' '.repeat(MARKER_GAP)}${marker() ?? ''}`;
-        }
+        children: linked(input.url, () => `${' '.repeat(MARKER_GAP)}${marker() ?? ''}`)
       })
     ]
   });

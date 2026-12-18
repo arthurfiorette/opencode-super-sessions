@@ -54,7 +54,7 @@ const view = {
                 decision: 'changes_requested',
                 checks: 'failing',
                 checksPassed: 1,
-                checksTotal: 3
+                checksTotal: 4
               }
             }
           : // Conflicts alone still earn the status line.
@@ -71,7 +71,12 @@ const details = async ({ ref }) => ({
       ? [
           { name: 'Lint', status: 'failure', url: 'https://ci.example/lint' },
           { name: 'Build', status: 'success' },
-          { name: 'Typecheck', status: 'failure', url: 'https://ci.example/typecheck' }
+          {
+            name: 'Typecheck',
+            status: 'failure',
+            url: 'https://ci.example/typecheck\x1b]8;;https://evil.example\x07/run'
+          },
+          { name: 'Docs', status: 'failure' }
         ]
       : []
 });
@@ -83,11 +88,11 @@ afterEach(() => {
 });
 
 /**
- * Mounts the sidebar's Work rows cold and waits for them. `remote` is the renderer's
- * `capabilities.remote`, and `clipboard` what its OSC 52 copy answers; `copied` and `toasts`
+ * Mounts the sidebar's Work rows cold and waits for them. `remote` and `hyperlinks` are the
+ * renderer's capabilities, and `clipboard` what its OSC 52 copy answers; `copied` and `toasts`
  * record the copies and toasts.
  */
-async function mountSidebar({ remote = false, clipboard = true } = {}) {
+async function mountSidebar({ remote = false, hyperlinks = false, clipboard = true } = {}) {
   let claim;
   let renderer;
   const toasts = [];
@@ -133,7 +138,7 @@ async function mountSidebar({ remote = false, clipboard = true } = {}) {
   cleanups.push(() => rendered.renderer.destroy());
   renderer = rendered.renderer;
   // The test renderer detects a remote session from the developer's shell.
-  setRendererCapabilities(renderer, { remote });
+  setRendererCapabilities(renderer, { remote, hyperlinks });
   renderer.copyToClipboardOSC52 = (text) => {
     copied.push(text);
     return clipboard;
@@ -154,7 +159,7 @@ async function mountSidebar({ remote = false, clipboard = true } = {}) {
 const secondRow = (rendered) =>
   rendered.renderer.root.findDescendantById('super-sessions-sidebar-ref-1');
 
-test('the Work rows load cold, put the status icons and the first failed check on one line under the PR line, and a click on a row or a check opens its own URL', async () => {
+test('the Work rows load cold, put the status icons and the first failed check on one line under the PR line, and the rows and checks are terminal links a click opens', async () => {
   const { rendered, frame } = await mountSidebar();
   const lines = frame.split('\n');
   const pr = lines.findIndex((line) => line.includes('#4930'));
@@ -163,13 +168,29 @@ test('the Work rows load cold, put the status icons and the first failed check o
   // check names keep their room.
   assert.match(lines[pr + 1], /^ {2}\uf4d2 {2}\uf467 Lint\s*$/);
   assert.equal(lines[pr + 2].indexOf('\uf467 Typecheck'), lines[pr + 1].indexOf('\uf467'));
-  assert.equal(frame.split('\uf467').length - 1, 2);
-  assert.ok(!frame.includes('Build') && !frame.includes('1/3'));
+  assert.equal(frame.split('\uf467').length - 1, 3);
+  assert.ok(!frame.includes('Build') && !frame.includes('1/4'));
   // Without listed checks, the lines added and removed end the status line, compacted.
   assert.match(
     lines[lines.findIndex((line) => line.includes('#4871')) + 1],
     /^ {2}\uf421 \+12k \u22125\s*$/
   );
+
+  const at = (x, y) => rendered.renderer.getLinkAt(x, y);
+  const url = 'https://github.com/mastra-ai/mastra/pull/4930';
+  assert.equal(at(lines[pr].search(/\S/), pr), url);
+  assert.equal(at(lines[pr].indexOf('#4930'), pr), url);
+  assert.equal(at(lines[pr].indexOf('Rspack'), pr), url);
+  assert.equal(at(lines[pr + 1].indexOf('Lint'), pr + 1), 'https://ci.example/lint');
+  assert.equal(at(lines[pr + 1].indexOf('\uf4d2'), pr + 1), null);
+  const typecheck = lines.findIndex((line) => line.includes('Typecheck'));
+  // Control characters from a forge URL reach the terminal percent-encoded, inside one link.
+  assert.equal(
+    at(lines[typecheck].indexOf('Typecheck'), typecheck),
+    'https://ci.example/typecheck%1B]8;;https://evil.example%07/run'
+  );
+  const docs = lines.findIndex((line) => line.includes('Docs'));
+  assert.equal(at(lines[docs].indexOf('Docs'), docs), null);
 
   await withBrowserEnv({}, async () => {
     await rendered.mockMouse.click(lines[pr + 1].indexOf('Lint') + 1, pr + 1);
@@ -250,3 +271,138 @@ test('a ctrl+click copies the link without opening it', async () => {
   assert.deepEqual(copied, ['https://github.com/mastra-ai/mastra/pull/4871']);
   assert.deepEqual(toasts, [{ message: 'Copied link', variant: 'success' }]);
 });
+
+test("a click over SSH names the terminal's link shortcut where it draws links", async () => {
+  const { rendered, toasts, copied } = await mountSidebar({ remote: true, hyperlinks: true });
+  await withBrowserEnv({}, async () => {
+    const second = secondRow(rendered);
+    await rendered.mockMouse.click(second.x + 4, second.y);
+  });
+  assert.deepEqual(copied, ['https://github.com/mastra-ai/mastra/pull/4871']);
+  assert.deepEqual(toasts, [
+    {
+      message: "Copied link. Your terminal's link shortcut opens it on your machine.",
+      variant: 'success'
+    }
+  ]);
+});
+
+/**
+ * Renders the elements `build(context)` returns in a column, outside the sidebar. `remote` and
+ * `hyperlinks` are the renderer's capabilities; `copied` and `toasts` record the copies and
+ * toasts.
+ */
+async function mountRows(build, { remote = false, hyperlinks = true } = {}) {
+  let renderer;
+  const toasts = [];
+  const copied = [];
+  const context = {
+    theme: resolveThemeDocument(migrateV1(themeSource), 'dark'),
+    themeMode: 'dark',
+    get renderer() {
+      return renderer;
+    },
+    ui: { toast: { show: (toast) => toasts.push(toast) } }
+  };
+  const rendered = await testRender(
+    () =>
+      jsx('box', {
+        flexDirection: 'column',
+        width: '100%',
+        height: '100%',
+        children: build(context)
+      }),
+    { width: 60, height: 10 }
+  );
+  cleanups.push(() => rendered.renderer.destroy());
+  renderer = rendered.renderer;
+  setRendererCapabilities(renderer, { remote, hyperlinks });
+  renderer.copyToClipboardOSC52 = (text) => {
+    copied.push(text);
+    return true;
+  };
+  opened.length = 0;
+  await rendered.renderOnce();
+  return { rendered, lines: rendered.captureCharFrame().split('\n'), toasts, copied };
+}
+
+/** `workRow` and `workStatus` inputs for `ref` in `state`, drawn on `context`. */
+const rowInput = (context, ref, state, extra = {}) => ({
+  context,
+  options: parseOptions({}),
+  theme: () => context.theme,
+  ref: () => ref,
+  state: () => state,
+  width: () => 60,
+  ...extra
+});
+
+test('every part of a Work row and the "+N more" line are terminal links', async () => {
+  const { workRow, workStatus } = await import('../../dist/work-row.js');
+  const { createMarquee } = await import('../../dist/marquee.js');
+  const ref = { ...pr, number: 4930 };
+  const url = 'https://github.com/mastra-ai/mastra/pull/4930';
+  const checks = [1, 2, 3, 4, 5, 6].map((n) => ({
+    name: `Check ${n}`,
+    status: 'failure',
+    url: `https://ci.example/${n}`
+  }));
+  const state = {
+    status: 'open',
+    title: 'Stacked fix',
+    url,
+    stack: { number: 7, position: 2, size: 4 },
+    review: { checks: 'failing' }
+  };
+  const { rendered, lines } = await mountRows((context) => [
+    workRow({
+      ...rowInput(context, ref, state),
+      marquee: createMarquee(),
+      marker: () => 'closes'
+    }),
+    workStatus({ ...rowInput(context, ref, state), details: () => ({ body: '', checks }) })
+  ]);
+  const at = (text) => {
+    const y = lines.findIndex((line) => line.includes(text));
+    return rendered.renderer.getLinkAt(lines[y].indexOf(text), y);
+  };
+  assert.match(lines[0], /#4930 \S+ 2\/4 Stacked fix\s+closes/);
+  assert.equal(rendered.renderer.getLinkAt(lines[0].search(/\S/), 0), url);
+  for (const part of ['#4930', '2/4', 'Stacked fix', 'closes']) assert.equal(at(part), url, part);
+  assert.equal(at('Check 1'), 'https://ci.example/1');
+  assert.equal(at('+1 more'), `${url}/checks`);
+});
+
+for (const [bytes, drawn] of [
+  [512, true],
+  [513, false]
+]) {
+  test(`a ${bytes}-byte link ${drawn ? 'is a terminal link and' : 'stays plain text, and'} a click over SSH copies it ${drawn ? 'with' : 'without'} the hint`, async () => {
+    const { linkRow } = await import('../../dist/work-row.js');
+    const { createMarquee } = await import('../../dist/marquee.js');
+    const url = `https://example.com/${'a'.repeat(bytes - 'https://example.com/'.length)}`;
+    assert.equal(new TextEncoder().encode(url).length, bytes);
+    const { rendered, lines, toasts, copied } = await mountRows(
+      (context) =>
+        linkRow({
+          ...rowInput(context),
+          link: () => ({ key: 'link:long', provider: 'url', url, title: 'Long page' }),
+          marquee: createMarquee()
+        }),
+      { remote: true }
+    );
+    const y = lines.findIndex((line) => line.includes('Long page'));
+    const x = lines[y].indexOf('Long page');
+    assert.equal(rendered.renderer.getLinkAt(x, y), drawn ? url : null);
+    await withBrowserEnv({}, () => rendered.mockMouse.click(x, y));
+    assert.deepEqual(copied, [url]);
+    assert.deepEqual(toasts, [
+      {
+        message: drawn
+          ? "Copied link. Your terminal's link shortcut opens it on your machine."
+          : 'Copied link. This SSH session has no browser.',
+        variant: 'success'
+      }
+    ]);
+  });
+}
