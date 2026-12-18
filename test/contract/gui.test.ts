@@ -197,7 +197,11 @@ test('the window archives, restores and renames a session without moving its oth
   const restored = await client.session.get({ sessionID: session.id });
   assert.equal(restored.time.archived, undefined);
   assert.equal(restored.title, 'Renamed in the window');
-  assert.deepEqual(restored.location, session.location);
+  // Past the title and the times the writes move, the session is as it was created.
+  const { title: _title, time: after, ...rest } = restored;
+  const { title: _before, time: before, ...created } = session;
+  assert.deepEqual(rest, created);
+  assert.equal(after.created, before.created);
 });
 
 test("the window's RPC answers as the client's, and its failures carry the server's error type", async () => {
