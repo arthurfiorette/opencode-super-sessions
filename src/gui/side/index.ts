@@ -90,6 +90,33 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     if (routed !== null && routed !== undefined) keepListed(routed.id);
   });
 
+  // The sessions whose shown tab this window already asked the app to store as selected.
+  const selecting = new Set<string>();
+  /**
+   * Stores the tab as its pane's selection in a session that shows it only as the `fallback`.
+   * `Layout.PanelState` compares the stored selection alone (`session_pane_tab` in
+   * packages/desktop/features/panels/src/tabs.rs:148-155 at v2.6.4, read by `tab_state` in
+   * features/panels/src/state/mod.rs:655-685), so it calls a fallback tab on screen `listed`, and
+   * {@link shown} would treat it as hidden: the header's toggle would open it again instead of
+   * hiding it, a row would open its session without the tab, and the shelves would wait for the
+   * tab to show before reading the servers. A `select` open stores the selection
+   * and shows its pane, which already shows (`show_side_tab` in features/panels/src/state/
+   * actions/place.rs:137-143, reached from `OpenPanel` in plugin_host/bridge/requests/
+   * dispatch.rs:62), and `background` keeps the keyboard where it is (dispatch.rs:57-68).
+   */
+  const keepSelected = (sessionID: string) => {
+    if (selecting.has(sessionID) || Layout.PanelState(SIDE, sessionID) !== 'listed') return;
+    selecting.add(sessionID);
+    task.defer(() => {
+      Layout.OpenPanel(SIDE, {
+        sessionId: sessionID,
+        instance: SIDE,
+        background: true,
+        mode: 'select'
+      });
+    });
+  };
+
   const work = createWorkSection(win, { refs: deps.refs });
   const pinned = createPinnedSection(win, { pins: deps.pins, machines: deps.machines, open });
   const working = createWorkingSection(win, {
@@ -114,13 +141,15 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     list: () => [
       { instance: SIDE, title: title(), pinned: true, fallback: true, draggable: false }
     ],
-    render: (view, props) =>
+    render: (view, props) => {
+      if (props.active) keepSelected(props.sessionId);
       // Work takes the room the two shelves under it leave, and each scrolls on its own.
-      ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
+      return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
         work.render(view, props),
         pinned.render(view, props),
         working.render(view, props)
-      ])
+      ]);
+    }
   });
 
   return {
