@@ -1,0 +1,399 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import {
+  all,
+  byKey,
+  createApp,
+  describe,
+  find,
+  LOCAL,
+  line,
+  press,
+  rpcUnavailable,
+  settle,
+  until
+} from './harness.mjs';
+
+// The session browser dialog in the built window half, against a fake app and its servers: what
+// the list shows, and what the keys and buttons ask of each server and of the app.
+
+const { sessionRefViewSchema } = await import('../../dist/rpc.js');
+
+const NOW = Date.now();
+const HOUR = 3_600_000;
+const REMOTE = 'remote';
+const pr = (number) => ({
+  provider: 'github',
+  host: 'github.com',
+  repo: 'acme/widgets',
+  kind: 'pr',
+  number
+});
+const issue = (number) => ({ ...pr(number), kind: 'issue' });
+const refKey = (ref) => `${ref.provider}:${ref.host}/${ref.repo}/${ref.kind}/${ref.number}`;
+const state = (ref, extra = {}) => ({
+  status: 'open',
+  title: `Title of ${ref.number}`,
+  url: `https://github.com/acme/widgets/${ref.kind === 'pr' ? 'pull' : 'issues'}/${ref.number}`,
+  ...extra
+});
+
+/** A session as the server lists it. */
+const session = (id, title, time = {}, directory = '/work/widgets') => ({
+  id,
+  title,
+  projectID: 'proj',
+  location: { directory },
+  time: { created: NOW - 2 * HOUR, updated: NOW - HOUR, ...time }
+});
+
+// Four open pull requests and an issue; one merged pull request after the user's last message,
+// which is Done; and a session that tracks nothing.
+const stack = [pr(4930), pr(4931), pr(4932), pr(4933)];
+const busy = sessionRefViewSchema.parse({
+  links: [
+    ...stack.map((ref, index) => ({ ref, source: 'agent', linkedAt: 10 - index })),
+    { ref: issue(77), source: 'prompt', linkedAt: 1 }
+  ],
+  branchRefs: [],
+  states: {
+    ...Object.fromEntries(stack.map((ref) => [refKey(ref), state(ref)])),
+    [refKey(issue(77))]: state(issue(77))
+  }
+});
+const merged = sessionRefViewSchema.parse({
+  links: [{ ref: pr(4800), source: 'agent', linkedAt: 1 }],
+  branchRefs: [],
+  states: { [refKey(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR }) }
+});
+const plain = sessionRefViewSchema.parse({ links: [], branchRefs: [], states: {} });
+const VIEWS = { ses_busy: busy, ses_merged: merged, ses_plain: plain };
+
+const ACTIVE = [
+  session('ses_busy', 'Split the build'),
+  session('ses_merged', 'Rollup plugin order', { created: NOW - 5 * HOUR }),
+  session('ses_plain', 'Read the logs', { created: NOW - 3 * HOUR })
+];
+const ARCHIVED = [session('ses_old', 'Old spike', { archived: NOW - HOUR })];
+// Newer than every local session, so it lists first.
+const WIN = session(
+  'ses_win',
+  'Sign the installer',
+  { updated: NOW - HOUR / 2 },
+  'C:/work/installer'
+);
+
+/** Copies of the fixture views of the given sessions, as `refs` and `refresh` answer. */
+const viewsOf = (ids) =>
+  structuredClone(Object.fromEntries(ids.flatMap((id) => (VIEWS[id] ? [[id, VIEWS[id]]] : []))));
+
+/**
+ * A server's routes over its sessions: `GET /api/session` filters by `archived` and by a title
+ * search, as the host does.
+ */
+function sessionRoutes(byServer) {
+  const lists = (server) => byServer[server] ?? { active: [], archived: [] };
+  return {
+    'GET /api/session': ({ server, query }) => {
+      const { active, archived } = lists(server);
+      const search = query.search?.toLowerCase();
+      return {
+        data: (query.archived === 'true' ? archived : active).filter(
+          (item) => search === undefined || item.title.toLowerCase().includes(search)
+        )
+      };
+    },
+    'GET /api/session/:id': ({ server, params }) => {
+      const { active, archived } = lists(server);
+      return { data: [...active, ...archived].find((item) => item.id === params.id) };
+    },
+    'PATCH /api/session/:id': () => undefined
+  };
+}
+
+/** The server plugin's RPC over the fixtures, with `rpc` replacing some methods. */
+const fixtureRpc = (rpc = {}) => ({
+  refs: ({ sessionIDs }) => viewsOf(sessionIDs),
+  refresh: ({ sessionIDs }) => viewsOf(sessionIDs),
+  // Nothing waits on the user, who last wrote before the pull request merged.
+  'done.facts': ({ sessionIDs }) =>
+    Object.fromEntries(
+      sessionIDs.map((id) => [id, { pending: false, lastUserMessageAt: NOW - 2 * HOUR }])
+    ),
+  search: () => [],
+  'activity.keep': () => undefined,
+  'archive.exclude': () => undefined,
+  ...rpc
+});
+
+let app;
+afterEach(() => app?.dispose());
+
+/** Starts the window with `ses_busy` routed on the app's own server. */
+function start({ rpc, options, ...given } = {}) {
+  app = createApp({
+    sessions: ACTIVE.map((item) => ({
+      id: item.id,
+      directory: item.location.directory,
+      title: item.title
+    })),
+    routed: 'ses_busy',
+    http: sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+    rpc: fixtureRpc(rpc),
+    options,
+    ...given
+  }).start();
+  return app;
+}
+
+/** What the open dialog draws now. A render also starts the work it calls for. */
+const dialog = () => app.dialog()?.node;
+/** The session rows the list draws, by id, in order. */
+const listed = () =>
+  all(dialog(), (node) => node.props.key?.startsWith('s:') && node.props.role === 'button').map(
+    (node) => node.props.key.split('\n').at(-1)
+  );
+/** A session's row. */
+const row = (id) =>
+  find(dialog(), (node) => node.props.role === 'button' && node.props.key?.endsWith(`\n${id}`));
+/** The count on a view's tab. */
+const count = (view) => byKey(dialog(), 'views').props.items.find((item) => item.id === view).badge;
+/** The browser's search field's editor. */
+const search = () => byKey(dialog(), 'search-field').props.editor;
+/** A key the search field hands to the browser, by its name in the field's `keys`. */
+const key = (name) => search().KeyPressed.Fire(name);
+/** The title of the group a row is listed under: the nearest header before it. */
+const groupOf = (id) => {
+  const items = byKey(dialog(), 'list').children;
+  const at = items.findIndex((node) => node.props.key?.endsWith(`\n${id}`));
+  return items
+    .slice(0, at)
+    .findLast((node) => node.props.key?.startsWith('h:'))
+    ?.props.key.split(':')
+    .slice(2)
+    .join(':');
+};
+/** The requests that changed a session or stamped it, in order. */
+const writes = () =>
+  app.requests
+    .filter(
+      (request) =>
+        request.method === 'PATCH' ||
+        ['activity.keep', 'archive.exclude', 'done.set'].includes(request.method)
+    )
+    .map((request) =>
+      request.kind === 'rpc'
+        ? [request.server, request.method, request.input]
+        : [request.server, request.method, request.path, request.body]
+    );
+
+/** Opens the browser and waits until the list shows `ids` and the Done count is in. */
+async function openBrowser(ids = ['ses_busy', 'ses_plain']) {
+  app.run('browse');
+  await until(() => listed().join() === ids.join(), `the rows ${ids}`).catch((error) => {
+    throw new Error(`${error.message}; the list shows ${listed()}:\n${describe(dialog())}`);
+  });
+}
+
+test('sessions sort into the views by their refs, and tab moves between the views', async () => {
+  start();
+  await openBrowser();
+
+  // The merged session waits in Done, not in Active; the archived one in Archived. Every
+  // tracked pull request counts in Pull requests, the merged one too.
+  await until(() => count('done') === '1', 'the Done count');
+  assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
+  assert.deepEqual(['active', 'done', 'archived', 'pulls'].map(count), ['2', '1', '1', '5']);
+
+  key('Tab');
+  await until(() => listed().join() === 'ses_merged', 'the Done view');
+  key('Tab');
+  await until(() => listed().join() === 'ses_old', 'the Archived view');
+  key('Shift+Tab');
+  await until(() => listed().join() === 'ses_merged', 'Done again');
+});
+
+test('archiving keeps the date on the row server and closes its tab, restoring keeps auto-archive off it', async () => {
+  start({ tabs: ['ses_plain'] });
+  await openBrowser();
+
+  key('ArrowDown');
+  await until(() => row('ses_plain').props.selected, 'the selection');
+  key('alt+s');
+  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
+  // The server stamps the session's activity before the archive moves `time.updated`.
+  assert.deepEqual(writes(), [
+    [LOCAL, 'activity.keep', { sessionIDs: ['ses_plain'] }],
+    [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]
+  ]);
+  assert.deepEqual(app.closed, [`tab-${LOCAL}-ses_plain`]);
+
+  app.requests.length = 0;
+  key('Tab');
+  key('Tab');
+  // The session archived last tops Archived.
+  await until(() => listed().join() === 'ses_plain,ses_old', 'the Archived view');
+  key('alt+s');
+  await until(() => !listed().includes('ses_plain'), 'the restored row to leave');
+  await until(() => writes().length === 3, 'the exclusion');
+  assert.deepEqual(writes(), [
+    [LOCAL, 'activity.keep', { sessionIDs: ['ses_plain'] }],
+    [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: false }],
+    [LOCAL, 'archive.exclude', { sessionIDs: ['ses_plain'] }]
+  ]);
+});
+
+test('with closeTabOnArchive off, an archive keeps the tab', async () => {
+  start({ tabs: ['ses_plain'], options: { closeTabOnArchive: false } });
+  await openBrowser();
+
+  press(byKey(row('ses_plain'), `s:${LOCAL}\nses_plain:archive`));
+  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
+  assert.deepEqual(writes().at(-1), [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]);
+  assert.deepEqual(app.closed, []);
+});
+
+// Marking a session Done dated its row from the mark, so it read "just now" in Done.
+test('marking a session Done keeps the date its row showed in Active', async () => {
+  let marked = false;
+  const views = (ids) => ({
+    ...viewsOf(ids),
+    ...(marked && ids.includes('ses_plain')
+      ? { ses_plain: { ...plain, done: true, doneAt: Date.now() } }
+      : {})
+  });
+  start({
+    rpc: {
+      'done.set': () => {
+        marked = true;
+      },
+      refs: ({ sessionIDs }) => views(sessionIDs),
+      refresh: ({ sessionIDs }) => views(sessionIDs)
+    }
+  });
+  await openBrowser();
+  await until(() => count('done') === '1', 'the Done count');
+  const age = () => line(byKey(row('ses_plain'), 'age'));
+  const before = age();
+  assert.equal(before, '1h ago');
+
+  key('ArrowDown');
+  key('alt+q');
+  await until(() => count('done') === '2', 'the Done mark');
+  assert.deepEqual(writes(), [[LOCAL, 'done.set', { sessionID: 'ses_plain', done: true }]]);
+  key('Tab');
+  await until(() => listed().includes('ses_plain'), 'the Done view');
+  assert.equal(age(), before);
+});
+
+test('a reopen draws the cached rows at once, before asking the server again', async () => {
+  start();
+  await openBrowser();
+  await until(() => count('done') === '1', 'the first open to settle');
+  press(byKey(dialog(), 'close'));
+  assert.equal(app.dialog(), undefined);
+  await settle();
+  const asked = app.requests.length;
+
+  app.run('browse');
+  // In the render the command started: no request came before the rows and their refs.
+  assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
+  assert.ok(line(row('ses_busy')).includes('#4930'));
+  assert.equal(app.requests.length, asked);
+});
+
+test('search narrows the list and adds message hits under In messages', async () => {
+  start({
+    rpc: {
+      search: ({ query }) =>
+        query === 'logs' ? [{ sessionID: 'ses_merged', match: 'body', score: 1 }] : []
+    }
+  });
+  await openBrowser();
+
+  search().SetText('logs');
+  await until(() => listed().join() === 'ses_plain,ses_merged', 'the search results');
+  assert.equal(groupOf('ses_merged'), 'In messages');
+  assert.notEqual(groupOf('ses_plain'), 'In messages');
+});
+
+// A forge refresh can take seconds, and the app runs a few requests per server at once: one
+// still asked for after the dialog closed held a slot every other read of the window waited for.
+test('closing the browser ends its forge refreshes', async () => {
+  start({ fakeTimers: true });
+  await openBrowser();
+  await settle(20);
+  const refreshes = () => app.requests.filter((request) => request.method === 'refresh').length;
+
+  let before = refreshes();
+  app.advance(60_000);
+  await settle(20);
+  assert.ok(refreshes() > before, 'the open browser asks again each minute');
+
+  press(byKey(dialog(), 'close'));
+  before = refreshes();
+  app.advance(5 * 60_000);
+  await settle(20);
+  assert.equal(refreshes(), before);
+});
+
+/** Starts the window on Home, where the browser lists every machine. */
+function startOnBoth(remoteRpc) {
+  app = createApp({
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Windows', state: 'ready', isLocal: false }
+    ],
+    sessions: [
+      { id: 'ses_win', directory: 'C:/work/installer', title: WIN.title, serverId: REMOTE }
+    ],
+    http: sessionRoutes({
+      [LOCAL]: { active: ACTIVE, archived: ARCHIVED },
+      [REMOTE]: { active: [WIN], archived: [] }
+    }),
+    rpc: Object.fromEntries(
+      Object.entries(fixtureRpc()).map(([method, local]) => [
+        method,
+        (input, request) =>
+          request.server === REMOTE ? (remoteRpc?.[method] ?? local)(input, request) : local(input)
+      ])
+    )
+  }).start();
+  return app;
+}
+
+test('All lists every machine, and a remote row opens and archives on its own server', async () => {
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  assert.equal(line(byKey(row('ses_win'), 'description')), 'installer · Windows');
+  assert.equal(line(byKey(row('ses_busy'), 'description')), 'widgets');
+
+  // A click with cmd or ctrl opens it in the background and keeps the browser open.
+  press(row('ses_win'), { mod: true });
+  assert.deepEqual(app.opened, [{ server: REMOTE, sessionId: 'ses_win', focus: false }]);
+  assert.ok(app.dialog());
+
+  press(byKey(row('ses_win'), `s:${REMOTE}\nses_win:archive`));
+  await until(() => !listed().includes('ses_win'), 'the archived row to leave');
+  assert.deepEqual(writes(), [
+    [REMOTE, 'activity.keep', { sessionIDs: ['ses_win'] }],
+    [REMOTE, 'PATCH', '/api/session/ses_win', { archived: true }]
+  ]);
+});
+
+test('a machine without the server plugin lists its sessions bare, the others keep theirs', async () => {
+  const missing = () => {
+    throw rpcUnavailable();
+  };
+  startOnBoth({ refs: missing, refresh: missing, 'done.facts': missing, search: missing });
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+
+  await until(() => line(dialog()).includes('Windows'), 'the missing plugin note');
+  assert.ok(line(byKey(dialog(), 'note:plugin')).includes('Windows'));
+  await until(() => line(row('ses_busy')).includes('#4930'), 'the local ref lines');
+  await until(() => count('done') === '1', 'the local Done session');
+  assert.ok(!line(row('ses_win')).includes('#'));
+  // Done is the server plugin's mark, so only the local row offers it.
+  assert.ok(line(row('ses_busy')).includes('Mark Done'));
+  assert.ok(!line(row('ses_win')).includes('Mark Done'));
+});
