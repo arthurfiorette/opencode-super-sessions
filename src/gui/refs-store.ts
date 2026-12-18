@@ -170,9 +170,11 @@ export function createRefsStore(
     });
   }
 
-  // A tab that closed ends its session's reads. The routed session stays: Home and a draft show
-  // one without a tab of its own.
-  Tabs.Changed.Connect(() => {
+  /**
+   * Ends the reads of every session the window no longer shows: one without a tab that is not
+   * the routed one, which Home and a draft show without a tab of its own.
+   */
+  const prune = () => {
     const open = new Set<string>();
     for (const tab of Tabs.List()) {
       if (tab.sessionId !== undefined) open.add(sessionKey(tab.server, tab.sessionId));
@@ -180,7 +182,10 @@ export function createRefsStore(
     const routed = Sessions.Routed();
     if (routed !== null) open.add(sessionKey(routed.serverId, routed.id));
     for (const key of [...entries.keys()]) if (!open.has(key)) close(key);
-  });
+  };
+  // A closed tab changes the tabs and the route, in an order the app does not promise.
+  Tabs.Changed.Connect(prune);
+  Sessions.RoutedChanged.Connect(prune);
 
   // Only the session on screen is refreshed by the clock; another tab's catches up when the
   // window shows it. A server without the server half answers every minute the same way, so it

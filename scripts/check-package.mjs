@@ -45,9 +45,21 @@ try {
       `Missing ${name} type export`
     );
   }
+  // The Desktop plugin folder: the manifest, its entry script, the English catalog and icons.
+  for (const file of ['plugin.toml', 'init.js', 'locales/en.json']) {
+    assert.ok(
+      packed.files.some((packedFile) => packedFile.path === `dist/gui/${file}`),
+      `Missing dist/gui/${file} of the Desktop plugin folder`
+    );
+  }
   assert.ok(
-    packed.files.some((file) => file.path === 'dist/gui-experimental.cjs'),
-    'Missing the Desktop GUI bundle'
+    packed.files.some((file) => /^dist\/gui\/icons\/[^/]+\.svg$/.test(file.path)),
+    'Missing the icons of the Desktop plugin folder'
+  );
+  // The app reads no file of a plugin folder past 2 MiB.
+  assert.deepEqual(
+    packed.files.filter((file) => file.path.startsWith('dist/gui/') && file.size >= 2 * 1024 ** 2),
+    []
   );
   assert.ok(
     packed.files.every((file) =>
@@ -83,7 +95,6 @@ try {
     path.join(directory, 'smoke.mjs'),
     `import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isBuiltin } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import server from 'opencode-super-sessions';
 import tui from 'opencode-super-sessions/tui';
@@ -98,43 +109,32 @@ const entries = Host.resolve({ directory: fileURLToPath(new URL('./node_modules/
 assert.ok(entries.server);
 assert.ok(entries.tui);
 assert.ok(entries.rpc);
-assert.ok(entries.gui);
-
-// The Desktop GUI bundle as the app's main process evaluates it (evaluatePluginBundle in
-// @opencode/plugin/gui/host at v2.3.2): shared modules are real, with the main SDK for
-// @opencode/plugin/gui, and window-only modules are inert placeholders. A window gives Node.js
-// built-ins and electron placeholders too, so the bundle must not require them at all.
-const code = readFileSync(new URL(entries.gui), 'utf8');
-const required = [...code.matchAll(/\\brequire\\((["'])([^"']+)\\1\\)/g)].map((match) => match[2]);
-assert.deepEqual(
-  required.filter((name) => isBuiltin(name) || name === 'electron'),
-  [],
-  'The GUI bundle requires a Node.js built-in or electron'
-);
-// The SDK's module list is not an export; gui() reads the same file at build time.
-const { pluginSharedModules } = await import(
-  new URL('./modules.js', import.meta.resolve('@opencode/plugin/gui/main')).href
-);
-const shared = new Set(pluginSharedModules);
-const modules = new Map();
-for (const name of new Set(required)) {
-  if (!shared.has(name)) continue;
-  modules.set(name, await import(name === '@opencode/plugin/gui' ? '@opencode/plugin/gui/main' : name));
-}
-const inert = new Proxy(function inert() {}, {
-  get: (_, key) => (key === 'then' ? undefined : inert),
-  apply: () => inert,
-  construct: () => inert
-});
+// The Desktop plugin folder as the host resolves it for the app: a Psychoscript manifest, with
+// the version the package has and the entry script beside it.
+assert.equal(entries.guiError, undefined);
+assert.equal(entries.gui.format, 'psychoscript');
+const manifest = readFileSync(new URL(entries.gui.manifest), 'utf8');
+const field = (name) => manifest.match(new RegExp('^' + name + ' = "([^"]*)"', 'm'))?.[1];
+assert.equal(field('id'), server.id);
+assert.equal(field('version'), ${JSON.stringify(manifest.version)});
+const code = readFileSync(new URL(field('entry'), entries.gui.manifest), 'utf8');
+// The app's engine provides two modules and nothing of Node.js: the entry script evaluates
+// with only those, and exports the window half.
+const provided = {
+  '@opencode/ui': {},
+  '@opencode/plugin': { defineWindow: (setup) => ({ half: 'window', setup }) }
+};
 const module = { exports: {} };
 new Function('require', 'module', 'exports', code)(
-  (name) => modules.get(name) ?? inert,
+  (name) => {
+    assert.ok(name in provided, 'The window half requires ' + name + ', which the app does not provide');
+    return provided[name];
+  },
   module,
   module.exports
 );
-const gui = 'default' in module.exports ? module.exports.default : module.exports;
-assert.equal(typeof gui.setup, 'function');
-assert.equal(typeof gui.i18n.en, 'object');
+assert.equal(module.exports.half, 'window');
+assert.equal(typeof module.exports.setup, 'function');
 `
   );
 

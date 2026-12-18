@@ -1,0 +1,1183 @@
+import { readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+// Runs the BUILT window half (`dist/gui`) the way OpenCode Desktop does: `init.js` evaluated as
+// CommonJS with a `require` that hands out the two modules the app provides, without the globals
+// the app's engine lacks, then its setup under a window context. The context, its services and
+// the node builders are fakes that record what the window asks of the app and keep the app's
+// rules a mistake would trip over: a memo with an unchanged version is not built again, a store
+// or a capability the manifest does not declare is refused, and a message comes from the built
+// English catalog. Nothing here draws: a render returns the node tree, which the helpers at the
+// end read and press.
+
+const folder = new URL('../../dist/gui/', import.meta.url);
+
+/** A file of the built plugin folder, as text. */
+function built(name) {
+  return readFileSync(new URL(name, folder), 'utf8');
+}
+
+/** The built manifest's fields the fakes enforce. */
+function readManifest() {
+  const toml = built('plugin.toml');
+  const field = (name) => toml.match(new RegExp(`^${name} = "([^"]*)"`, 'm'))?.[1];
+  const capabilities = toml.match(/^capabilities = \[([^\]]*)\]/m)?.[1] ?? '';
+  return {
+    id: field('id'),
+    contract: field('contract'),
+    entry: field('entry'),
+    capabilities: [...capabilities.matchAll(/"([^"]+)"/g)].map((match) => match[1]),
+    stores: [...toml.matchAll(/\[\[stores\]\]\s+name = "([^"]+)"\s+scope = "([^"]+)"/g)].map(
+      (match) => ({ name: match[1], scope: match[2] })
+    )
+  };
+}
+
+/** The plugin id the app gives the window: the manifest's, which is the server plugin's. */
+export const PLUGIN_ID = 'opencode-super-sessions';
+
+/** The key of the app's own server. */
+export const LOCAL = 'local';
+
+// Globals of Node.js that the app's engine does not have (read in OpenCode Desktop 2.6.4). The
+// bundle is evaluated with each of them undefined, so window code that reaches for one fails
+// here as it would in the app.
+const MISSING = [
+  'Proxy',
+  'Reflect',
+  'Intl',
+  'globalThis',
+  'global',
+  'self',
+  'window',
+  'document',
+  'navigator',
+  'process',
+  'fetch',
+  'queueMicrotask',
+  'setImmediate',
+  'performance',
+  'localStorage',
+  'sessionStorage',
+  'requestAnimationFrame',
+  'WeakRef'
+];
+
+/**
+ * The engine's `Symbol`: only the well-known symbols the language itself reads. Making one, or
+ * asking the registry for one, throws.
+ */
+function engineSymbol() {
+  const refuse = () => {
+    throw new TypeError("The app's engine cannot make a Symbol");
+  };
+  return Object.assign(refuse, {
+    iterator: Symbol.iterator,
+    asyncIterator: Symbol.asyncIterator,
+    toPrimitive: Symbol.toPrimitive,
+    toStringTag: Symbol.toStringTag
+  });
+}
+
+const GLOBALS = [
+  'require',
+  'module',
+  'exports',
+  'task',
+  'console',
+  'setTimeout',
+  'clearTimeout',
+  'setInterval',
+  'clearInterval',
+  'Symbol',
+  ...MISSING
+];
+let compiled;
+
+/** The entry script as a function of the globals the app gives it, compiled once. */
+function entry() {
+  compiled ??= new Function(...GLOBALS, built(readManifest().entry));
+  return compiled;
+}
+
+/** Polls `read` until it returns something truthy, failing after 5 seconds. */
+export async function until(read, what = 'condition') {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const value = read();
+    if (value) return value;
+    await sleep(5);
+  }
+  throw new Error(`Timed out waiting for ${what}`);
+}
+
+/** Lets the promises and zero-delay timers under way settle. */
+export async function settle(rounds = 5) {
+  for (let round = 0; round < rounds; round++) await sleep(0);
+}
+
+/**
+ * The failure a handler throws to answer a request with an error body, as the server answers an
+ * RPC error: `{ type, message, data }` with an error status.
+ */
+export function failure(type, message = type, data = undefined, status = 400) {
+  return Object.assign(new Error(message), { failure: { type, message, data }, status });
+}
+
+/** What the host answers for an RPC on a server that runs no server half of the plugin. */
+export function rpcUnavailable() {
+  return failure('rpc.unavailable', 'RPC is unavailable', undefined, 404);
+}
+
+/** A signal as the app's: `Fire` calls the connected callbacks in order and moves `Version`. */
+function createSignal(onFire) {
+  const connected = new Set();
+  let version = 0;
+  const signal = {
+    Connect(callback) {
+      const entry = { callback };
+      connected.add(entry);
+      return {
+        get Connected() {
+          return connected.has(entry);
+        },
+        Disconnect: () => void connected.delete(entry)
+      };
+    },
+    Once(callback) {
+      const connection = signal.Connect((...args) => {
+        connection.Disconnect();
+        callback(...args);
+      });
+      return connection;
+    },
+    Wait: () =>
+      new Promise((resolve) => {
+        signal.Once((...args) => resolve(args.length > 1 ? args : args[0]));
+      }),
+    Fire(...args) {
+      version++;
+      // A copy: a callback may disconnect itself or another one.
+      for (const entry of [...connected]) if (connected.has(entry)) entry.callback(...args);
+      onFire?.();
+    },
+    Version: () => version,
+    /** How many callbacks are connected, for tests of what a surface leaves behind. */
+    connections: () => connected.size
+  };
+  return signal;
+}
+
+/** One node a builder of `@opencode/ui` returned. */
+export class Node {
+  /**
+   * @param kind The builder's name, such as `row` or `text`.
+   * @param props The props of every props object the builder took, merged.
+   * @param children The child nodes.
+   * @param value The builder's leading value: a text's content, an icon's name, a rich text's
+   *   items.
+   */
+  constructor(kind, props, children, value) {
+    this.kind = kind;
+    this.props = props;
+    this.children = children;
+    this.value = value;
+  }
+}
+
+/**
+ * The fake `@opencode/ui`. Every builder returns a {@link Node} from its arguments: plain
+ * objects merge into the props, an array holds the children, a node is a child (a fallback), and
+ * a leading string or number is the value. `lists` keeps each virtual list's rows by its key, so
+ * rows are built again only when the list's `version` or a row's own version changed, as the app
+ * does.
+ */
+function createUi(lists) {
+  /** A child as a node: text for a string or a number, nothing for an empty value. */
+  const child = (item) =>
+    item instanceof Node
+      ? [item]
+      : typeof item === 'string' || typeof item === 'number'
+        ? [new Node('text', {}, [], item)]
+        : [];
+  /** The node of a builder call. */
+  const build = (kind, args) => {
+    const props = {};
+    const children = [];
+    let value;
+    args.forEach((arg, index) => {
+      if (Array.isArray(arg)) {
+        if (kind === 'rich' && index === 0) value = arg;
+        else children.push(...arg.flatMap(child));
+      } else if (arg instanceof Node) children.push(arg);
+      else if (typeof arg === 'object' && arg !== null) Object.assign(props, arg);
+      else if (index === 0 && (typeof arg === 'string' || typeof arg === 'number')) value = arg;
+    });
+    if (kind === 'virtualList') children.push(...rows(props));
+    return new Node(kind, props, children, value);
+  };
+  /** A virtual list's rows, from the last render when their versions still hold. */
+  const rows = (props) => {
+    const key = props.key ?? '';
+    const known = lists.get(key);
+    const fresh = known !== undefined && known.version === props.version;
+    const built = [];
+    for (let index = 0; index < props.count; index++) {
+      const version = props.rowVersions?.[index];
+      const rowKey = props.rowKey?.(index) ?? String(index);
+      const kept = fresh ? known.rows.get(rowKey) : undefined;
+      const row =
+        kept !== undefined && kept.version === version
+          ? kept
+          : { version, node: props.renderRow(index) };
+      built.push([rowKey, row]);
+    }
+    lists.set(key, { version: props.version, rows: new Map(built) });
+    return built.flatMap(([, row]) => child(row.node));
+  };
+  const each = new Map();
+  const special = {
+    hex: (color) => {
+      if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(color)) {
+        throw new Error(`ui.hex takes #rrggbb or #rrggbbaa, not ${color}`);
+      }
+      return color.toLowerCase();
+    },
+    each: (items, key, version, build) =>
+      items.map((item, index) => {
+        const id = typeof key === 'function' ? key(item, index) : item[key];
+        const at = typeof version === 'function' ? version(item, index) : item[version];
+        const known = each.get(id);
+        if (known !== undefined && known.version === at) return known.node;
+        const node = build(item, index);
+        each.set(id, { version: at, node });
+        return node;
+      })
+  };
+  return new Proxy(special, {
+    get: (target, name) =>
+      name in target || typeof name !== 'string' ? target[name] : (...args) => build(name, args)
+  });
+}
+
+/** The routes a test did not answer that every window call needs, so no test repeats them. */
+const DEFAULT_HTTP = {
+  // A listed plugin: the window's RPC does not wait for a cold Location.
+  'GET /api/plugin': () => ({ data: [{ id: PLUGIN_ID, features: { server: true, rpc: true } }] }),
+  // Every directory resolves.
+  'GET /api/location': (request) => ({ directory: request.directory ?? '/' })
+};
+
+/** Whether a route pattern such as `GET /api/session/:id` takes a request; its `:name` parts. */
+function matchRoute(pattern, method, path) {
+  const [verb, route] = pattern.split(' ');
+  if (verb !== method) return undefined;
+  const wanted = route.split('/');
+  const given = path.split('/');
+  if (wanted.length !== given.length) return undefined;
+  const params = {};
+  for (let index = 0; index < wanted.length; index++) {
+    if (wanted[index].startsWith(':')) {
+      params[wanted[index].slice(1)] = decodeURIComponent(given[index]);
+    } else if (wanted[index] !== given[index]) return undefined;
+  }
+  return params;
+}
+
+/**
+ * A fake OpenCode Desktop window for the built window half.
+ *
+ * `options`:
+ * - `options`: the plugin's options from `opencode.json`, which the window gets as `ctx.options`.
+ * - `servers`: the listed servers (`{ key, name, state, isLocal }`); the app's own by default.
+ * - `sessions`: the sessions the app knows (`Session` of the app's API; `serverId` defaults to
+ *   the app's own server, `busy` to false).
+ * - `routed`: the id of the session the window shows, which gets a tab.
+ * - `tabs`: the ids of the other sessions with a tab.
+ * - `http`: answers to `Server.RequestAsync` by route, such as `'GET /api/session/:id'`. A
+ *   handler gets `{ method, path, query, params, body, server, directory, timeout }` and returns
+ *   the JSON body (undefined answers 204), or throws {@link failure}.
+ * - `rpc`: answers to the server plugin's RPC by method; a handler gets `(input, request)`.
+ *   `false` answers every method as a server without the server half does.
+ * - `stores`: the stored values of the plugin's stores, by name.
+ * - `dark`: the color scheme renders see. Defaults to true.
+ * - `links`: decides what `Links.Open` answers, as a pane that takes the link would.
+ * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
+ *   as dismissed.
+ *
+ * A request or an RPC without a handler answers an error and is listed in `unhandled`. Everything
+ * the window does is recorded: `requests` (HTTP and RPC, in order), `opened` (`Tabs.Open`
+ * specs), `closed` (tab ids), `external` (URLs the system browser got), `linked` (`Links.Open`
+ * links), `copied`, `toasts`, `asked` (the `Dialog.*Async` questions), `layout` (panel calls) and
+ * `redraws` (how often a signal of the window asked for one).
+ */
+export function createApp(options = {}) {
+  const manifest = readManifest();
+  const catalog = JSON.parse(built('locales/en.json'));
+  const servers = options.servers ?? [
+    { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true }
+  ];
+  const sessions = new Map();
+  const tabs = [];
+  const panels = new Map();
+  const stores = new Map();
+  const memory = new Map();
+  const contributions = [];
+  const memos = new Map();
+  const lists = new Map();
+  const timers = new Set();
+  const events = [];
+  const abort = new AbortController();
+  let routed;
+  let dialog;
+  let disposed = false;
+
+  const app = {
+    manifest,
+    requests: [],
+    unhandled: [],
+    opened: [],
+    closed: [],
+    external: [],
+    linked: [],
+    copied: [],
+    toasts: [],
+    asked: [],
+    layout: [],
+    replies: options.replies ?? [],
+    redraws: 0,
+    dark: options.dark ?? true,
+    http: { ...options.http },
+    rpc: options.rpc === false ? false : { ...options.rpc }
+  };
+
+  /** The key sessions and panel states are kept under: sessions are unique per server only. */
+  const sessionKey = (server, id) => `${server}\n${id}`;
+  /** A session by id, on a server when one is named. */
+  const findSession = (id, server) => {
+    if (server !== undefined) return sessions.get(sessionKey(server, id));
+    for (const session of sessions.values()) if (session.id === id) return session;
+    return undefined;
+  };
+  /** The tab of a session, if it has one. */
+  const tabOf = (id) => tabs.find((tab) => tab.sessionId === id);
+  /** Adds a tab for a session the app knows. */
+  const addTab = (session) => {
+    const tab = {
+      id: `tab-${session.serverId}-${session.id}`,
+      kind: 'session',
+      title: session.title,
+      server: session.serverId,
+      directory: session.directory,
+      sessionId: session.id,
+      active: false
+    };
+    tabs.push(tab);
+    return tab;
+  };
+
+  // Timers the window starts end with it, and never keep the test process alive.
+  const track = (start, stop) => ({
+    start: (callback, ms, ...args) => {
+      const handle = start(
+        (...given) => {
+          if (start === setTimeout) timers.delete(handle);
+          if (!disposed) callback(...given);
+        },
+        ms,
+        ...args
+      );
+      handle.unref();
+      timers.add(handle);
+      return handle;
+    },
+    stop: (handle) => {
+      timers.delete(handle);
+      stop(handle);
+    }
+  });
+  const timeout = track(setTimeout, clearTimeout);
+  const interval = track(setInterval, clearInterval);
+
+  const task = {
+    signal: abort.signal,
+    spawn: (callback, ...args) => timeout.start(() => callback(...args), 0),
+    defer: (callback, ...args) => timeout.start(() => callback(...args), 0),
+    delay: (seconds, callback, ...args) => timeout.start(() => callback(...args), seconds * 1000),
+    wait: (seconds = 0) => sleep(seconds * 1000).then(() => seconds),
+    cancel: (handle) => timeout.stop(handle)
+  };
+
+  /** A signal of the app's, which redraws nothing by itself. */
+  const appSignal = () => createSignal();
+  /** A signal the window made, whose `Fire` asks for a redraw. */
+  const windowSignal = () =>
+    createSignal(() => {
+      app.redraws++;
+    });
+
+  const Sessions = {
+    Get: (id, server) => findSession(id, server) ?? null,
+    List: (filter = {}) =>
+      [...sessions.values()].filter(
+        (session) =>
+          (filter.server === '*' || session.serverId === (filter.server ?? LOCAL)) &&
+          (filter.directory === undefined || session.directory === filter.directory)
+      ),
+    Routed: () => routed ?? null,
+    Open: () => tabs.flatMap((tab) => findSession(tab.sessionId, tab.server) ?? []),
+    SetOwner: () => {},
+    Changed: appSignal(),
+    RoutedChanged: appSignal()
+  };
+
+  const Tabs = {
+    List: () => tabs.map((tab) => ({ ...tab })),
+    Open(spec = {}) {
+      app.opened.push({ ...spec });
+      const session =
+        spec.sessionId === undefined ? undefined : findSession(spec.sessionId, spec.server);
+      if (session === undefined) return null;
+      const tab = tabOf(session.id) ?? addTab(session);
+      Tabs.Changed.Fire();
+      if (spec.focus !== false) app.route(session.id, session.serverId);
+      return tab.id;
+    },
+    Focus(id) {
+      const tab = tabs.find((item) => item.id === id);
+      if (tab?.sessionId !== undefined) app.route(tab.sessionId, tab.server);
+    },
+    Close(id) {
+      const index = tabs.findIndex((tab) => tab.id === id);
+      if (index === -1) return;
+      app.closed.push(id);
+      const [tab] = tabs.splice(index, 1);
+      Tabs.Changed.Fire();
+      if (routed?.id === tab.sessionId) app.route(undefined);
+    },
+    Move: () => {},
+    Changed: appSignal()
+  };
+
+  /** A panel's state in a session; a panel no test opened is listed, as a pinned tab is. */
+  const panelState = (panelId, sessionId = routed?.id) =>
+    panels.get(`${panelId}\n${sessionId}`) ?? 'listed';
+  /** Records a panel call and sets the panel's state in its session. */
+  const setPanel = (call, panelId, given = {}, state) => {
+    const sessionId = given.sessionId ?? routed?.id;
+    app.layout.push({ call, panelId, ...given });
+    panels.set(`${panelId}\n${sessionId}`, state);
+  };
+  const Layout = {
+    OpenPanel: (panelId, given) =>
+      setPanel('open', panelId, given, given?.background === true ? 'listed' : 'visible'),
+    TogglePanel: (panelId, given) =>
+      setPanel(
+        'toggle',
+        panelId,
+        given,
+        panelState(panelId, given?.sessionId) === 'visible' ? 'closed' : 'visible'
+      ),
+    ClosePanel: (panelId, given) => setPanel('close', panelId, given, 'closed'),
+    // The region hides; the tab stays the selected one of its strip.
+    HidePanel: (panelId, given) => setPanel('hide', panelId, given, 'selected'),
+    PanelState: panelState,
+    Narrow: () => false,
+    RegionOpen: (sessionId) =>
+      [...panels].some(([key, state]) => key.endsWith(`\n${sessionId}`) && state === 'visible'),
+    OpenSettings: (pageId) => void app.layout.push({ call: 'settings', pageId }),
+    OpenProject: (serverKey, title) => void app.layout.push({ call: 'project', serverKey, title }),
+    NewDraft: (directory, prompt) => void app.layout.push({ call: 'draft', directory, prompt }),
+    OpenDraft: (spec) => void app.layout.push({ call: 'draft', ...spec })
+  };
+
+  /** Answers a `Dialog.*Async` question from `replies`, or as dismissed. */
+  const ask = (kind, spec, dismissed) => {
+    app.asked.push({ kind, ...spec });
+    return Promise.resolve(app.replies.length > 0 ? app.replies.shift() : dismissed);
+  };
+  const Dialog = {
+    Open(id, data) {
+      const spec = live('dialog').find((item) => item.spec.id === id);
+      if (spec === undefined) throw new Error(`Dialog.Open: the window added no dialog ${id}`);
+      // A dialog opens as a new surface: nothing of its last one is kept.
+      memos.delete(spec);
+      dialog = { id, data, contribution: spec };
+    },
+    Close() {
+      const open = dialog;
+      dialog = undefined;
+      open?.contribution.spec.onDismiss?.();
+    },
+    IsOpen: (id) => dialog?.id === id,
+    AnyOpen: () => dialog !== undefined,
+    ConfirmAsync: (spec) => ask('confirm', spec, false),
+    AlertAsync: (spec) => ask('alert', spec, undefined),
+    PromptAsync: (spec) => ask('prompt', spec, null),
+    SelectAsync: (spec) => ask('select', spec, null)
+  };
+
+  /** Whether the manifest lets the window send a request that changes something. */
+  const mayWrite = (...capabilities) =>
+    capabilities.some((capability) => manifest.capabilities.includes(capability));
+  /** The app's answer for a handler's outcome. */
+  const respond = async (run) => {
+    try {
+      const body = await run();
+      return body === undefined
+        ? { ok: true, status: 204, text: '' }
+        : { ok: true, status: 200, json: structuredClone(body), text: JSON.stringify(body) };
+    } catch (error) {
+      if (error?.failure === undefined) throw error;
+      return {
+        ok: false,
+        status: error.status,
+        json: structuredClone(error.failure),
+        text: JSON.stringify(error.failure),
+        error: error.message
+      };
+    }
+  };
+  /** The answer when no handler takes a request, which the test lists in `unhandled`. */
+  const unhandled = (what) => {
+    app.unhandled.push(what);
+    return {
+      ok: false,
+      status: 501,
+      json: { type: 'harness.unhandled', message: `The fake app has no answer for ${what}` },
+      text: '',
+      error: `The fake app has no answer for ${what}`
+    };
+  };
+  /** The answer when the manifest lacks the capability a request needs. */
+  const refused = (what) => ({
+    ok: false,
+    status: 0,
+    text: '',
+    error: `${what} needs a capability the manifest does not declare`
+  });
+
+  const Server = {
+    async RequestAsync(method, url, body, given = {}) {
+      const [path, search = ''] = url.split('?');
+      const query = Object.fromEntries(
+        search
+          .split('&')
+          .filter(Boolean)
+          .map((pair) => pair.split('=').map((part) => decodeURIComponent(part)))
+      );
+      const request = {
+        kind: 'http',
+        method,
+        path,
+        query,
+        body: body === undefined ? undefined : structuredClone(body),
+        server: given.server ?? LOCAL,
+        directory: given.directory,
+        timeout: given.timeout
+      };
+      app.requests.push(request);
+      await sleep(0);
+      if (method !== 'GET' && method !== 'HEAD' && !mayWrite('server-write')) {
+        return refused(`${method} ${path}`);
+      }
+      for (const routes of [app.http, DEFAULT_HTTP]) {
+        for (const [pattern, handler] of Object.entries(routes)) {
+          const params = matchRoute(pattern, method, path);
+          if (params !== undefined) return respond(() => handler({ ...request, params }));
+        }
+      }
+      return unhandled(`${method} ${path}`);
+    },
+    async RpcAsync(rpcId, method, input, given = {}) {
+      const request = {
+        kind: 'rpc',
+        rpcId,
+        method,
+        input: input === undefined ? undefined : structuredClone(input),
+        server: given.server ?? LOCAL,
+        directory: given.directory,
+        timeout: given.timeout
+      };
+      app.requests.push(request);
+      await sleep(0);
+      if (!mayWrite('server-write', 'server-rpc')) return refused(`rpc ${method}`);
+      if (app.rpc === false || rpcId !== PLUGIN_ID) {
+        return respond(() => {
+          throw rpcUnavailable();
+        });
+      }
+      const handler = app.rpc[method];
+      if (handler === undefined) return unhandled(`rpc ${method}`);
+      return respond(async () => {
+        const output = await handler(request.input, request);
+        // The server answers `{}` for a method that returns nothing.
+        return output === undefined ? {} : { output };
+      });
+    },
+    OnEvent(prefix, given = {}) {
+      const signal = appSignal();
+      events.push({ prefix, allServers: given.allServers === true, signal });
+      return signal;
+    },
+    EncodeUri: (text) => encodeURIComponent(text),
+    Version: () => '2.6.4',
+    IsLocal: () => true,
+    IsLive: () => true,
+    CanWrite: () => true,
+    Invalidate: () => {},
+    Connected: appSignal()
+  };
+
+  const Servers = {
+    List: () =>
+      servers.map((server) => ({
+        name: server.key,
+        state: 'ready',
+        isLocal: server.key === LOCAL,
+        current: server.key === (routed?.serverId ?? LOCAL),
+        ...server
+      })),
+    Current: () => routed?.serverId ?? LOCAL,
+    Health: () => null,
+    Connect: () => {},
+    Endpoint: () => null,
+    Changed: appSignal()
+  };
+
+  /** A message of the built English catalog, as `I18n.T` reads one. */
+  const translate = (key, args = {}) => {
+    const plural =
+      typeof args.count === 'number' ? `${key}.${args.count === 1 ? 'one' : 'other'}` : undefined;
+    const message =
+      (plural === undefined ? undefined : catalog[plural]) ??
+      (plural === undefined ? undefined : catalog[`${key}.other`]) ??
+      catalog[key];
+    if (message === undefined) throw new Error(`The built catalog has no message ${key}`);
+    return message.replace(/\{\{(\w+)\}\}/g, (_, name) => String(args[name] ?? ''));
+  };
+  const relative = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+  const DATE_STYLES = {
+    time: { hour: 'numeric', minute: '2-digit' },
+    monthDay: { month: 'short', day: 'numeric' },
+    monthDayYear: { month: 'short', day: 'numeric', year: 'numeric' },
+    dateTime: { dateStyle: 'medium', timeStyle: 'short' },
+    monthDayTime: { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+    monthDayYearTime: {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }
+  };
+  const I18n = {
+    T: translate,
+    Has: (key) => key in catalog,
+    Locale: () => ({ id: 'en', tag: 'en-US', name: 'English', direction: 'ltr' }),
+    Direction: () => 'ltr',
+    Plural: (count) => (count === 1 ? 'one' : 'other'),
+    Number: (value, format = {}) =>
+      new Intl.NumberFormat('en-US', {
+        style: format.style ?? 'decimal',
+        notation: format.notation ?? 'standard',
+        ...(format.style === 'currency' ? { currency: format.currency ?? 'USD' } : {}),
+        maximumFractionDigits:
+          format.maxFraction ??
+          (format.notation === 'compact' || format.style === 'percent'
+            ? 0
+            : format.style === 'currency'
+              ? 2
+              : 3)
+      }).format(value),
+    Date: (ms, style) => {
+      const format = DATE_STYLES[style];
+      if (format === undefined) throw new Error(`The fake I18n.Date has no style ${style}`);
+      return new Intl.DateTimeFormat('en-US', format).format(ms);
+    },
+    RelativeTime: (value, unit) => relative.format(value, unit),
+    RelativeDay: (days) => ({ 0: 'today', '-1': 'yesterday', 1: 'tomorrow' })[days] ?? null,
+    List: (items) => new Intl.ListFormat('en', { type: 'conjunction' }).format(items),
+    Changed: appSignal()
+  };
+
+  /** A stored value: a copy goes in and a copy comes out, as through the app's storage. */
+  const storeValue = (values, name, fallback) => {
+    let value = values.get(name);
+    if (value === undefined) {
+      value = { current: structuredClone(fallback), version: 0, Changed: appSignal() };
+      values.set(name, value);
+    }
+    const held = value;
+    return {
+      Get: () => structuredClone(held.current),
+      Set(next) {
+        held.current = structuredClone(next);
+        held.version++;
+        held.Changed.Fire(structuredClone(next));
+      },
+      Version: () => held.version,
+      Changed: held.Changed
+    };
+  };
+  for (const [name, current] of Object.entries(options.stores ?? {})) {
+    stores.set(name, { current: structuredClone(current), version: 0, Changed: appSignal() });
+  }
+  const Store = {
+    Value(name, fallback) {
+      if (!manifest.stores.some((store) => store.name === name && store.scope === 'global')) {
+        throw new Error(`Store.Value: the manifest declares no global store ${name}`);
+      }
+      return storeValue(stores, name, fallback);
+    },
+    Memory: (name, initial) => storeValue(memory, name, initial)
+  };
+
+  let ids = 0;
+  const services = {
+    Sessions,
+    Tabs,
+    Layout,
+    Dialog,
+    Server,
+    Servers,
+    I18n,
+    Store,
+    Links: {
+      Open(link) {
+        const handled = options.links?.(link) ?? false;
+        app.linked.push({ ...link, handled });
+        return handled;
+      },
+      Exists: () => false
+    },
+    System: {
+      CopyText: (text) => void app.copied.push(text),
+      OpenExternal: (url) => void app.external.push(url),
+      Now: () => Date.now(),
+      RandomId: () => `id-${++ids}`,
+      UtcOffset: () => 0
+    },
+    Toast: {
+      Show: (spec) => void app.toasts.push({ ...spec }),
+      Info: (title, description) => void app.toasts.push({ variant: 'info', title, description }),
+      Success: (title, description) =>
+        void app.toasts.push({ variant: 'success', title, description }),
+      Error: (title, description) => void app.toasts.push({ variant: 'error', title, description })
+    }
+  };
+  /** Fails with the name of what a fake lacks, instead of an undefined call somewhere later. */
+  const strict = (what, target) =>
+    new Proxy(target, {
+      get(object, name) {
+        if (name in object || typeof name !== 'string' || name === 'then') return object[name];
+        throw new Error(`The fake app has no ${what}.${name}; add it to test/gui/harness.mjs`);
+      }
+    });
+  for (const name of Object.keys(services)) services[name] = strict(name, services[name]);
+
+  /** Records a contribution of the window, whose id must be its kind's only one. */
+  const add = (kind) => (spec) => {
+    if (live(kind).some((item) => item.spec.id === spec.id)) {
+      throw new Error(`The window added the ${kind} ${spec.id} twice`);
+    }
+    const contribution = { kind, spec, withdrawn: false };
+    contributions.push(contribution);
+    return {
+      Withdraw: () => {
+        contribution.withdrawn = true;
+      },
+      Refresh: () => {}
+    };
+  };
+  /** The contributions of a kind the window has not withdrawn. */
+  const live = (kind) => contributions.filter((item) => item.kind === kind && !item.withdrawn);
+  /** One contribution by kind and id. */
+  const one = (kind, id) => {
+    const found = live(kind).find((item) => item.spec.id === id);
+    if (found === undefined) throw new Error(`The window added no ${kind} ${id}`);
+    return found;
+  };
+
+  const editors = [];
+  const ctx = strict('ctx', {
+    id: manifest.id,
+    half: 'window',
+    contract: manifest.contract,
+    options: structuredClone(options.options ?? {}),
+    services: strict('services', services),
+    GetService: (name) => strict('services', services)[name],
+    CreateSignal: windowSignal,
+    CreateEditor(initial = '') {
+      let text = initial;
+      let version = 0;
+      let focused = false;
+      const editor = {
+        Text: () => text,
+        SetText(next) {
+          if (next === text) return;
+          text = next;
+          version++;
+          editor.Changed.Fire(text);
+        },
+        Version: () => version,
+        Focus() {
+          focused = true;
+          editor.FocusChanged.Fire(true);
+        },
+        Blur() {
+          focused = false;
+          editor.FocusChanged.Fire(false);
+        },
+        Focused: () => focused,
+        SelectAll: () => {},
+        Changed: windowSignal(),
+        Submitted: windowSignal(),
+        FocusChanged: windowSignal(),
+        KeyPressed: windowSignal()
+      };
+      editors.push(editor);
+      return editor;
+    },
+    BindHotState: () => {},
+    AddCommand: add('command'),
+    AddPanel: add('panel'),
+    AddMenuItem: add('menuItem'),
+    AddComposerPill: add('pill'),
+    AddSlot: add('slot'),
+    AddDialog: add('dialog'),
+    AddPopover: add('popover'),
+    AddSetting: add('setting'),
+    Disposing: appSignal()
+  });
+
+  /**
+   * Renders one contribution: its memos keep what they built while their version holds, and a
+   * memo key used twice in one render fails, as the app tells them apart by key only.
+   */
+  const render = (contribution, run) => {
+    let cache = memos.get(contribution);
+    if (cache === undefined) {
+      cache = new Map();
+      memos.set(contribution, cache);
+    }
+    const seen = new Set();
+    const view = {
+      dark: app.dark,
+      reducedMotion: false,
+      Memo(key, version, build) {
+        if (seen.has(key)) throw new Error(`view.Memo: the key ${key} is used twice in a render`);
+        seen.add(key);
+        const known = cache.get(key);
+        if (known !== undefined && known.version === version) return known.node;
+        const node = build() ?? null;
+        cache.set(key, { version, node });
+        return node;
+      },
+      Handler: (callback) => callback
+    };
+    return run(view) ?? null;
+  };
+
+  Object.assign(app, {
+    ctx,
+    services,
+    /** Runs the window's setup. Call it once, after the first sessions are in. */
+    start() {
+      const module = { exports: {} };
+      const provided = {
+        '@opencode/ui': createUi(lists),
+        '@opencode/plugin': {
+          contract: manifest.contract,
+          defineWindow: (setup) => ({ half: 'window', setup }),
+          defineApp: (setup) => ({ half: 'app', setup })
+        }
+      };
+      const require = (name) => {
+        if (name in provided) return provided[name];
+        throw new Error(`The window requires ${name}, which the app does not provide`);
+      };
+      const given = {
+        require,
+        module,
+        exports: module.exports,
+        task,
+        console,
+        setTimeout: timeout.start,
+        clearTimeout: timeout.stop,
+        setInterval: interval.start,
+        clearInterval: interval.stop,
+        Symbol: engineSymbol()
+      };
+      entry()(...GLOBALS.map((name) => given[name]));
+      const half = module.exports;
+      if (half?.half !== 'window') throw new Error('init.js must export plugin.defineWindow(...)');
+      half.setup(ctx);
+      return app;
+    },
+    /** Ends the window as a reload or a close does: `Disposing` fires and its timers stop. */
+    dispose() {
+      if (disposed) return;
+      ctx.Disposing.Fire('unload');
+      disposed = true;
+      abort.abort();
+      for (const handle of timers) {
+        clearTimeout(handle);
+        clearInterval(handle);
+      }
+      timers.clear();
+    },
+    /** How many timers the window has under way. */
+    timers: () => timers.size,
+    /** Adds a session or replaces the app's copy of one, and tells the window. */
+    setSession(session) {
+      const next = { serverId: LOCAL, busy: false, version: 0, messagesVersion: 0, cost: 0 };
+      const known = findSession(session.id, session.serverId ?? LOCAL);
+      Object.assign(next, known, session);
+      next.version = (known?.version ?? 0) + 1;
+      sessions.set(sessionKey(next.serverId, next.id), next);
+      if (routed?.id === next.id && routed.serverId === next.serverId) routed = next;
+      Sessions.Changed.Fire(next);
+      return next;
+    },
+    /** Forgets a session, as the app does once its server deleted it. */
+    removeSession(id, server = LOCAL) {
+      sessions.delete(sessionKey(server, id));
+    },
+    /** Shows a session in the window, in a tab of its own, or none (Home). */
+    route(id, server) {
+      const session = id === undefined ? undefined : findSession(id, server);
+      if (id !== undefined && session === undefined) {
+        throw new Error(`route: the app knows no session ${id}`);
+      }
+      if (session !== undefined && tabOf(session.id) === undefined) {
+        addTab(session);
+        Tabs.Changed.Fire();
+      }
+      for (const tab of tabs) tab.active = tab.sessionId === session?.id;
+      routed = session;
+      Sessions.RoutedChanged.Fire(session);
+    },
+    /** Opens a tab for a session without showing it. */
+    openTab(id, server) {
+      const session = findSession(id, server);
+      if (session === undefined) throw new Error(`openTab: the app knows no session ${id}`);
+      if (tabOf(id) === undefined) addTab(session);
+      Tabs.Changed.Fire();
+    },
+    /** Closes a session's tab, as the user does. */
+    closeTab(id) {
+      const tab = tabOf(id);
+      if (tab !== undefined) Tabs.Close(tab.id);
+    },
+    /** Sets a panel's state in a session, as the user's own clicks would. */
+    setPanelState(panelId, sessionId, state) {
+      panels.set(`${panelId}\n${sessionId}`, state);
+    },
+    /** Delivers a server event to the window's feeds that listen for it. */
+    emit(type, data, server = LOCAL) {
+      const current = routed?.serverId ?? LOCAL;
+      for (const feed of events) {
+        if (!type.startsWith(feed.prefix)) continue;
+        if (!feed.allServers && server !== current) continue;
+        feed.signal.Fire({ type, data: structuredClone(data), serverId: server });
+      }
+    },
+    /** The stored value of one of the plugin's stores, as the app holds it. */
+    stored: (name) => structuredClone(stores.get(name)?.current),
+    /** Every contribution of a kind: `command`, `panel`, `slot`, `dialog`, `pill`, `menuItem`. */
+    added: (kind) => live(kind).map((item) => item.spec),
+    /** The nodes the window draws in a slot, under one `slot` node. */
+    slot(at, props = {}) {
+      const nodes = live('slot')
+        .filter((item) => item.spec.at === at)
+        .sort((a, b) => (a.spec.order ?? 0) - (b.spec.order ?? 0))
+        .flatMap((item) => render(item, (view) => item.spec.render(view, props)) ?? []);
+      return new Node('slot', { at }, nodes);
+    },
+    /** A panel's content for a session, the routed one by default. */
+    panel(id, props = {}) {
+      const item = one('panel', id);
+      const session = findSession(props.sessionId ?? routed?.id);
+      const given = {
+        sessionId: session?.id ?? '',
+        directory: session?.directory ?? '',
+        active: true,
+        placement: 'side',
+        width: item.spec.width ?? 360,
+        height: 800,
+        ...props
+      };
+      return render(item, (view) => item.spec.render(view, given));
+    },
+    /** The tabs a panel lists in a session's strip. */
+    panelTabs(id, sessionId = routed?.id ?? '') {
+      return one('panel', id).spec.list?.(sessionId, []) ?? [];
+    },
+    /** The open dialog: its id, its data and what it draws. Undefined when none is open. */
+    dialog() {
+      if (dialog === undefined) return undefined;
+      const { contribution, id, data } = dialog;
+      return {
+        id,
+        data,
+        spec: contribution.spec,
+        node: render(contribution, (view) => contribution.spec.render(view, { data }))
+      };
+    },
+    /** A composer pill for a session: what `show` answers, and its menu's nodes. */
+    pill(id, props = {}) {
+      const item = one('pill', id);
+      const session = findSession(props.sessionId ?? routed?.id);
+      const given = {
+        sessionId: session?.id ?? '',
+        directory: session?.directory ?? '',
+        ...props
+      };
+      return {
+        view: item.spec.show(given) ?? null,
+        menu: () =>
+          item.spec.renderMenu === undefined
+            ? null
+            : render(item, (view) => item.spec.renderMenu(view, given)),
+        run: () => item.spec.run?.(given)
+      };
+    },
+    /** Runs a command as its key or the palette does, unless it is disabled. */
+    run(id, input) {
+      const { spec } = one('command', id);
+      const enabled = typeof spec.enabled === 'function' ? spec.enabled() : spec.enabled;
+      if (enabled === false) return false;
+      return spec.run(input);
+    },
+    /** The editors the window made, in order. */
+    editors: () => editors
+  });
+
+  for (const session of options.sessions ?? []) app.setSession(session);
+  for (const id of options.tabs ?? []) addTab(findSession(id));
+  if (options.routed !== undefined) app.route(options.routed);
+  return app;
+}
+
+/** Every node under `root`, itself included, parents first. */
+export function nodes(root) {
+  if (root === null || root === undefined) return [];
+  const found = [];
+  const walk = (node) => {
+    found.push(node);
+    for (const child of node.children) walk(child);
+  };
+  walk(root);
+  return found;
+}
+
+/** The text of a rich text's items. */
+function richText(items) {
+  return items
+    .map((item) =>
+      typeof item === 'string' || typeof item === 'number' ? String(item) : (item?.text ?? '')
+    )
+    .join('');
+}
+
+/** What a node shows as text itself, without its children: a text's content, a button's text. */
+export function ownText(node) {
+  if (node.kind === 'rich') return richText(node.value ?? []);
+  if (node.kind === 'text' || node.kind === 'shimmer') return String(node.value ?? '');
+  return typeof node.props.text === 'string' ? node.props.text : undefined;
+}
+
+/** Every text drawn under `root`, in order. */
+export function texts(root) {
+  return nodes(root).flatMap((node) => ownText(node) ?? []);
+}
+
+/** The texts drawn under `root`, joined by spaces, for a line that reads as one. */
+export function line(root) {
+  return texts(root).join(' ');
+}
+
+/** The names of the icons drawn under `root`, in order. */
+export function icons(root) {
+  return nodes(root).flatMap((node) =>
+    node.kind === 'icon'
+      ? [node.value]
+      : typeof node.props.icon === 'string'
+        ? [node.props.icon]
+        : []
+  );
+}
+
+/** Every node under `root` that `matches`: a predicate, or props a node must have. */
+export function all(root, matches) {
+  const test =
+    typeof matches === 'function'
+      ? matches
+      : (node) => Object.entries(matches).every(([name, value]) => node.props[name] === value);
+  return nodes(root).filter(test);
+}
+
+/** The one node under `root` that `matches`; fails when there is none or more than one. */
+export function find(root, matches) {
+  const found = all(root, matches);
+  if (found.length !== 1) {
+    throw new Error(
+      `Expected one node for ${typeof matches === 'function' ? 'the predicate' : JSON.stringify(matches)}, found ${found.length} in:\n${describe(root)}`
+    );
+  }
+  return found[0];
+}
+
+/** The node the user reads as `label`: its accessible name. */
+export function byLabel(root, label) {
+  return find(root, (node) => node.props.label === label);
+}
+
+/** The node with a key. */
+export function byKey(root, key) {
+  return find(root, { key });
+}
+
+/**
+ * Sends a node the event of one of its handlers, as the app does: `press(node)` for a click,
+ * `fire(node, 'onChange', { value })` for the others.
+ */
+export function fire(node, handler, event = {}) {
+  const callback = node.props[handler];
+  if (typeof callback !== 'function') {
+    throw new Error(`The ${node.kind} node has no ${handler}:\n${describe(node)}`);
+  }
+  const kind = handler.slice(2).toLowerCase();
+  return callback({
+    kind,
+    ...(node.props.key === undefined ? {} : { key: node.props.key }),
+    ...event
+  });
+}
+
+/** Clicks a node, with the modifier keys in `event` held. */
+export function press(node, event = {}) {
+  return fire(node, 'onPress', event);
+}
+
+/** A node tree as indented text, for a failure message or a look while writing a test. */
+export function describe(root, depth = 0) {
+  if (root === null || root === undefined) return '(nothing)';
+  const pad = '  '.repeat(depth);
+  const props = ['key', 'role', 'label', 'help', 'color', 'selected', 'disabled']
+    .filter((name) => root.props[name] !== undefined)
+    .map((name) => `${name}=${JSON.stringify(root.props[name])}`);
+  const handlers = Object.keys(root.props).filter(
+    (name) => name.startsWith('on') && typeof root.props[name] === 'function'
+  );
+  const text = ownText(root);
+  const head = [
+    root.kind,
+    ...(root.kind === 'icon' ? [String(root.value)] : []),
+    ...(text === undefined ? [] : [JSON.stringify(text)]),
+    ...props,
+    ...handlers
+  ].join(' ');
+  return [`${pad}${head}`, ...root.children.map((child) => describe(child, depth + 1))].join('\n');
+}
