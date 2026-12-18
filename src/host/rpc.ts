@@ -30,7 +30,7 @@ const loaded = new WeakMap<RpcHost, Map<string, Promise<void>>>();
  * 2.2.7 the host answers a call on a cold Location with `rpc.unavailable` instead of waiting
  * (packages/server/src/handlers/rpc.ts:8), and a Location starts cold the first time anything
  * asks it, such as the sidebar of a session in another project. A Location lists no plugins until
- * its first activation is done (packages/core/src/plugin.ts:48), so a non-empty list means the
+ * its first activation is done (packages/core/src/plugin.ts:40 at v2.6.4), so a non-empty list means the
  * server plugin, when installed, has registered its handlers. Without the server plugin the call
  * still fails once the list is in, so the TUI degrades as before.
  */

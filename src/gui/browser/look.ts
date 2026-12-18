@@ -1,7 +1,7 @@
 import { ui } from '../kit/host.js';
 
 // The browser's few colors no semantic token holds, each the value of the old GUI's style sheet
-// (src/gui/browser/browser.css before the native port) in the dark and the light theme, and the
+// (src/gui/browser/browser.css of plugin 0.14.1) in the dark and the light theme, and the
 // parts it drew that the app's components draw another way: the title's gradient and the key
 // chips of the footer.
 
@@ -90,7 +90,9 @@ const KEY_NAMES: Record<'macos' | 'other', Record<string, string>> = {
 /**
  * A chord as the old footer's key chips drew it: one chip per key on the app's layer-03, 14
  * points tall with 2-point corners, the key in 11-point medium muted capitals, "ENTER" spelled out.
- * `ui.keybind` draws the app's newer chips and takes no style.
+ * `ui.keybind` draws the app's newer chips and takes no style. The side tab's chips
+ * (`keyChips` in src/gui/side/shelf.ts) match a different old look, 12-point keys as the app names
+ * them instead of small capitals, and take the app's binding labels rather than chords.
  */
 export function keyChips(chord: string, platform: string): UiNode {
   const names = KEY_NAMES[platform === 'macos' ? 'macos' : 'other'];

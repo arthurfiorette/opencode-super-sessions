@@ -12,10 +12,10 @@ import type { SuperSessions } from '../rpc.js';
 
 /**
  * The package export the app loads as the plugin's window half. It must resolve to a file named
- * `plugin.toml` inside the package (`guiEntrypoint` in packages/plugin/src/host.ts), and the
- * server then lists the plugin with `features.gui` (packages/core/src/plugin/module.ts:176). An
- * export that resolves to a `.cjs` file, the format before 2.6, is ignored with a warning
- * (module.ts:196-201).
+ * `plugin.toml` inside the package (`classifyGui` in packages/plugin/src/host.ts:133-144), and
+ * the server then lists the plugin with `features.gui` (packages/core/src/plugin/module.ts:181).
+ * An export that resolves to a `.cjs` file, the format before 2.6, is ignored with a warning
+ * (module.ts:199-204).
  */
 export const GUI_EXPORT = './gui-experimental';
 
@@ -26,7 +26,7 @@ export function shipsGui(plugin: Pick<PluginInfo, 'features'>): boolean {
 
 /**
  * The plugin folder the server hands the app for a plugin's window half: the directory of the
- * manifest, by its real path (module.ts:203-212). The app reads the manifest, the scripts, the
+ * manifest, by its real path (module.ts:206-214). The app reads the manifest, the scripts, the
  * catalogs and the icons from it.
  */
 export function guiFolder(bundle: Pick<PluginGuiBundle, 'directory'>): string {
@@ -36,7 +36,7 @@ export function guiFolder(bundle: Pick<PluginGuiBundle, 'directory'>): string {
 /**
  * The options the window half gets as `ctx.options`: the ones the user gave the plugin in
  * `opencode.json`, as written, before any default of the server half's schema
- * (module.ts:228-239).
+ * (module.ts:239-249).
  */
 export function guiOptions(bundle: Pick<PluginGuiBundle, 'options'>): Record<string, unknown> {
   return bundle.options;
@@ -167,7 +167,11 @@ const OPENCODE_PROJECT_IDS = new Set([
   '4b0ea68d7af9a6031a7ffda7ad66e0cb83315750'
 ]);
 
-/** The icon the app shows for the OpenCode repository. */
+/**
+ * The icon the app shows for the OpenCode repository, opencode.ai's favicon. The app carries its
+ * drawing inline (packages/desktop/crates/opencode-kit/src/model/mod.rs:142-144); the window
+ * loads it from the site, and shows the letter while offline.
+ */
 const OPENCODE_FAVICON = 'https://opencode.ai/favicon.svg';
 
 /**
@@ -246,7 +250,7 @@ export interface HostRequestOptions {
 export interface HostServer {
   /**
    * Sends a request with a JSON body. A method other than GET or HEAD needs the `server-write`
-   * capability (packages/desktop/apps/desktop/src/plugin_host/services/net/mod.rs:176).
+   * capability (packages/desktop/apps/desktop/src/plugin_host/services/net/mod.rs:178-179).
    */
   RequestAsync<T = unknown>(
     method: string,

@@ -17,12 +17,3 @@ export const colorsSchema = z.strictObject({
 });
 
 export type StateColors = z.output<typeof colorsSchema>;
-
-/**
- * The `colors` option as the Desktop GUI gets it, unparsed from the plugin's options. A value
- * that does not parse counts as no override: the server plugin already warns about it.
- */
-export function parseColors(value: unknown): StateColors {
-  const parsed = colorsSchema.safeParse(value ?? {});
-  return parsed.success ? parsed.data : {};
-}

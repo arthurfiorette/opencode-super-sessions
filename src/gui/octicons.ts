@@ -117,7 +117,7 @@ export function octiconFile(name: OcticonName): `octicon-${OcticonName}` {
 /**
  * The name a window node or an icon field of the app takes for an octicon: qualified with the
  * plugin's id. The app looks a bare name up among the icons of the plugin whose render runs,
- * and it builds a `ui.virtualList`'s rows outside that render, so a bare name there drew its
+ * and it builds a `ui.virtualList`'s rows outside that render, so a bare name there draws its
  * fallback glyph (packages/desktop/crates/opencode-plugin-runtime/src/ui_nodes.rs:93-95 at
  * v2.6.4). A qualified name resolves wherever it is drawn (icons.rs:731-745).
  */

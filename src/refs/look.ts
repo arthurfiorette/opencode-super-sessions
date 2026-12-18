@@ -5,8 +5,8 @@ export type { StateColors } from './colors.js';
 
 // How a ref looks, decided once for every surface: the TUI draws these decisions with Nerd Font
 // glyphs and theme colors (`src/page/icons.ts`, `src/page/checks.ts`, `src/page/row.ts`), and the
-// Desktop GUI with octicons and CSS (`src/gui/ref-view.tsx`). No UI or Node.js import, so the GUI
-// bundle can load it.
+// Desktop GUI with octicons and node colors (`src/gui/ref-view.ts`). No UI or Node.js import, so
+// the GUI bundle can load it.
 
 /** A glyph a ref, its review or its checks draw, named after what it stands for. */
 export type LookIcon =

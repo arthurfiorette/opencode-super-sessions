@@ -63,7 +63,6 @@
   "devDependencies": {
     "@arthurfiorette/biomejs-config": "^2.0.1",
     "@biomejs/biome": "^2.6.9",
-    "@happy-dom/global-registrator": "^21.0.4",
     "@opencode/sdk": "2.6.4",
     "@opentui/core": "0.9.18",
     "@opentui/solid": "0.9.18",
@@ -72,8 +71,7 @@
     "solid-js": "1.9.20",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0",
-    "vite-plugin-solid": "^2.11.17"
+    "vite": "^8.4.0"
   },
   "peerDependencies": {
     "@opentui/core": ">=0.9.4",

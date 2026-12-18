@@ -53,8 +53,6 @@ export interface MachinesTarget {
 export interface Machines {
   /** Every listed server: the app's own first, then other local ones, then the rest. */
   servers(): readonly Machine[];
-  /** Every listed server's model, in {@link servers} order, each made on first use. */
-  models(): readonly BrowserModel[];
   /** The model of a server by its key, if the app lists it. */
   model(key: string | undefined): BrowserModel | undefined;
   /** The model of a server by its key if something made it already; never makes one. */
@@ -155,12 +153,6 @@ export function createMachines(win: Win, pick: MachinePick): Machines {
     changed.Fire();
   });
 
-  /**
-   * The model of every listed server, connected or not. Read only by views, so no model and none
-   * of its event listeners exist before the first use.
-   */
-  const all = () => servers.map((machine) => modelFor(machine.key));
-
   let picked = pick;
   // Counts the views that went away. A view that stays syncs and searches again, since the one
   // that left may have listed or searched for something else.
@@ -174,7 +166,6 @@ export function createMachines(win: Win, pick: MachinePick): Machines {
 
   return {
     servers: () => servers,
-    models: all,
     model: byKey,
     made: (key) => models.get(key),
     listed(current, routedServer) {

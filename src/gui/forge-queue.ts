@@ -13,12 +13,10 @@ export const CALL_TIMEOUT = 30;
 /** Runs forge-bound calls one at a time per server, in call order. */
 export interface ForgeQueue {
   /**
-   * Runs `task` once the calls before it on `server` (a server's key) finished. A `signal` that
-   * aborts while the task waits takes it out of the line at once and rejects with the signal's
-   * reason. Once {@link CALL_TIMEOUT} passed, the next call starts whether or not the task
-   * settled.
+   * Runs `task` once the calls before it on `server` (a server's key) finished. Once
+   * {@link CALL_TIMEOUT} passed, the next call starts whether or not the task settled.
    */
-  run<T>(server: string, task: () => Promise<T>, signal?: AbortSignal): Promise<T>;
+  run<T>(server: string, task: () => Promise<T>): Promise<T>;
 }
 
 /** One server's line: whether a call holds it, and the calls waiting, oldest first. */
@@ -41,7 +39,7 @@ export function createForgeQueue(): ForgeQueue {
   };
 
   return {
-    run(server, task, signal) {
+    run(server, task) {
       let line = lines.get(server);
       if (line === undefined) {
         line = { busy: false, waiting: [] };
@@ -49,18 +47,8 @@ export function createForgeQueue(): ForgeQueue {
       }
       const own = line;
       return new Promise((resolve, reject) => {
-        if (signal?.aborted) {
-          reject(signal.reason);
-          return;
-        }
-        const leave = () => {
-          const index = own.waiting.indexOf(start);
-          if (index === -1) return;
-          own.waiting.splice(index, 1);
-          reject(signal?.reason);
-        };
+        /** Runs the task while it holds the line. */
         const start = () => {
-          signal?.removeEventListener('abort', leave);
           let held = true;
           /** Hands the line on, once. */
           const release = () => {
@@ -73,7 +61,6 @@ export function createForgeQueue(): ForgeQueue {
           const timer = setTimeout(release, CALL_TIMEOUT * 1000);
           task().then(resolve, reject).finally(release);
         };
-        signal?.addEventListener('abort', leave, { once: true });
         own.waiting.push(start);
         advance(own);
       });

@@ -4,7 +4,7 @@ import { en } from './src/gui/en.js';
 import { OCTICON_NAMES, octiconFile, octiconSvg } from './src/gui/octicons.js';
 
 // The OpenCode Desktop plugin (`./gui-experimental`): a plugin folder in dist/gui, which the
-// server half's host reads and hands to the app (packages/core/src/plugin/module.ts:186 at
+// server half's host reads and hands to the app (packages/core/src/plugin/module.ts:181-183 at
 // v2.6.4). The app runs CommonJS in its own engine with no node_modules, so src/gui bundles into
 // one init.js that keeps only the modules the app provides external. Beside it go the manifest,
 // the English catalog and the octicons, the only other files the app reads from the folder.

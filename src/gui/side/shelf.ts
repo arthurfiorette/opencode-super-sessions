@@ -395,7 +395,8 @@ const MODIFIERS: Record<'mac' | 'other', Record<string, string>> = {
 /**
  * A key binding such as `alt+1` as the old key chips drew it: one 14-point chip per key on the
  * third layer, in muted text, macOS modifiers as their symbols. The app's `ui.keybind` draws
- * larger, lighter chips and takes no style.
+ * larger, lighter chips and takes no style. The browser footer's chips (src/gui/browser/look.ts)
+ * are a different look, the old footer's small capitals.
  */
 export function keyChips(binding: string, mac: boolean): UiNode {
   const names = MODIFIERS[mac ? 'mac' : 'other'];

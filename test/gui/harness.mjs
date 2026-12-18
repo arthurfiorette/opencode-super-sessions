@@ -455,7 +455,9 @@ export function createApp(options = {}) {
     });
 
   const Sessions = {
-    Get: (id, server) => findSession(id, server) ?? null,
+    // Without a server the app reads its active one only (plugin_host/services/session.rs:51-60
+    // at v2.6.4).
+    Get: (id, server) => findSession(id, server || (routed?.serverId ?? LOCAL)) ?? null,
     List: (filter = {}) =>
       [...sessions.values()].filter(
         (session) =>
@@ -594,7 +596,12 @@ export function createApp(options = {}) {
         ? { ok: true, status: 204, text: '' }
         : { ok: true, status: 200, json: structuredClone(body), text: JSON.stringify(body) };
     } catch (error) {
-      if (error?.failure === undefined) throw error;
+      // The app's requests never reject: a handler that broke answers as a failing server
+      // does, and the test sees it in `unhandled`.
+      if (error?.failure === undefined) {
+        app.unhandled.push(`handler threw: ${error?.message ?? error}`);
+        return { ok: false, status: 500, text: '', error: String(error?.message ?? error) };
+      }
       return {
         ok: false,
         status: error.status,
@@ -1081,7 +1088,9 @@ export function createApp(options = {}) {
       }
       for (const tab of tabs) tab.active = tab.sessionId === session?.id;
       routed = session;
-      Sessions.RoutedChanged.Fire(session);
+      // Nothing routed fires null (`routed_changed_payload`, plugin_host/services/watch.rs:257-260
+      // at v2.6.4).
+      Sessions.RoutedChanged.Fire(session ?? null);
     },
     /** Opens a tab for a session without showing it. */
     openTab(id, server) {

@@ -11,7 +11,6 @@ export const browserEn = {
   'browser.search.failed': 'The search failed. The list shows title matches only.',
   'browser.new': 'New session from the search',
   'browser.new.copied': 'Search copied. Paste it in the new session.',
-  'browser.new.copyFailed': 'Could not copy the search to the new session.',
   'browser.new.failed': 'Could not open a new session.',
   'browser.location': '{{project}} · {{machine}}',
   'browser.picker': 'Project',
