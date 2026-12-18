@@ -74,6 +74,7 @@ export function addStatus(win: Win, refs: RefsStore, side: SideControls): void {
     }
   });
 
+  /** What the pill and its menu draw from for a composer's session; none without a target. */
   const pillInput = (props: ComposerPillProps): PillInput | undefined => {
     const target = targetOf(win, props);
     if (target === undefined) return undefined;

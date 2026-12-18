@@ -135,6 +135,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   /** The last list's number; see {@link Showing.list}. */
   let lists = 0;
 
+  /** Asks the app to draw the browser again. */
   const redraw = () => changed.Fire();
 
   /** Ends the showing: its forge calls stop, and the next open starts over. */

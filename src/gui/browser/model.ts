@@ -442,6 +442,7 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
     return info === undefined ? undefined : wholeProject(sessionScope(info));
   };
 
+  /** Lists `next`, loading again when stale or forced; see {@link BrowserModel.sync}. */
   const sync = async (next: ListTarget, force = false): Promise<void> => {
     target = next;
     const token = ++syncToken;

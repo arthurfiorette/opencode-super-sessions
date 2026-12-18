@@ -54,6 +54,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
     });
   };
 
+  /** The section's height in points: none without a pin. */
   const height = () =>
     pins.shown().length === 0
       ? 0

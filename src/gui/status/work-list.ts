@@ -102,6 +102,7 @@ export function createWorkList(win: Win, refs: RefsStore): WorkList {
   let hovered: string | undefined;
   let hoverVersion = 0;
   const hoverChanged = win.ctx.CreateSignal<[]>();
+  /** Follows the pointer onto a link or off it, redrawing only when the hovered link changed. */
   const hover = (key: string, entered: boolean) => {
     const next = entered ? key : hovered === key ? undefined : hovered;
     if (next === hovered) return;
@@ -169,6 +170,7 @@ function workList(
   state: RefsState | undefined
 ): UiNode {
   const { win, scope } = draw;
+  /** The line the list shows in place of its items. */
   const note = (key: 'refs.none' | 'refs.unavailable' | 'refs.error' | 'refs.empty') =>
     ui.text(win.t(key), { key: `${scope}:note`, size: TEXT, color: 'text-muted', wrap: true });
   const children: UiNode[] = [];
@@ -341,6 +343,7 @@ function checksBlock(
   failed: readonly PullCheck[]
 ): UiNode {
   const { win, view } = draw;
+  /** A press handler that opens `url`, in the session's browser pane with Shift. */
   const open = (url: string) => view.Handler((event) => openUrl(win, url, target.sessionID, event));
   const text = { size: TEXT, lineHeight: LINE, color: 'text-chrome' } as const;
   const rows: UiNode[] = failed.slice(0, FAILED_SHOWN).map((check, index) => {
@@ -405,6 +408,7 @@ function itemNode(
 ): UiNode {
   const { actions, view, win } = draw;
   if (actions !== undefined) {
+    /** One of the item's hover buttons. */
     const button = (name: string, icon: IconName, label: string, run: UiHandler) =>
       glyphButton(view, `${key}:${name}`, icon, label, BUTTON, run);
     children.push(

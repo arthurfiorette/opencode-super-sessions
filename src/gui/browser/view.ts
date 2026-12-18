@@ -441,6 +441,7 @@ export function createBrowserView(
     }
   }, REFRESH_INTERVAL);
 
+  /** The listed machines whose server runs no server plugin, in the machines' order. */
   const missingOn = () => {
     const keys = new Set(derive().missingOn);
     return machines.servers().filter((machine) => keys.has(machine.key));

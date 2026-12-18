@@ -146,6 +146,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
     if (Popover.IsOpen(PICKER_POPOVER)) Popover.Close();
   };
 
+  /** Picks a project, or All for undefined, unless already picked; see {@link Picker.pick}. */
   const pick = (project: ProjectEntry | undefined) => {
     if ((project?.key ?? ALL_KEY) === projects.pickedKey()) return;
     machines.select(project === undefined ? { type: 'all' } : project.pick);
@@ -218,6 +219,7 @@ export function createPicker(win: Win, deps: PickerDeps): Picker {
     })
   ];
 
+  /** Opens the card on the projects step, the current pick active, with an empty search. */
   const open = () => {
     if (disposed) return;
     projects.want();

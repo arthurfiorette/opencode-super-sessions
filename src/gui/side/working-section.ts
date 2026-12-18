@@ -44,6 +44,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
     return built.entries;
   };
 
+  /** The section's height in points, with its note line when no session needs the user. */
   const height = () => shelfHeight(prefs.collapsed('working'), entries().length, true);
 
   return {

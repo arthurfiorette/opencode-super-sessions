@@ -116,6 +116,7 @@ export function createRefsStore(
      * waits on the forge, so it takes its turn in the window's {@link ForgeQueue}.
      */
     const call = async (method: 'refs' | 'refresh') => {
+      /** The call itself, with the forge's longer timeout for a `refresh`. */
       const ask = () =>
         win.rpc.call(
           method,
