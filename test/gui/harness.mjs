@@ -304,6 +304,12 @@ function matchRoute(pattern, method, path) {
  * - `links`: decides what `Links.Open` answers, as a pane that takes the link would.
  * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
  *   as dismissed.
+ * - `fakeTimers`: timers the window starts with a delay, and every interval, wait for
+ *   `app.advance(ms)` instead of real time, so a test of a debounce or a heartbeat never sleeps.
+ *   Zero-delay ones (`task.defer`, `task.spawn`) still run on their own, and `Date.now` is real.
+ *
+ * `servers` entries may carry `health` (`ServerHealth`, or null for no check yet), which
+ * `Servers.Health` answers. `app.setServers(list)` replaces the list and fires `Servers.Changed`.
  *
  * A request or an RPC without a handler answers an error and is listed in `unhandled`. Everything
  * the window does is recorded: `requests` (HTTP and RPC, in order), `opened` (`Tabs.Open`
@@ -314,7 +320,7 @@ function matchRoute(pattern, method, path) {
 export function createApp(options = {}) {
   const manifest = readManifest();
   const catalog = JSON.parse(built('locales/en.json'));
-  const servers = options.servers ?? [
+  let servers = options.servers ?? [
     { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true }
   ];
   const sessions = new Map();
@@ -376,9 +382,31 @@ export function createApp(options = {}) {
     return tab;
   };
 
+  // Timers with a delay under fake timers: each waits in `due` until `advance` reaches it.
+  const due = new Map();
+  let clock = 0;
+  let dueIds = 0;
+  /** A delayed timer under fake timers; `every` repeats it. */
+  const fake =
+    (every) =>
+    (callback, ms = 0, ...args) => {
+      const handle = { id: ++dueIds };
+      due.set(handle, {
+        at: clock + Math.max(0, ms),
+        every: every ? Math.max(1, ms) : undefined,
+        callback,
+        args
+      });
+      return handle;
+    };
+
   // Timers the window starts end with it, and never keep the test process alive.
   const track = (start, stop) => ({
     start: (callback, ms, ...args) => {
+      // Zero-delay timeouts (task.defer, task.spawn) still run on their own.
+      if (options.fakeTimers && (start === setInterval || (ms ?? 0) > 0)) {
+        return fake(start === setInterval)(callback, ms, ...args);
+      }
       const handle = start(
         (...given) => {
           if (start === setTimeout) timers.delete(handle);
@@ -392,6 +420,7 @@ export function createApp(options = {}) {
       return handle;
     },
     stop: (handle) => {
+      if (due.delete(handle)) return;
       timers.delete(handle);
       stop(handle);
     }
@@ -631,7 +660,7 @@ export function createApp(options = {}) {
 
   const Servers = {
     List: () =>
-      servers.map((server) => ({
+      servers.map(({ health: _health, ...server }) => ({
         name: server.key,
         state: 'ready',
         isLocal: server.key === LOCAL,
@@ -639,7 +668,10 @@ export function createApp(options = {}) {
         ...server
       })),
     Current: () => routed?.serverId ?? LOCAL,
-    Health: () => null,
+    Health: (key) => {
+      const health = servers.find((server) => server.key === key)?.health;
+      return health === undefined || health === null ? null : { ...health };
+    },
     Connect: () => {},
     Endpoint: () => null,
     Changed: appSignal()
@@ -926,9 +958,34 @@ export function createApp(options = {}) {
         clearInterval(handle);
       }
       timers.clear();
+      due.clear();
     },
     /** How many timers the window has under way. */
-    timers: () => timers.size,
+    timers: () => timers.size + due.size,
+    /**
+     * Under `fakeTimers`, moves the window's clock by `ms` and runs every delayed timer that
+     * falls due on the way, in time order, including ones those timers start. `Date.now` does
+     * not move.
+     */
+    advance(ms) {
+      if (!options.fakeTimers) throw new Error('advance needs createApp({ fakeTimers: true })');
+      const until = clock + ms;
+      for (;;) {
+        let next;
+        for (const [handle, timer] of due) {
+          if (timer.at <= until && (next === undefined || timer.at < next[1].at)) {
+            next = [handle, timer];
+          }
+        }
+        if (next === undefined || disposed) break;
+        const [handle, timer] = next;
+        clock = timer.at;
+        if (timer.every === undefined) due.delete(handle);
+        else timer.at += timer.every;
+        timer.callback(...timer.args);
+      }
+      clock = until;
+    },
     /** Adds a session or replaces the app's copy of one, and tells the window. */
     setSession(session) {
       const next = { serverId: LOCAL, busy: false, version: 0, messagesVersion: 0, cost: 0 };
@@ -939,6 +996,11 @@ export function createApp(options = {}) {
       if (routed?.id === next.id && routed.serverId === next.serverId) routed = next;
       Sessions.Changed.Fire(next);
       return next;
+    },
+    /** Replaces the listed servers, as a connection or a health check changing them does. */
+    setServers(list) {
+      servers = list;
+      Servers.Changed.Fire();
     },
     /** Forgets a session, as the app does once its server deleted it. */
     removeSession(id, server = LOCAL) {
