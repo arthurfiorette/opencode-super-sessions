@@ -214,6 +214,16 @@ export function closePillMenu(popover: { Close(): void }): void {
   popover.Close();
 }
 
+/**
+ * Whether a `ui.virtualList` row may draw a `ui.image`. It may not: the app builds a list's rows
+ * outside the plugin's render, where `ui.image` throws "draws only while a plugin renders"
+ * (`node`, packages/desktop/apps/desktop/src/plugin_host/services/images.rs:398, reading
+ * `rendering`, packages/desktop/crates/opencode-plugin-runtime/src/ui_nodes.rs:88 at v2.6.4), and
+ * the row draws that error in place of its content. Not checked against a host, since only the
+ * desktop app runs a window half.
+ */
+export const ROW_IMAGES = false;
+
 /** A project's icon as the server stores it (`ProjectIcon` of the HTTP API). */
 export interface ProjectIconInfo {
   readonly url?: string | undefined;

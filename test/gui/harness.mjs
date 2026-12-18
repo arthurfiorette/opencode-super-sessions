@@ -200,8 +200,17 @@ function createUi(lists) {
       : typeof item === 'string' || typeof item === 'number'
         ? [new Node('text', {}, [], item)]
         : [];
+  // How deep in virtual list rows the builders run. The app builds a list's rows outside the
+  // plugin's render, where the nodes that act for their plugin refuse to draw
+  // (packages/desktop/apps/desktop/src/plugin_host/services/images.rs:398, services/video.rs:308,
+  // ui/shader.rs:43 and ui/surface.rs:211 at v2.6.4).
+  let inRow = 0;
+  const RENDER_ONLY = new Set(['image', 'video', 'shader', 'surface']);
   /** The node of a builder call. */
   const build = (kind, args) => {
+    if (inRow > 0 && RENDER_ONLY.has(kind)) {
+      throw new Error(`ui.${kind}: ui.${kind} draws only while a plugin renders`);
+    }
     const props = {};
     const children = [];
     let value;
@@ -226,10 +235,15 @@ function createUi(lists) {
       const version = props.rowVersions?.[index];
       const rowKey = props.rowKey?.(index) ?? String(index);
       const kept = fresh ? known.rows.get(rowKey) : undefined;
-      const row =
-        kept !== undefined && kept.version === version
-          ? kept
-          : { version, node: props.renderRow(index) };
+      let row = kept !== undefined && kept.version === version ? kept : undefined;
+      if (row === undefined) {
+        inRow++;
+        try {
+          row = { version, node: props.renderRow(index) };
+        } finally {
+          inRow--;
+        }
+      }
       built.push([rowKey, row]);
     }
     lists.set(key, { version: props.version, rows: new Map(built) });

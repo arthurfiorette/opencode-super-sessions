@@ -14,12 +14,17 @@ import { ui } from '../kit/host.js';
  */
 const GRAY = ['#737373', '#5c5c5c'] as const;
 
-/** A project's avatar, `size` points square, named by the project for screen readers. */
-export function projectAvatar(key: string, look: ProjectLook, size = 16): UiNode {
+/**
+ * A project's avatar, `size` points square, named by the project for screen readers. `images`
+ * false draws the letter of a project that has an image, for where the app takes none
+ * (`ROW_IMAGES` in src/host/gui.ts).
+ */
+export function projectAvatar(key: string, look: ProjectLook, size = 16, images = true): UiNode {
   const radius = size / 4;
+  const image = images ? look.image : undefined;
   const tile = ui.row(
     {
-      key: look.image === undefined ? key : `${key}:letter`,
+      key: image === undefined ? key : `${key}:letter`,
       role: 'img',
       label: look.name,
       w: size,
@@ -42,14 +47,14 @@ export function projectAvatar(key: string, look: ProjectLook, size = 16): UiNode
       })
     ]
   );
-  if (look.image === undefined) return tile;
+  if (image === undefined) return tile;
   // The letter takes the image's place when the image does not load.
   return ui.image(
     {
       key,
       role: 'img',
       label: look.name,
-      src: look.image,
+      src: image,
       w: size,
       h: size,
       radius,

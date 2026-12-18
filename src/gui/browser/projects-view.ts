@@ -1,4 +1,5 @@
 import type { SessionInfo } from '@opencode/client';
+import { ROW_IMAGES } from '../../host/gui.js';
 import { activityTime } from '../../host/session-info.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
@@ -118,7 +119,7 @@ export function projectRow(win: Win, view: View, input: ProjectRowInput): UiNode
   const { project } = input;
   const active = win.t('browser.projects.active', { count: project.active });
   const head: UiNode[] = [
-    projectAvatar('avatar', project.look),
+    projectAvatar('avatar', project.look, 16, ROW_IMAGES),
     ui.row({ key: 'text', gap: 6, align: 'center', grow: 1, shrink: true, minW: 0 }, [
       // The name keeps its width, up to a cap, and the folder gives way first. A text does not
       // hold its width in a row of its own, so a box around it does.

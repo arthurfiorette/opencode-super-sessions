@@ -359,8 +359,8 @@ test('a row draws its project as the project list names it, once the list answer
   await until(() => tile() === 'Gadgets', 'the project name from the list');
 });
 
-// The favicon came from opencode.ai, so an offline window drew the OpenCode project's letter.
-test('a row of the OpenCode repository draws the favicon the window carries, as the app does', async () => {
+// The app refuses an image in a list row and draws its error where the row was.
+test('a row of a project with an image draws its letter, and the picker draws the image', async () => {
   const opencode = '4b0ea68d7af9a6031a7ffda7ad66e0cb83315750';
   start({
     http: {
@@ -373,10 +373,15 @@ test('a row of the OpenCode repository draws the favicon the window carries, as 
     }
   });
   await openBrowser();
-  const image = () =>
-    find(byKey(row('ses_busy'), 'project'), (node) => node.kind === 'image')?.props.src;
-  await until(() => image() !== undefined, 'the project image');
-  assert.match(image(), /^data:image\/svg\+xml;utf8,<svg /);
+  const image = (root) =>
+    root === undefined ? undefined : all(root, (node) => node.kind === 'image')[0]?.props.src;
+  const tile = () => byKey(row('ses_busy'), 'project');
+  await until(() => tile().props.label === 'opencode', 'the project name from the list');
+  assert.equal(image(tile()), undefined);
+
+  key('alt+p');
+  await until(() => image(app.popover()?.node) !== undefined, 'the picker with the project');
+  assert.match(image(app.popover().node), /^data:image\/svg\+xml;utf8,<svg /);
 });
 
 test('with no server connected the list says so, and fills once one connects', async () => {

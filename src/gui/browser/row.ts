@@ -1,5 +1,5 @@
 import type { SessionInfo } from '@opencode/client';
-import type { ProjectLook } from '../../host/gui.js';
+import { type ProjectLook, ROW_IMAGES } from '../../host/gui.js';
 import { activityTime } from '../../host/session-info.js';
 import type { PullRow } from '../../page/state.js';
 import { refKey, refNumber } from '../../refs/keys.js';
@@ -450,7 +450,7 @@ export function sessionRow(win: Win, view: View, input: SessionRowInput): UiNode
   const title = session.title || win.t('browser.untitled');
   const then = activityTime(session);
   const head: UiNode[] = [
-    projectAvatar('project', input.project, TILE),
+    projectAvatar('project', input.project, TILE, ROW_IMAGES),
     ui.row({ key: 'text', gap: 6, align: 'center', grow: 1, shrink: true, minW: 0 }, [
       ui.text(title, {
         key: 'title',
