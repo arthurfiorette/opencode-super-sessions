@@ -77,7 +77,8 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
         ]
   );
   if (more > 0) {
-    // What `+N` does, as its tooltip and accessible name say.
+    // What `+N` does, as its tooltip and accessible name say. The name alone carries the state:
+    // `selected` would also draw a fill, and `+N` reads as plain text until the pointer is on it.
     const label = win.t(input.workShown ? 'header.hideWork' : 'header.showWork', { count: more });
     children.push(
       ui.row(
@@ -91,7 +92,6 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
           align: 'center',
           hover: 'surface-hover',
           press: 'surface-press',
-          selected: input.workShown,
           cursor: 'pointer',
           hoverGroup: true,
           onPress: view.Handler(input.toggleWork)
@@ -100,7 +100,8 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
           ui.text(`+${more}`, {
             size: 12,
             color: 'text-muted',
-            hoverGroupColor: 'text-base',
+            // The old GUI's hover color, `--v2-text-text-base`: `text-base` is a grey at v2.6.4.
+            hoverGroupColor: 'text-chrome',
             tabular: true,
             noWrap: true
           })
