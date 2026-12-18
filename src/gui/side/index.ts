@@ -9,6 +9,7 @@ import { createPinnedSection } from './pinned-section.js';
 import { sidePrefs } from './prefs.js';
 import type { OpenSession } from './section.js';
 import { shelfCaps } from './shelf.js';
+import { createSideWidth, SIDE_WIDTH } from './width.js';
 import { createWorkSection } from './work.js';
 import { createWorkingSection } from './working-section.js';
 
@@ -17,9 +18,6 @@ import { createWorkingSection } from './working-section.js';
 
 /** The panel's id, and its one tab's instance. */
 const SIDE = 'sessions';
-
-/** The side region's width for the tab until the user drags it, in points. */
-const WIDTH = 360;
 
 /** What the session header and the pin keys read and do with the side tab. */
 export interface SideControls {
@@ -135,6 +133,7 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
 
   const work = createWorkSection(win, { refs: deps.refs });
   const prefs = sidePrefs(win);
+  const width = createSideWidth(win, prefs);
   const activity = createActivity(win, {
     machines: deps.machines,
     pins: deps.pins,
@@ -163,7 +162,8 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     id: SIDE,
     title: title(),
     icon: octicon('git-pull-request'),
-    width: WIDTH,
+    // What the app should open the region at; 2.6.4 ignores it, so the tab sets it (width.ts).
+    width: SIDE_WIDTH,
     first: true,
     // A session with no stored side selection, such as one opened from the app's sidebar,
     // selects this tab instead of the region's empty view.
@@ -176,6 +176,7 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     ],
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
+      width.fit(props);
       // Work takes the room the two shelves under it leave, each shelf at most its share of
       // the tab, and each scrolls on its own.
       const [pinnedCap, workingCap] = shelfCaps(props.height, [pinned.height(), working.height()]);

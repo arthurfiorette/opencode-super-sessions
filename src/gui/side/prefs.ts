@@ -9,6 +9,8 @@ export interface SidePrefs {
   workingCollapsed?: boolean;
   /** Whether the Pinned section is collapsed to its header. Absent expands it. */
   pinnedCollapsed?: boolean;
+  /** The side region's width the user last left the tab at, in points. Absent until then. */
+  width?: number;
 }
 
 /** A section whose collapsed state the store keeps. */
@@ -20,6 +22,10 @@ export interface SidePrefsStore {
   collapsed(shelf: ShelfName): boolean;
   /** Collapses or expands a section in every session and window, and keeps the choice. */
   setCollapsed(shelf: ShelfName, collapsed: boolean): void;
+  /** The width the user left the side region at while the tab showed, if they changed it. */
+  width(): number | undefined;
+  /** Keeps the width the user left the side region at. */
+  setWidth(width: number): void;
   /** Moves whenever the stored value changed. */
   version(): number;
 }
@@ -41,6 +47,13 @@ export function sidePrefs(win: Win): SidePrefsStore {
       if (collapsed) next[FIELDS[shelf]] = true;
       else delete next[FIELDS[shelf]];
       store.Set(next);
+    },
+    width() {
+      const width = store.Get().width;
+      return typeof width === 'number' && Number.isFinite(width) && width > 0 ? width : undefined;
+    },
+    setWidth(width) {
+      store.Set({ ...store.Get(), width: Math.round(width) });
     },
     version: () => store.Version()
   };
