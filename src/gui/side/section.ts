@@ -1,5 +1,3 @@
-import type { ShownPin } from '../pins.js';
-
 // What the side tab's sections share: each is made once in setup, keeps its own state there, and
 // draws on every render of the tab.
 
@@ -14,6 +12,3 @@ export interface Section {
 
 /** Opens a session from one of the tab's rows, keeping the tab on screen in it. */
 export type OpenSession = (target: { server: string; id: string }) => void;
-
-/** Opens a pin as a Working row opens its session. */
-export type OpenPin = (pin: ShownPin) => void;

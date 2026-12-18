@@ -301,8 +301,8 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   };
 
   /**
-   * Refetches the selected session's refs, branch pull requests and checkout past the caches, as
-   * F5 did, and the Work list's copy with them. Does nothing on a server without the plugin.
+   * Refetches the selected session's refs, branch pull requests and checkout past the caches, and
+   * the Work list's copy with them. Does nothing on a server without the plugin.
    */
   const reload = async (current: Showing) => {
     const session = selectedSession(current);

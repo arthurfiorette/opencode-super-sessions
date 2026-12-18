@@ -2,7 +2,7 @@ import type { SessionInfo } from '@opencode/client';
 import { type ProjectIconInfo, type ProjectLook, projectLook } from '../../host/gui.js';
 import { activityTime, isUnread } from '../../host/session-info.js';
 import type { Win } from '../kit/window.js';
-import type { Machine, MachinePick, Machines, Origin } from './machines.js';
+import type { MachinePick, Machines, Origin } from './machines.js';
 import type { BrowserModel } from './model.js';
 
 // The projects of every machine the browser lists, in one list: what the project picker and the
@@ -149,14 +149,10 @@ export function createProjectCatalogs(win: Win): ProjectCatalogs {
 
 /** The projects of one showing of the browser; see {@link createProjects}. */
 export interface Projects {
-  /** Moves whenever {@link entries}, {@link offline} or {@link routedKey} may have changed. */
+  /** Moves whenever {@link entries} or {@link pickedKey} may have changed. */
   version(): string;
   /** Every machine's projects in one list, newest activity first. */
   entries(): readonly ProjectEntry[];
-  /** The machines the app lists that are not connected, whose projects are missing. */
-  offline(): readonly Machine[];
-  /** The routed session's project's key, once its server's lists know the session. */
-  routedKey(): string | undefined;
   /** The picked project's key, {@link ALL_KEY} for All. */
   pickedKey(): string | undefined;
   /** The picked project's entry; undefined for All or before the lists know it. */
@@ -335,8 +331,6 @@ export function createProjects(
   return {
     version: () => derive().key,
     entries: () => derive().entries,
-    offline: () => machines.servers().filter((machine) => !machine.connected),
-    routedKey: () => derive().routed,
     pickedKey,
     picked() {
       const key = pickedKey();
