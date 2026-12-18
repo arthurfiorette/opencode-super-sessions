@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { all, createApp, LOCAL, press, settle, until } from './harness.mjs';
+import { all, createApp, failure, LOCAL, press, settle, until } from './harness.mjs';
 
 // The side tab's Pinned and Working sections, from the built window half: which sessions on
 // which machine need the user, where a pinned one lists, what a row opens, the collapsed state
@@ -256,6 +256,116 @@ test('the tab sets the side region to 360 points once per session, and never ove
   app.panel(SIDE);
   await settle();
   assert.deepEqual(app.resized, []);
+});
+
+test('viewing a session elsewhere takes its unread row out of Working without asking the server', async () => {
+  start();
+  show();
+  await until(() => rows('working').includes(`${LOCAL}/ses_unread`), 'the unread row');
+  await settle(10);
+  const before = sessionReads().length;
+
+  // Another client looked at it after its run ended.
+  app.emit('session.viewed', { sessionID: 'ses_unread', idle: NOW - HOUR / 2 });
+  assert.ok(!rows('working').includes(`${LOCAL}/ses_unread`));
+  assert.ok(rows('working').includes(`${LOCAL}/ses_run`));
+  await settle(10);
+  assert.deepEqual(sessionReads().slice(before), []);
+});
+
+// A failed read left the list's copy from before the run, so a finished session could drop out
+// of Working until another event came; asking again from a render would ask on every redraw.
+test('a failed read of a session is asked again at the next minute, not on every redraw', async () => {
+  let fail = true;
+  const done = info('ses_run', { ran: 0.5, idle: 0.1 });
+  start({
+    fakeTimers: true,
+    http: {
+      'GET /api/session': (request) => ({
+        data:
+          request.query.archived === 'true' ? [] : request.server === LOCAL ? LOCAL_SESSIONS : []
+      }),
+      'GET /api/session/:id': (request) => {
+        if (request.params.id !== 'ses_run') return { data: info(request.params.id) };
+        if (fail) throw failure('bad_gateway', 'Bad gateway', undefined, 502);
+        return { data: done };
+      },
+      'GET /api/project': () => []
+    }
+  });
+  show();
+  await until(() => rows('working').includes(`${LOCAL}/ses_run`), 'the running row');
+  await settle(10);
+  const first = sessionReads().length;
+  const runReads = () =>
+    sessionReads()
+      .slice(first)
+      .filter((path) => path.endsWith('/ses_run')).length;
+
+  app.setSession({ id: 'ses_run', busy: false, status: 'idle' });
+  app.emit('session.execution.succeeded', { sessionID: 'ses_run' });
+  app.panel(SIDE);
+  await until(() => runReads() === 1, 'the read after the run');
+  await settle(10);
+  for (let i = 0; i < 3; i++) app.panel(SIDE);
+  await settle(10);
+  assert.equal(runReads(), 1);
+
+  fail = false;
+  app.advance(60_000);
+  app.panel(SIDE);
+  await until(() => runReads() === 2, 'the read at the next minute');
+  // The finished, unread copy keeps it in Working.
+  await until(() => rows('working').includes(`${LOCAL}/ses_run`), 'the unread row');
+});
+
+// The events of a server that dropped are lost, so a copy read before it dropped can say a
+// session the user has since looked at is unread.
+test('a server that comes back gets its sessions read again', async () => {
+  const remote = [info('ses_far', { ran: 0.5, idle: 0.2 })];
+  start({
+    http: {
+      'GET /api/session': (request) => ({
+        data:
+          request.query.archived === 'true'
+            ? []
+            : request.server === LOCAL
+              ? LOCAL_SESSIONS
+              : remote
+      }),
+      'GET /api/session/:id': (request) => ({
+        data: (request.server === LOCAL ? LOCAL_SESSIONS : remote).find(
+          (session) => session.id === request.params.id
+        )
+      }),
+      'GET /api/project': () => []
+    }
+  });
+  show();
+  await until(() => rows('working').includes(`${REMOTE}/ses_far`), 'the running remote row');
+  await settle(10);
+  app.setSession({ id: 'ses_far', serverId: REMOTE, busy: false, status: 'idle' });
+  app.emit('session.execution.succeeded', { sessionID: 'ses_far' }, REMOTE);
+  app.panel(SIDE);
+  await until(
+    () => sessionReads().includes(`${REMOTE} /api/session/ses_far`),
+    'the read after the run'
+  );
+  await settle(10);
+  assert.ok(rows('working').includes(`${REMOTE}/ses_far`));
+
+  const servers = (healthy) => [
+    { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+    { key: REMOTE, name: 'Far box', state: 'ready', isLocal: false, health: { healthy } }
+  ];
+  app.setServers(servers(false));
+  await settle();
+  // Viewed in a terminal while the window could not hear it.
+  remote[0] = info('ses_far', { ran: 0.5, idle: 0.2, viewed: 0.1 });
+  app.setServers(servers(true));
+  app.panel(SIDE);
+  await until(() => !rows('working').includes(`${REMOTE}/ses_far`), 'the row to leave');
+  assert.ok(rows('working').includes(`${LOCAL}/ses_unread`));
 });
 
 test('while the tab is hidden a run that ends asks nothing, and the tab reads it once it shows', async () => {
