@@ -151,6 +151,43 @@ test('Working lists waiting, then running, then unread from the last day, on bot
   assert.deepEqual(app.stored('pins').pins, []);
 });
 
+// Splitting the app's label on `+` alone drew "Ctrl+K Ctrl+C" as three keys, one of them "K Ctrl".
+test('a pin bound to two strokes shows each stroke as its own keys, on Linux and on macOS', async () => {
+  const pinned = { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] };
+  const keys = () =>
+    all(row('pinned', `${LOCAL}/ses_unread`), { key: 'hint' })[0].children.map((stroke) =>
+      all(stroke, (node) => node.kind === 'text').map((t) => t.value)
+    );
+  for (const [platform, label, strokes] of [
+    [
+      'linux',
+      'Ctrl+K Ctrl+C',
+      [
+        ['Ctrl', 'K'],
+        ['Ctrl', 'C']
+      ]
+    ],
+    [
+      'macos',
+      '⌃K ⌃C',
+      [
+        ['⌃', 'K'],
+        ['⌃', 'C']
+      ]
+    ]
+  ]) {
+    start({
+      platform,
+      stores: { pins: pinned },
+      keybinds: { 'opencode-super-sessions.pin.open.1': label }
+    });
+    show();
+    await until(() => rows('pinned').length === 1, 'the pinned row');
+    assert.deepEqual(keys(), strokes, platform);
+    app.dispose();
+  }
+});
+
 test('a session routed without the tab gets it in its strip, and a tab on screen only as the fallback becomes the selection', async () => {
   start();
   app.setPanelState(SIDE, 'ses_unread', 'closed');
