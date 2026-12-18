@@ -49,7 +49,8 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
 
   return {
     height,
-    render(view, props, floor) {
+    fit: (cap) => Math.min(cap, height()),
+    render(view, props, size) {
       const list = entries();
       // The first show asks each machine for its sessions; later ones only what changed meanwhile.
       if (props.active) activity.wake();
@@ -63,7 +64,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
         props.sessionId,
         routed,
         Math.floor(Date.now() / 60_000),
-        Math.round(floor ?? -1),
+        size ?? -1,
         view.dark
       ].join(':');
       return view.Memo('side:working', version, () => {
@@ -99,6 +100,8 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
             count: list.length,
             collapsed,
             toggle: () => prefs.setCollapsed('working', !collapsed),
+            // Apart from Pinned above it in the same island; first in it without a pin.
+            ruled: pins.shown().length > 0,
             end: ui.button({
               key: 'side:working:all',
               text: win.t('side.working.all'),
@@ -112,7 +115,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
             : rows.length > 0
               ? rows
               : [shelfNote('side:working:none', win.t('side.working.none'))],
-          { floor, natural: height() }
+          { height: size, natural: height() }
         );
       });
     }

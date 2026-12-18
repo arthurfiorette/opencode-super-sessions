@@ -1,3 +1,4 @@
+import { ISLAND } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
@@ -179,31 +180,48 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
       width.fit(props);
-      // Work is as tall as what it lists, and only it gives way when the tab is too short. Under
-      // it the shelves keep at least their share of the tab (`shelfCaps`), grow into what Work
-      // leaves up to their whole height, each scrolling its own rows, and sit at the bottom when
-      // everything fits, as the old grid laid them out.
-      const [pinnedFloor = 0, workingFloor = 0] = shelfCaps(props.height, [
-        pinned.height(),
-        working.height()
-      ]);
+      // Two islands as the app draws the chat's and the region's: Work in the region's own card,
+      // the shelves in a second one under it, apart by the app's gap in the window's color. The
+      // region clips its body to its card's corners and draws the card's ring outside it, so the
+      // gap opens the card in two and the shadows draw the facing edges.
+      // Each shelf takes what it lists up to its share of the tab's height (`shelfCaps`),
+      // scrolling the rest; Work takes what is left and scrolls in its island.
+      const gap = Math.min(ISLAND.gap, props.height);
+      const [pinnedCap = 0, workingCap = 0] = shelfCaps(
+        props.height - gap,
+        [pinned.height(), working.height()],
+        work.height(props)
+      );
       const shelves: UiNode[] = [];
-      const pinnedNode = pinned.render(view, props, pinnedFloor);
+      const pinnedNode = pinned.render(view, props, pinned.fit(pinnedCap));
       if (pinnedNode !== null) shelves.push(pinnedNode);
-      const workingNode = working.render(view, props, workingFloor);
+      const workingNode = working.render(view, props, working.fit(workingCap));
       if (workingNode !== null) shelves.push(workingNode);
-      return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
-        work.render(view, props),
+      const { radius } = ISLAND;
+      const island = { w: 'full', fill: ISLAND.fill, shadow: ISLAND.shadow } as const;
+      return ui.col({ key: 'side', w: 'full', h: 'full', gap, fill: ISLAND.backdrop }, [
         ui.col(
           {
-            key: 'side:shelves',
-            w: 'full',
+            key: 'side:work-island',
+            ...island,
+            corners: [0, 0, radius, radius],
             grow: 1,
-            minH: pinnedFloor + workingFloor,
-            justify: 'end'
+            shrink: true,
+            minH: 0
           },
-          shelves
-        )
+          [work.render(view, props)]
+        ),
+        shelves.length === 0
+          ? null
+          : ui.col(
+              {
+                key: 'side:shelves',
+                ...island,
+                corners: [radius, radius, 0, 0],
+                shrink: false
+              },
+              shelves
+            )
       ]);
     }
   });

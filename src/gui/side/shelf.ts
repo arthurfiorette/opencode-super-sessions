@@ -10,16 +10,19 @@ import { type ShelfEntry, shelfAge } from './working.js';
 // (`.ss-working` in side/side.css of plugin 0.14.1): 7 points under a muted rule across the tab,
 // a 24-point header with the label, its count while collapsed and the triangle, then the rows,
 // 54 points each, scrolling on their own once the tab gives the section less than all of them.
+// The first shelf of the tab's lower island draws no rule, since the island's edge is above it.
 
-/** A section of the side tab under Work, which grows from a floor the tab sets to its height. */
+/** A section of the side tab under Work, as tall as the tab lets it be. */
 export interface Shelf extends Section {
-  /** The section's height with every row shown, in points, as of its last render's data. */
-  height(): number;
   /**
-   * Draws the section at least `floor` points tall, or all of it when it is shorter, and at
-   * most {@link height}: its rows scroll in what the tab gives it between the two.
+   * The section's height with every row shown, in points, as of its last render's data; 0 while
+   * it is left out.
    */
-  render(view: View, props: PanelProps, floor?: number): UiNode | null;
+  height(): number;
+  /** The section's height within `cap` points. */
+  fit(cap: number): number;
+  /** Draws the section `height` points tall, a {@link fit}, or all of it; its rows scroll in it. */
+  render(view: View, props: PanelProps, height?: number): UiNode | null;
 }
 
 /** The rule's band above the header: the rule's point and the space under it. */
@@ -35,32 +38,37 @@ const BOTTOM = 8;
 /** The line a section shows with no rows, and the space under it. */
 const NOTE = 16;
 
-/** The height of a shelf: its header, then `rows` rows or, with none, `note` lines. */
+/**
+ * The height of a shelf: its header, then `rows` rows or, with none, `note` lines. A collapsed
+ * header keeps under it the space the rule's band keeps above it, apart from the island's edge or
+ * the next rule.
+ */
 export function shelfHeight(collapsed: boolean, rows: number, note: boolean): number {
   const head = RULE + RULE_PAD + HEAD;
-  if (collapsed) return head;
-  if (rows === 0) return note ? head + HEAD_GAP + NOTE + BOTTOM : head;
+  if (collapsed) return head + RULE_PAD;
+  if (rows === 0) return note ? head + HEAD_GAP + NOTE + BOTTOM : head + RULE_PAD;
   return head + HEAD_GAP + rows * ROW + (rows - 1) * ROW_GAP + BOTTOM;
 }
 
 /**
- * The least each shelf keeps of a tab `height` points tall: the tab hands its height out in equal
- * shares among Work and the shelves until a shelf has all it needs, as the old style sheet's grid
- * did. Work always claims its share here, so a short shelf shows whole and long ones keep at
- * least a share each; the tab gives them more where Work's content leaves room.
+ * The most each shelf may take of a tab `height` points tall: the tab hands its height out in
+ * equal shares among Work and the shelves until one has all it needs, as the old style sheet's
+ * grid did. Work's `work` points are its need when known, such as while it lists nothing; else it
+ * claims a whole share.
  */
-export function shelfCaps(height: number, needs: readonly number[]): number[] {
-  const caps = needs.map(() => 0);
+export function shelfCaps(height: number, needs: readonly number[], work = Infinity): number[] {
+  const all = [...needs, work];
+  const caps = all.map(() => 0);
   let left = Math.max(0, height);
-  let claimants = needs.length + 1;
-  const order = needs.map((need, index) => ({ need, index })).sort((a, b) => a.need - b.need);
+  let claimants = all.length;
+  const order = all.map((need, index) => ({ need, index })).sort((a, b) => a.need - b.need);
   for (const { need, index } of order) {
     const give = Math.min(need, left / claimants);
     caps[index] = give;
     left -= give;
     claimants--;
   }
-  return caps;
+  return caps.slice(0, needs.length);
 }
 
 /** What a shelf's header shows and does. */
@@ -73,17 +81,20 @@ interface ShelfHeaderInput {
   readonly toggle: () => void;
   /** Drawn at the header's end, such as "All sessions…". */
   readonly end?: UiNode | undefined;
+  /** Draws the rule above the header; without it the rule's band stays empty. */
+  readonly ruled: boolean;
 }
 
 /**
- * A shelf: the rule across the tab, the header, whose press collapses or expands the section,
- * and under it the rows or a note, scrolling when the section is shorter than they are.
+ * A shelf: the rule across the tab when `ruled`, the header, whose press collapses or expands the
+ * section, and under it the rows or a note, scrolling when `height` is less than the `natural`
+ * height that shows them all.
  */
 export function shelf(
   view: View,
   header: ShelfHeaderInput,
   body: UiNode[],
-  size: { readonly floor: number | undefined; readonly natural: number }
+  size: { readonly height: number | undefined; readonly natural: number }
 ): UiNode {
   const head = ui.row({ key: `${header.key}:head`, w: 'full', gap: 6, align: 'center', px: 8 }, [
     ui.row(
@@ -164,7 +175,6 @@ export function shelf(
       )
     );
   }
-  const floor = Math.min(size.floor ?? size.natural, size.natural);
   return ui.frame(
     {
       key: header.key,
@@ -172,14 +182,14 @@ export function shelf(
       label: header.label,
       direction: 'col',
       w: 'full',
-      grow: 1,
-      shrink: true,
-      minH: floor,
-      maxH: size.natural,
+      h: size.height ?? size.natural,
+      shrink: false,
       gap: HEAD_GAP,
-      pt: RULE_PAD,
-      border: 'border-weak',
-      borderSides: [RULE, 0, 0, 0]
+      ...(header.ruled
+        ? { pt: RULE_PAD, border: 'border-weak', borderSides: [RULE, 0, 0, 0] }
+        : { pt: RULE + RULE_PAD }),
+      // A header alone keeps the space under it that `shelfHeight` counts.
+      ...(children.length === 1 ? { pb: RULE_PAD } : {})
     },
     children
   );

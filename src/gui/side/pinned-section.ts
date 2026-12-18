@@ -62,7 +62,8 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
 
   return {
     height,
-    render(view, props, floor) {
+    fit: (cap) => Math.min(cap, height()),
+    render(view, props, size) {
       const shown = pins.shown();
       if (shown.length === 0) return null;
       const collapsed = prefs.collapsed('pinned');
@@ -83,7 +84,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
         props.sessionId,
         routed,
         minute,
-        Math.round(floor ?? -1),
+        size ?? -1,
         mac,
         view.dark
       ].join(':');
@@ -117,10 +118,12 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
             label: win.t('side.pinned'),
             count: shown.length,
             collapsed,
-            toggle: () => prefs.setCollapsed('pinned', !collapsed)
+            toggle: () => prefs.setCollapsed('pinned', !collapsed),
+            // First in the tab's lower island, under its edge.
+            ruled: false
           },
           rows,
-          { floor, natural: height() }
+          { height: size, natural: height() }
         );
       });
     }
