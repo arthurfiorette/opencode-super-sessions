@@ -374,6 +374,34 @@ test('with no server connected the list says so, and fills once one connects', a
   await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
 });
 
+// Every busy flip of any live session redrew every row, so a subagent's steps rebuilt the list.
+test('a live change that leaves every row running or waiting as it was rebuilds no row', async () => {
+  start({
+    sessions: [
+      { id: 'ses_busy', directory: '/work/widgets', title: 'Split the build', busy: true },
+      { id: 'ses_plain', directory: '/work/widgets', title: 'Read the logs' },
+      { id: 'ses_sub', directory: '/work/widgets', title: 'Sub', parentId: 'ses_busy', busy: true }
+    ]
+  });
+  await openBrowser();
+  await until(() => count('done') === '1', 'the lists to settle');
+  await settle();
+  const drawn = row('ses_busy');
+  assert.equal(row('ses_busy'), drawn);
+
+  // The subagent stops and starts again, and the session takes its next step: still running.
+  app.setSession({ id: 'ses_sub', busy: false });
+  app.setSession({ id: 'ses_sub', busy: true });
+  app.setSession({ id: 'ses_busy', busy: true, status: 'busy' });
+  await settle();
+  assert.equal(row('ses_busy'), drawn);
+
+  // It waits on a question: its row changes.
+  app.setSession({ id: 'ses_busy', status: 'waiting-question' });
+  await settle();
+  assert.notEqual(row('ses_busy'), drawn);
+});
+
 // A forge refresh can take seconds, and the app runs a few requests per server at once: one
 // still asked for after the dialog closed held a slot every other read of the window waited for.
 test('closing the browser ends its forge refreshes', async () => {

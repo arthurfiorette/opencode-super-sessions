@@ -116,6 +116,15 @@ const RUN_CHANGES = [
   'session.execution.interrupted'
 ] as const;
 
+/** What a live session waits on, from the app's status. */
+function waitingOf(status: string | undefined): 'permission' | 'question' | undefined {
+  return status === 'waiting-permission'
+    ? 'permission'
+    : status === 'waiting-question'
+      ? 'question'
+      : undefined;
+}
+
 /** A scope's lists as last shown, with when they loaded and whether a session event came since. */
 interface ScopeLists {
   readonly lists: { readonly active: SessionInfo[]; readonly archived: SessionInfo[] };
@@ -204,7 +213,7 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
   // read after a change.
   let running: Set<string> | undefined;
   // Each live session's running and waiting state as last seen, so only a change redraws.
-  const live = new Map<string, string>();
+  const live = new Map<string, { busy: string; waits: string }>();
   /** The ids running by the app's live copy, built on demand. */
   const runningIDs = (): Set<string> => {
     if (running !== undefined) return running;
@@ -231,21 +240,31 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
    * or idle (`peer_session_record` in packages/desktop/apps/desktop/src/plugin_host/services/
    * session_peer.rs:269-275 at v2.6.4).
    */
-  const waiting = (sessionID: string): 'permission' | 'question' | undefined => {
-    const status = Sessions.Get(sessionID, server)?.status;
-    return status === 'waiting-permission'
-      ? 'permission'
-      : status === 'waiting-question'
-        ? 'question'
-        : undefined;
-  };
+  const waiting = (sessionID: string) => waitingOf(Sessions.Get(sessionID, server)?.status);
+  /** The root sessions of a running set: the lists hold only roots, so only those draw. */
+  const roots = (ids: Set<string>) =>
+    [...ids]
+      .filter((id) => !Sessions.Get(id, server)?.parentId)
+      .sort()
+      .join('\n');
+  // The rows read only the running and waiting state of a live session (their titles and times
+  // come from the server's lists), so a change moves the version only when one of those moved: a
+  // subagent starting under a session that already runs, or a busy session's next step, redraws
+  // nothing.
   Sessions.Changed.Connect((session) => {
     if (session.serverId !== server) return;
-    const state = `${session.busy} ${session.parentId ?? ''} ${session.status ?? ''}`;
-    if (live.get(session.id) === state) return;
-    live.set(session.id, state);
-    running = undefined;
-    bump();
+    const busy = `${session.busy} ${session.parentId ?? ''}`;
+    const waits = waitingOf(session.status) ?? '';
+    const before = live.get(session.id);
+    if (before?.busy === busy && before.waits === waits) return;
+    live.set(session.id, { busy, waits });
+    let moved = before?.waits !== waits && (before !== undefined || waits !== '');
+    if (before?.busy !== busy && running !== undefined) {
+      const was = roots(running);
+      running = undefined;
+      moved ||= roots(runningIDs()) !== was;
+    }
+    if (moved) bump();
   });
 
   /** Publishes the controller's data: a new object each time, as the controller makes it. */
