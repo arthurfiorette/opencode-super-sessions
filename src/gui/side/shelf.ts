@@ -1,4 +1,5 @@
 import { type ProjectLook, projectLook } from '../../host/gui.js';
+import { activityMark } from '../activity-mark.js';
 import { projectAvatar } from '../browser/avatar.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
@@ -218,40 +219,6 @@ function inWorktree(root: string, directory: string): boolean {
   return comparable(root) !== comparable(directory);
 }
 
-/** The side of the activity mark's dot grid, its dots per side, their size and their pitch. */
-const MARK = 14;
-const MARK_DOTS = 5;
-const MARK_DOT = 1.5;
-const MARK_PITCH = 2.5;
-
-/**
- * The running mark: the app's dotted activity glyph, which no plugin node draws, as a grid of
- * dots in the warning yellow that blink out of step, each on its own period, so the grid
- * shimmers as the glyph's sweep does.
- */
-function activityMark(): UiNode {
-  const span = (MARK_DOTS - 1) * MARK_PITCH + MARK_DOT;
-  const start = (MARK - span) / 2;
-  const dots: UiNode[] = [];
-  for (let row = 0; row < MARK_DOTS; row++) {
-    for (let col = 0; col < MARK_DOTS; col++) {
-      const step = (row * 3 + col * 7) % 11;
-      dots.push(
-        ui.box({
-          key: `dot:${row}:${col}`,
-          pin: { left: start + col * MARK_PITCH, top: start + row * MARK_PITCH },
-          w: MARK_DOT,
-          h: MARK_DOT,
-          radius: 0.4,
-          fill: 'status-warning',
-          loop: `blink:${(0.9 + step * 0.13).toFixed(2)}:0.2`
-        })
-      );
-    }
-  }
-  return ui.box({ key: 'mark', w: MARK, h: MARK }, dots);
-}
-
 /**
  * The marker before a row's age: a 7-point dot in the warning color while it waits, the activity
  * mark while it runs, a dot in the accent color while it is unread, else nothing. The tooltip says
@@ -270,43 +237,6 @@ function marker(win: Win, entry: ShelfEntry): UiNode | null {
   }
   if (entry.attention === 'unread') return dot(win.t('browser.unread'), 'accent');
   return null;
-}
-
-/**
- * The old app's `gray` project avatar (`data-variant="gray"` of project-avatar-v2), which a
- * project without a color or an image wore: the same in both themes, a top-to-bottom shade with a
- * darker ring and a white letter. No token draws it: the app's neutral tile is `surface-3` with a
- * `text-base` letter.
- */
-const GRAY_TILE = {
-  top: '#727272',
-  bottom: '#5f5f5f',
-  ring: '#3e3e3e',
-  letter: '#ffffff'
-} as const;
-
-/** A row's project tile: the app's avatar, or the old gray one for a project with no color. */
-function rowAvatar(look: ProjectLook): UiNode {
-  if (look.color !== undefined || look.image !== undefined) {
-    return projectAvatar('avatar', look, 16);
-  }
-  return ui.row(
-    {
-      key: 'avatar',
-      role: 'img',
-      label: look.name,
-      w: 16,
-      h: 16,
-      center: true,
-      radius: 4,
-      gradient: [GRAY_TILE.top, GRAY_TILE.bottom],
-      angle: 180,
-      border: GRAY_TILE.ring,
-      borderWidth: 0.5,
-      shrink: false
-    },
-    [ui.text(look.initial, { size: 11, weight: 560, lineHeight: 16, color: GRAY_TILE.letter })]
-  );
 }
 
 /** The pin or unpin button's size, and its glyph's. */
@@ -398,7 +328,7 @@ export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
     },
     [
       ui.row({ key: 'line1', w: 'full', h: 16, gap: 8, align: 'center' }, [
-        rowAvatar(look),
+        projectAvatar('avatar', look, 16),
         ui.text(title, {
           key: 'title',
           size: 13,

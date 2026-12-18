@@ -6,6 +6,7 @@ import { refKey, refNumber } from '../../refs/keys.js';
 import type { Ref } from '../../refs/ref.js';
 import { rowRefs, type ShownLink, workLinks } from '../../refs/summary.js';
 import type { SessionRefView } from '../../rpc.js';
+import { activityMark } from '../activity-mark.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
@@ -150,17 +151,12 @@ export function groupHeader(key: string, text: string, first = true): UiNode {
   );
 }
 
-/**
- * The mark of a running session at a row's end, in place of its age: the app's dot grid in the
- * warning color, pulsing, as the old activity ring drew it. `ui.loader` takes no color, and its
- * gray ring is hard to spot beside the ages.
- */
+/** The mark of a running session at a row's end, in place of its age. */
 export function runningMark(win: Win, key: string, size = 14): UiNode {
   const label = win.t('browser.running');
-  return ui.row(
-    { key, role: 'img', label, help: label, w: size, h: 16, center: true, loop: 'blink:1.2:0.35' },
-    [ui.icon('dot-grid', { size, color: 'status-warning' })]
-  );
+  return ui.row({ key, role: 'img', label, help: label, w: size, h: 16, center: true }, [
+    activityMark(size)
+  ]);
 }
 
 /** The 6 pt dot at a row's end while the session waits on the user or is unread. */
