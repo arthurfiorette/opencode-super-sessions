@@ -224,6 +224,25 @@ export function closePillMenu(popover: { Close(): void }): void {
  */
 export const ROW_IMAGES = false;
 
+/**
+ * How the app draws an island, the chat's frame and the side region's card: `bg-base` with 10-point
+ * corners and the `raised` elevation, a 0.5-point ring outside the box over two drops
+ * (`surface` in packages/desktop/apps/desktop/src/shell/view/mod.rs:504-511 and `card_frame` with
+ * `CARD_RADIUS` in packages/desktop/features/panels/src/view/region/frame.rs:58 and :584-589 at
+ * v2.6.4; the drops and ring in `elevation`, packages/desktop/crates/opencode-ui/src/
+ * palette.rs:592-614), 8 points apart (`ROW_GAP` in features/panels/src/width.rs:45) on the
+ * window's `bg_deep`, which a plugin names `bg-weak` (`palette` in packages/desktop/crates/
+ * opencode-plugin-runtime/src/theme.rs:24-25, beside the `raised` shadow at :217-225, both from
+ * the active theme). Not checked against a host, since only the desktop app runs a window half.
+ */
+export const ISLAND = {
+  fill: 'bg-base',
+  backdrop: 'bg-weak',
+  shadow: 'raised',
+  radius: 10,
+  gap: 8
+} as const;
+
 /** A project's icon as the server stores it (`ProjectIcon` of the HTTP API). */
 export interface ProjectIconInfo {
   readonly url?: string | undefined;
