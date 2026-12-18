@@ -177,13 +177,31 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
       width.fit(props);
-      // Work takes the room the two shelves under it leave, each shelf at most its share of
-      // the tab, and each scrolls on its own.
-      const [pinnedCap, workingCap] = shelfCaps(props.height, [pinned.height(), working.height()]);
+      // Work is as tall as what it lists, and only it gives way when the tab is too short. Under
+      // it the shelves keep at least their share of the tab (`shelfCaps`), grow into what Work
+      // leaves up to their whole height, each scrolling its own rows, and sit at the bottom when
+      // everything fits, as the old grid laid them out.
+      const [pinnedFloor = 0, workingFloor = 0] = shelfCaps(props.height, [
+        pinned.height(),
+        working.height()
+      ]);
+      const shelves: UiNode[] = [];
+      const pinnedNode = pinned.render(view, props, pinnedFloor);
+      if (pinnedNode !== null) shelves.push(pinnedNode);
+      const workingNode = working.render(view, props, workingFloor);
+      if (workingNode !== null) shelves.push(workingNode);
       return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
         work.render(view, props),
-        pinned.render(view, props, pinnedCap),
-        working.render(view, props, workingCap)
+        ui.col(
+          {
+            key: 'side:shelves',
+            w: 'full',
+            grow: 1,
+            minH: pinnedFloor + workingFloor,
+            justify: 'end'
+          },
+          shelves
+        )
       ]);
     }
   });
