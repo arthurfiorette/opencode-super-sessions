@@ -1,4 +1,5 @@
 import type { SessionInfo } from '@opencode/client';
+import { type ProjectLook, projectLook } from '../../host/gui.js';
 import { isUnread } from '../../host/session-info.js';
 import { type PageView, VIEWS } from '../../page/state.js';
 import { refKey } from '../../refs/keys.js';
@@ -12,19 +13,22 @@ import type { Pins } from '../pins.js';
 import type { RefsStore } from '../refs-store.js';
 import { createRowActions } from './actions.js';
 import { createDwell, createSelection, type ListItem, pullItems, sessionItems } from './list.js';
+import { gradientTitle, islandRing, keyChips, scrim } from './look.js';
 import type { Machines, Origin } from './machines.js';
-import { createPicker, PICKER_POPOVER, PICKER_WIDTH, type Picker } from './picker.js';
+import { createPicker, PICKER_POPOVER, PICKER_SPOT, PICKER_WIDTH, type Picker } from './picker.js';
 import { browserPrefs, opensOnAll } from './prefs.js';
 import { createPreview, type Preview } from './preview.js';
 import { searchProjects } from './project-search.js';
 import {
   createProjectCatalogs,
   createProjects,
+  machineKey,
   type ProjectEntry,
-  type Projects
+  type Projects,
+  projectKey
 } from './projects.js';
 import { projectPreview, projectRow } from './projects-view.js';
-import { groupHeader, groupName, pullRow, type RowChords, sessionRow } from './row.js';
+import { groupHeader, groupName, pullRow, type RowChords, sessionRow, smallButton } from './row.js';
 import { type BrowserView, createBrowserView } from './view.js';
 
 // The session browser: a dialog over the window with every machine's sessions by view, a search,
@@ -136,6 +140,8 @@ interface Showing {
   view: Tab;
   /** The index of the item the keys last moved to, which the list scrolls into view. */
   scrollTo: number | undefined;
+  /** The number of the list since the last open or new list, in its key; see `listTop`. */
+  list: number;
   /** The key of the detail line the pointer rested on, whose page a press opens. */
   armed: string | undefined;
 }
@@ -165,6 +171,8 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   const dwell = createDwell();
   const lineDwell = createDwell();
   let showing: Showing | undefined;
+  /** The last list's number; see {@link Showing.list}. */
+  let lists = 0;
 
   const redraw = () => changed.Fire();
 
@@ -192,7 +200,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     rows.pick(undefined);
     pulls.pick(undefined);
     projectRows.pick(undefined);
-    if (showing !== undefined) showing.scrollTo = 0;
+    if (showing !== undefined) {
+      showing.scrollTo = 0;
+      showing.list = ++lists;
+    }
     redraw();
   };
 
@@ -269,7 +280,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     const { items, selection } = listOf(current);
     selection.move(delta);
     const index = items.findIndex((item) => item.key === selection.current());
-    current.scrollTo = index === -1 ? undefined : index;
+    const first = items.findIndex((item) => item.kind !== 'header');
+    // The first row shows from the list's top, which a new list box does (see `listTop`); the
+    // host would align the row itself with the top and hide its group's header.
+    current.scrollTo = index === -1 || index === first ? undefined : index;
     redraw();
   };
 
@@ -422,11 +436,11 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     if (server !== undefined) openSession(server, session.id, false);
   };
 
-  /** One key hint of the footer: the chord in the app's key chips, then what it does. */
+  /** One key hint of the footer: the chord in the old footer's key chips, then what it does. */
   const hint = (key: string, chord: string, label: string) =>
     ui.row({ key, gap: 6, align: 'center' }, [
-      ui.keybind({ keys: chord }),
-      ui.text(label, { size: 12, color: 'text-weak', noWrap: true })
+      keyChips(chord, win.services.App.Platform),
+      ui.text(label, { size: 12, lineHeight: 16, color: 'text-faint', noWrap: true })
     ]);
 
   /** The hint of a letter action, with the running platform's key. */
@@ -461,29 +475,91 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     ]);
   };
 
-  /** The view tabs with their counts. */
+  /**
+   * The view tabs with their counts, as the app's segmented control drew them in the old browser:
+   * a 28-point track of layer-01 in a hairline ring, the picked view on the base surface in a
+   * stronger ring, 13-point labels and the count after each in faint 11-point figures.
+   * `ui.tabs` boxes each count in a chip and draws 12-point labels.
+   */
   const tabs = (current: Showing): UiNode => {
     const counts = current.browser.counts();
-    return ui.tabs({
-      key: 'views',
-      label: win.t('browser.views'),
-      size: 'small',
-      value: current.view,
-      items: TABS.map((view) => {
+    return ui.row(
+      {
+        key: 'views',
+        role: 'group',
+        label: win.t('browser.views'),
+        h: 28,
+        radius: 6,
+        fill: 'surface-1',
+        border: 'border-base',
+        borderWidth: 0.5,
+        align: 'center',
+        shrink: true,
+        minW: 0,
+        clip: true
+      },
+      TABS.map((view) => {
         const icon = TAB_ICONS[view];
-        const count = view === 'projects' ? current.projects.entries().length : counts[view];
-        return {
-          id: view,
-          label: win.t(`browser.view.${view}`),
-          badge: win.services.I18n.Number(count),
-          ...(icon === undefined ? {} : { icon: icon === 'folder' ? icon : octicon(icon) })
-        };
-      }),
-      onChange: (event) => {
-        const to = TABS.find((view) => view === event.value);
-        if (to !== undefined) switchView(current, to);
-      }
-    });
+        const picked = view === current.view;
+        const label = win.t(`browser.view.${view}`);
+        const count = win.services.I18n.Number(
+          view === 'projects' ? current.projects.entries().length : counts[view]
+        );
+        return ui.row(
+          {
+            key: `tab:${view}`,
+            role: 'tab',
+            label: `${label} ${count}`,
+            selected: picked,
+            h: 28,
+            radius: 6,
+            shrink: false,
+            hoverGroup: true,
+            onPress: () => switchView(current, view)
+          },
+          [
+            // An opaque face over the fill the host gives a selected node, so the picked view
+            // shows the base surface the old control gave it.
+            ui.row(
+              {
+                key: 'face',
+                h: 28,
+                px: 10,
+                gap: 6,
+                radius: 6,
+                align: 'center',
+                ...(picked ? { fill: 'bg-base', border: 'border-strong', borderWidth: 0.5 } : {})
+              },
+              [
+                icon === undefined
+                  ? null
+                  : ui.icon(icon === 'folder' ? icon : octicon(icon), {
+                      size: 14,
+                      color: 'icon-weak'
+                    }),
+                ui.text(label, {
+                  key: 'label',
+                  size: 13,
+                  weight: 440,
+                  tracking: -0.04,
+                  color: picked ? 'text-chrome' : 'text-muted',
+                  hoverGroupColor: 'text-chrome',
+                  noWrap: true
+                }),
+                ui.text(count, {
+                  key: 'count',
+                  size: 11,
+                  color: 'text-faint',
+                  tabular: true,
+                  noWrap: true,
+                  ...(current.browser.loading() ? { opacity: 0.5 } : {})
+                })
+              ]
+            )
+          ]
+        );
+      })
+    );
   };
 
   /** The search field, and the `+` that starts a new session from it. */
@@ -496,31 +572,45 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
           : 'browser.search.placeholder'
     );
     const label = win.t('browser.new');
-    return ui.row({ key: 'search', w: 'full', gap: 6, pad: 6, align: 'center' }, [
-      ui.field({
-        key: 'search-field',
-        editor: search,
-        label: win.t('browser.search'),
-        placeholder,
-        icon: 'magnifying-glass',
-        clearable: search.Text() !== '',
-        grow: 1,
-        keys: fieldKeys,
-        onSubmit: submit
-      }),
-      ui.tooltip({ key: 'new:tip', side: 'top' }, [
-        ui.iconButton({
-          key: 'new',
-          icon: 'plus',
-          label,
-          size: 'small',
-          onPress: () => newSession(current)
-        }),
-        ui.row({ gap: 6, align: 'center' }, [
-          ui.text(label, { size: 12 }),
-          ui.keybind({ keys: keys.new })
-        ])
-      ])
+    // The Settings screen's filter field, as the old browser drew it: 36 points of layer-02 with
+    // 6-point corners and no ring, the glass 16 in, and the `+` inside it at its end. A field's
+    // own box draws a ring and stops at 28 points, so the bare field sits in this box.
+    return ui.row({ key: 'search', w: 'full', pad: 6 }, [
+      ui.row(
+        {
+          key: 'search-box',
+          w: 'full',
+          h: 36,
+          pl: 16,
+          pr: 6,
+          gap: 8,
+          radius: 6,
+          fill: 'surface-2',
+          align: 'center'
+        },
+        [
+          ui.icon('magnifying-glass', { size: 16, color: 'icon-weak' }),
+          ui.field({
+            key: 'search-field',
+            editor: search,
+            label: win.t('browser.search'),
+            placeholder,
+            variant: 'bare',
+            grow: 1,
+            keys: fieldKeys,
+            onSubmit: submit
+          }),
+          current.view === 'projects'
+            ? null
+            : ui.tooltip({ key: 'new:tip', side: 'top' }, [
+                smallButton('new', 'plus', label, () => newSession(current)),
+                ui.row({ gap: 6, align: 'center' }, [
+                  ui.text(label, { size: 12 }),
+                  ui.keybind({ keys: keys.new })
+                ])
+              ])
+        ]
+      )
     ]);
   };
 
@@ -532,7 +622,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     const { browser } = current;
     const note = (key: string, text: string, after?: UiNode) =>
       ui.row({ key, w: 'full', px: 14, pt: 6, gap: 8, align: 'center' }, [
-        ui.text(text, { size: 12, color: 'text-weak', shrink: true }),
+        ui.text(text, { size: 12, color: 'text-muted', shrink: true }),
         after ?? null
       ]);
     const nodes: UiNode[] = [];
@@ -577,6 +667,17 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     return nodes;
   };
 
+  /**
+   * The part of a list's key that draws it anew, from its top. The app keeps a list's scroll
+   * across a new search and a new showing, and holds the rows on screen in place while rows
+   * arrive above them (such as the Pinned group once the pins load), so a list could open part
+   * way down with its first header and first row out of sight. While the first row is selected,
+   * the list's key names its first item too: a new first item draws a new list, and so does
+   * moving back to the first row, which the host would scroll under its group's header.
+   */
+  const listTop = (current: Showing, onFirst: boolean, head: string | undefined) =>
+    onFirst ? `${current.list}:top:${head ?? ''}` : String(current.list);
+
   /** A state of the list in its middle: the loader, the error with Retry, or an empty note. */
   const middle = (key: string, children: UiNode[]): UiNode =>
     ui.col({ key, w: 'full', grow: 1, center: true, gap: 8, pad: 16 }, children);
@@ -595,6 +696,18 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     return project ?? machine;
   };
 
+  /**
+   * The project tile's look of a session: its project's entry when the lists know it, else one
+   * named after its directory, so a row never waits for the project lists.
+   */
+  const lookOf = (
+    looks: ReadonlyMap<string, ProjectLook>,
+    server: string,
+    session: SessionInfo
+  ): ProjectLook =>
+    looks.get(machineKey(server, projectKey(session))) ??
+    projectLook({ id: session.projectID, root: session.location.directory });
+
   /** The Projects view's list: every machine's projects that match the search. */
   const projectList = (view: View, current: Showing): UiNode => {
     const { entries, selection } = projectsOf(current);
@@ -603,19 +716,20 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         return middle('loading', [ui.loader({ size: 24 })]);
       }
       return middle('empty', [
-        ui.text(win.t('browser.empty.projects'), { size: 13, color: 'text-weak' })
+        ui.text(win.t('browser.empty.projects'), { size: 13, color: 'text-muted' })
       ]);
     }
     const selected = selection.current();
     const now = current.browser.now();
     return ui.virtualList({
-      key: 'projects-list',
+      key: `projects-list:${listTop(current, selected === entries[0]?.key, entries[0]?.key)}`,
       role: 'list',
       label: win.t('browser.view.projects'),
       w: 'full',
       grow: 1,
       px: 6,
       pb: 6,
+      gap: 2,
       count: entries.length,
       estimatedRowHeight: 32,
       version: [current.projects.version(), current.browser.version(), view.dark].join(':'),
@@ -623,7 +737,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
       rowKey: (index) => entries[index]?.key ?? String(index),
       renderRow: (index) => {
         const project = entries[index] as ProjectEntry;
-        return projectRow(win, {
+        return projectRow(win, view, {
           key: project.key,
           project,
           selected: project.key === selected,
@@ -654,7 +768,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     if (data.status === 'loading') return middle('loading', [ui.loader({ size: 24 })]);
     if (data.status === 'error') {
       return middle('error', [
-        ui.text(win.t('browser.error'), { size: 13, color: 'text-weak' }),
+        ui.text(win.t('browser.error'), { size: 13, color: 'text-muted' }),
         ui.button({
           key: 'retry',
           text: win.t('browser.retry'),
@@ -670,7 +784,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         data.search !== undefined && current.view !== 'pulls'
           ? win.t('browser.empty.search')
           : win.t(`browser.empty.${current.view}`);
-      return middle('empty', [ui.text(empty, { size: 13, color: 'text-weak' })]);
+      return middle('empty', [ui.text(empty, { size: 13, color: 'text-muted' })]);
     }
     const selected = selection.current();
     const now = browser.now();
@@ -712,10 +826,13 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         });
       }
     });
+    const looks = new Map(
+      current.projects.entries().map((entry) => [entry.key, entry.look] as const)
+    );
     const renderRow = (index: number): UiNode => {
       const item = items[index] as ListItem;
       if (item.kind === 'header') {
-        return groupHeader(item.key, groupName(win, item.title, item.day, now));
+        return groupHeader(item.key, groupName(win, item.title, item.day, now), index === 0);
       }
       if (item.kind === 'pull') {
         const newest = item.pull.sessions[0];
@@ -735,6 +852,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
       return sessionRow(win, view, {
         key: item.key,
         session,
+        project: lookOf(looks, server, session),
         refs: data.refs[session.id],
         selected: item.key === selected,
         running: browser.isRunning(session.id),
@@ -757,7 +875,9 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         }
       });
     };
-    return ui.col({ key: 'list-box', w: 'full', grow: 1, minH: 0 }, [
+    const firstRow = items.find((item) => item.kind !== 'header')?.key;
+    const top = listTop(current, selected === firstRow, items[0]?.key);
+    return ui.col({ key: `list-box:${top}`, w: 'full', grow: 1, minH: 0 }, [
       // A load over rows on screen: a thin bar over them instead of the spinner.
       browser.loading()
         ? ui.progressBar({ key: 'progress', w: 'full', height: 2, indeterminate: true })
@@ -770,6 +890,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         grow: 1,
         px: 6,
         pb: 6,
+        gap: 2,
         count: items.length,
         estimatedRowHeight: ROW_ESTIMATE,
         version: [
@@ -825,24 +946,36 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   const body = (view: View, current: Showing): UiNode => {
     const session = selectedSession(current);
     const header = ui.row({ key: 'bar', w: 'full', h: 28, gap: 16, align: 'center' }, [
-      ui.text(win.t('browser.title'), {
-        key: 'title',
-        size: 15,
-        weight: 530,
-        color: 'text-strong',
-        noWrap: true
-      }),
+      gradientTitle(view, 'title', win.t('browser.title')),
       tabs(current),
       ui.spacer({ key: 'gap' }),
       current.picker.render(view),
-      ui.iconButton({
-        key: 'close',
-        icon: 'close',
-        label: win.t('browser.close'),
-        size: 'small',
-        onPress: close
-      })
+      // The old browser's "esc" in the corner: the key that closes it, and a press closes it too.
+      ui.row(
+        {
+          key: 'close',
+          role: 'button',
+          label: win.t('browser.close'),
+          help: win.t('browser.close'),
+          px: 4,
+          py: 2,
+          radius: 4,
+          hover: 'surface-hover',
+          hoverGroup: true,
+          onPress: close
+        },
+        [
+          ui.text(win.t('browser.esc'), {
+            size: 12,
+            lineHeight: 16,
+            color: 'text-faint',
+            hoverGroupColor: 'text-chrome',
+            noWrap: true
+          })
+        ]
+      )
     ]);
+    // The list on the session content's surface, raised off the shell as the main window's is.
     const island = ui.col(
       {
         key: 'island',
@@ -851,7 +984,9 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         h: 'full',
         radius: 10,
         fill: 'bg-base',
-        border: 'border-weak',
+        border: islandRing(view),
+        borderWidth: 0.5,
+        shadow: 'raised',
         clip: true
       },
       [searchRow(current), ...notes(current), list(view, current)]
@@ -880,14 +1015,40 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         pt: 12,
         px: 16,
         pb: 12,
+        // The main window's shell under the island, over the dialog's own surface.
+        fill: 'bg-weak',
+        radius: 12,
         keys: frameKeys,
         onKey: (event) => {
           if (event.keyName !== undefined) onKey(event.keyName);
         }
       },
-      [header, ui.row({ key: 'main', w: 'full', grow: 1, minH: 0, gap: 16 }, main), hints(current)]
+      [
+        header,
+        ui.row({ key: 'main', w: 'full', grow: 1, minH: 0, gap: 16 }, main),
+        hints(current),
+        // The point the picker's card hangs from: the browser's middle, 150 points from the
+        // window's top (the dialog's 16 plus this), where the old picker's dialog opened.
+        ui.row(
+          { key: 'picker:spot-row', pin: { left: 0, right: 0, top: 134 }, h: 0, center: true },
+          [ui.box({ key: PICKER_SPOT, w: 0, h: 0 })]
+        ),
+        // The picker is a popover over the dialog, which draws no scrim of its own: the browser
+        // dims under it, as it did under the old picker's dialog.
+        picking()
+          ? ui.box({
+              key: 'scrim',
+              pin: { left: 0, top: 0, right: 0, bottom: 0 },
+              radius: 12,
+              fill: scrim(view)
+            })
+          : null
+      ]
     );
   };
+
+  /** Whether the project picker shows over the browser. */
+  const picking = () => win.services.Popover.IsOpen(PICKER_POPOVER);
 
   win.ctx.AddDialog({
     id: DIALOG,
@@ -908,7 +1069,9 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         search.Version(),
         current.picker.version(),
         current.preview.version(),
+        current.projects.version(),
         Tabs.List().length,
+        picking(),
         view.dark
       ].join(':');
       return view.Memo('browser', version, () => body(view, current));
@@ -976,6 +1139,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
           state.view = next;
         },
         scrollTo: undefined,
+        list: ++lists,
         armed: undefined
       };
       showing = current;

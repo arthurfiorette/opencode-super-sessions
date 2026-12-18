@@ -1,11 +1,11 @@
 import type { SessionInfo, SessionMessageInfo } from '@opencode/client';
 import { activityTime } from '../../host/session-info.js';
+import { formatAge } from '../../page/age.js';
 import { type ChatLine, chatLines, contextUsage } from '../../page/preview-model.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import type { RefsStore } from '../refs-store.js';
 import { createWorkList } from '../status/work-list.js';
-import { relativeAge } from './row.js';
 
 // The browser's preview pane beside the list, laid out like the TUI's (src/page/preview.ts and
 // src/page/preview-header.ts): the title and age, Context (usage, cost, run state), Work, and the
@@ -184,13 +184,13 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
     return contextUsage(current.page.messages, models, session.revert?.messageID);
   };
 
-  /** A section's title, as the side tab's Work section titles its own. */
+  /** A section's title, as the sidebar's section headers: 12 points, medium and faint. */
   const heading = (key: string, text: string) =>
-    ui.text(text, { key, size: 13, weight: 'medium', color: 'text-muted', noWrap: true });
+    ui.text(text, { key, size: 12, weight: 500, color: 'text-faint', noWrap: true });
 
   /** A note in place of the messages. */
-  const note = (key: string, text: string, color: 'text-weak' | 'status-danger' = 'text-weak') =>
-    ui.text(text, { key, size: TEXT, color, wrap: true });
+  const note = (key: string, text: string, color: 'text-muted' | 'status-danger' = 'text-muted') =>
+    ui.text(text, { key, size: 13, color, wrap: true });
 
   /** The latest messages, newest at the bottom. */
   const messages = (current: Shown | undefined): UiNode => {
@@ -210,39 +210,54 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
         w: 'full',
         grow: 1,
         minH: 0,
-        gap: 10,
+        gap: 8,
         scrollY: true,
         stickBottom: true
       },
-      lines.map((line) => {
-        if (line.kind === 'user') {
-          return ui.col({ key: line.key, w: 'full', px: 10, py: 8, radius: 8, fill: 'surface-2' }, [
-            ui.text(line.text, { size: 13, color: 'text-base', wrap: true, selectable: true })
-          ]);
-        }
-        if (line.kind === 'text') {
-          return ui.markdown({
-            key: line.key,
-            w: 'full',
-            source: line.text,
-            size: 13,
-            selectable: true
-          });
-        }
-        return ui.row({ key: line.key, w: 'full', gap: 6, align: 'center' }, [
-          line.running ? ui.loader({ size: 12 }) : null,
-          line.running
-            ? ui.shimmer(line.text, { size: TEXT, truncate: true, noWrap: true, shrink: true })
-            : ui.text(line.text, {
-                size: TEXT,
-                color: line.failed ? 'status-danger' : 'text-weak',
-                truncate: true,
-                noWrap: true,
-                shrink: true
-              })
-        ]);
-      })
+      [
+        // Pushes a short transcript to the bottom, under its newest message, as the old one sat.
+        ui.spacer({ key: 'preview:chat:top' }),
+        ...lines.map((line) => chatLine(line))
+      ]
     );
+  };
+
+  /**
+   * One line of the transcript: a prompt behind the accent bar, a reply in markdown, a tool call
+   * in the code font.
+   */
+  const chatLine = (line: ChatLine): UiNode => {
+    if (line.kind === 'user') {
+      return ui.frame(
+        {
+          key: line.key,
+          w: 'full',
+          px: 8,
+          py: 4,
+          borderSides: [0, 0, 0, 2],
+          border: 'border-focus'
+        },
+        [ui.text(line.text, { size: 13, color: 'text-chrome', wrap: true, selectable: true })]
+      );
+    }
+    if (line.kind === 'text') {
+      return ui.markdown({
+        key: line.key,
+        w: 'full',
+        source: line.text,
+        size: 13,
+        selectable: true
+      });
+    }
+    return ui.text(line.text, {
+      key: line.key,
+      w: 'full',
+      size: TEXT,
+      mono: true,
+      color: line.running ? 'status-warning' : line.failed ? 'status-danger' : 'text-muted',
+      truncate: true,
+      noWrap: true
+    });
   };
 
   return {
@@ -252,7 +267,7 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
       select(session, server);
       if (session === undefined || server === undefined) {
         return ui.col({ key: 'preview', w: 'full', h: 'full', center: true }, [
-          ui.text(win.t('browser.preview.empty'), { size: 13, color: 'text-weak' })
+          ui.text(win.t('browser.preview.empty'), { size: 13, color: 'text-muted' })
         ]);
       }
       const current =
@@ -278,50 +293,48 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
         );
       }
       const statusColor =
-        status === 'running' ? 'text-base' : status === 'failed' ? 'status-danger' : 'text-weak';
-      return ui.col({ key: 'preview', w: 'full', h: 'full', gap: 16, pt: 6, minH: 0 }, [
+        status === 'running'
+          ? 'status-warning'
+          : status === 'failed'
+            ? 'status-danger'
+            : 'text-muted';
+      /** One item of the context line: the Settings rows' 13-point muted description. */
+      const item = (key: string, text: string, color: Color = 'text-muted') =>
+        ui.text(text, { key, size: 13, weight: 440, color, tabular: true, noWrap: true });
+      return ui.col({ key: 'preview', w: 'full', h: 'full', gap: 16, py: 4, minH: 0 }, [
         ui.row({ key: 'preview:head', w: 'full', gap: 8, align: 'start' }, [
           ui.text(session.title || win.t('browser.untitled'), {
             key: 'preview:title',
             size: 13,
             weight: 530,
-            color: 'text-base',
+            tracking: -0.04,
+            color: 'text-chrome',
             wrap: true,
             grow: 1,
             shrink: true,
             selectable: true
           }),
-          ui.text(relativeAge(win, activityTime(session), input.now), {
+          // The TUI's short age, as the old preview wrote it.
+          ui.text(formatAge(input.now - activityTime(session)), {
             key: 'preview:age',
-            size: 11,
-            color: 'text-muted',
+            size: 13,
+            color: 'text-strong',
             tabular: true,
-            noWrap: true
+            noWrap: true,
+            help: win.services.I18n.Date(activityTime(session), 'monthDayYearTime')
           })
         ]),
-        ui.col({ key: 'preview:context', w: 'full', gap: 4 }, [
+        ui.col({ key: 'preview:context', w: 'full', gap: 6 }, [
           heading('preview:context:title', win.t('browser.preview.context')),
           ui.row(
             { key: 'preview:context:items', w: 'full', gap: 12, wrap: true, align: 'center' },
             [
-              ...items.map((text, index) =>
-                ui.text(text, {
-                  key: `item:${index}`,
-                  size: TEXT,
-                  color: 'text-weak',
-                  noWrap: true
-                })
-              ),
-              ui.text(win.t(`browser.preview.status.${status}`), {
-                key: 'status',
-                size: TEXT,
-                color: statusColor,
-                noWrap: true
-              })
+              ...items.map((text, index) => item(`item:${index}`, text)),
+              item('status', win.t(`browser.preview.status.${status}`), statusColor)
             ]
           )
         ]),
-        ui.col({ key: 'preview:work', w: 'full', gap: 4, maxH: 280, shrink: true, minH: 0 }, [
+        ui.col({ key: 'preview:work', w: 'full', gap: 6, maxH: 280, shrink: true, minH: 0 }, [
           heading('preview:work:title', win.t('browser.preview.work')),
           current === undefined
             ? ui.loader({ key: 'preview:work:loading', size: 16 })
@@ -336,11 +349,23 @@ export function createPreview(win: Win, deps: PreviewDeps): Preview {
                 ]
               )
         ]),
-        // A wide code block scrolls in its own box; the column clips what still runs over.
-        ui.col({ key: 'preview:messages', w: 'full', grow: 1, minH: 0, gap: 4, clip: true }, [
-          heading('preview:messages:title', win.t('browser.preview.messages')),
-          messages(current)
-        ])
+        // The transcript under a hairline instead of a heading, as the old preview drew it. A wide
+        // code block scrolls in its own box; the column clips what still runs over.
+        ui.frame(
+          {
+            key: 'preview:messages',
+            role: 'region',
+            label: win.t('browser.preview.messages'),
+            w: 'full',
+            grow: 1,
+            minH: 0,
+            pt: 8,
+            borderSides: [1, 0, 0, 0],
+            border: 'border-base',
+            clip: true
+          },
+          [messages(current)]
+        )
       ]);
     },
     dispose() {

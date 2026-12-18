@@ -150,14 +150,14 @@ function start({ rpc, options, ...given } = {}) {
 const dialog = () => app.dialog()?.node;
 /** The session rows the list draws, by id, in order. */
 const listed = () =>
-  all(dialog(), (node) => node.props.key?.startsWith('s:') && node.props.role === 'button').map(
-    (node) => node.props.key.split('\n').at(-1)
+  all(dialog(), (node) => node.props.key?.startsWith('s:') && node.kind === 'option').map((node) =>
+    node.props.key.split('\n').at(-1)
   );
 /** A session's row. */
 const row = (id) =>
   find(dialog(), (node) => node.props.role === 'button' && node.props.key?.endsWith(`\n${id}`));
 /** The count on a view's tab. */
-const count = (view) => byKey(dialog(), 'views').props.items.find((item) => item.id === view).badge;
+const count = (view) => byKey(byKey(dialog(), `tab:${view}`), 'count').value;
 /** The browser's search field's editor. */
 const search = () => byKey(dialog(), 'search-field').props.editor;
 /** A key the search field hands to the browser, by its name in the field's `keys`. */
@@ -507,6 +507,24 @@ test('the preview never shows the work or messages of the row the selection left
   assert.ok(!preview().includes('#4930'));
 });
 
+test('the first row shows from the top of a new list, its group header above it', async () => {
+  start();
+  await openBrowser();
+  /** The box of the session list, whose key the app keeps the list's scroll under. */
+  const box = () => find(dialog(), (node) => node.props.key?.startsWith('list-box:'));
+  const opened = box().props.key;
+  key('ArrowDown');
+  await until(() => row('ses_plain').props.selected, 'the second row');
+  assert.ok(byKey(dialog(), 'list').props.scrollToIndex > 0);
+  const scrolled = box().props.key;
+  assert.notEqual(scrolled, opened);
+  key('ArrowUp');
+  await until(() => row('ses_busy').props.selected, 'the first row');
+  // The host would align the row itself with the top, under its header: a new list starts at 0.
+  assert.notEqual(box().props.key, scrolled);
+  assert.equal(byKey(dialog(), 'list').props.scrollToIndex, undefined);
+});
+
 test('on macOS the row keys take control, which alt only types over', async () => {
   start({ platform: 'macos' });
   await openBrowser();
@@ -526,6 +544,6 @@ test('on macOS the row keys take control, which alt only types over', async () =
   key('ctrl+s');
   await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
   assert.deepEqual(writes().at(-1), [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]);
-  // The footer names the keys that act here.
-  assert.ok(all(byKey(dialog(), 'hints'), (node) => node.props.keys === 'ctrl+s').length > 0);
+  // The footer names the keys that act here, in the chips of the mac's key names.
+  assert.ok(all(byKey(dialog(), 'hints'), (node) => node.props.label === '⌃ S').length > 0);
 });
