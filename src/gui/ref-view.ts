@@ -102,6 +102,10 @@ export interface RefLineOptions {
   readonly link?: boolean;
   /** A prefix that keeps the line's node keys apart from another list's on the same surface. */
   readonly scope?: string;
+  /** The number's weight. Defaults to the text's own. */
+  readonly numberWeight?: FontWeight;
+  /** The space between the glyph and number, the badges and the title. Defaults to 4. */
+  readonly gap?: number;
 }
 
 /**
@@ -167,10 +171,15 @@ export function refLine(
   const color = refColor(win, view, state);
   const url = refUrl(item, state);
   const key = `${options.scope ?? 'ref'}:${refKey(item)}`;
+  const gap = options.gap ?? 4;
+  const number = { size: TEXT, color, tabular: true, noWrap: true } as const;
   const children: UiNode[] = [
     ui.row({ gap: 4, align: 'center' }, [
       ui.icon(lookIcon(refGlyph(item.kind, state?.status)), { size: GLYPH, color }),
-      ui.text(refNumber(item), { size: TEXT, color, tabular: true, noWrap: true })
+      ui.text(
+        refNumber(item),
+        options.numberWeight === undefined ? number : { ...number, weight: options.numberWeight }
+      )
     ]),
     ...refBadges(win, state, options)
   ];
@@ -179,15 +188,14 @@ export function refLine(
       ui.text(state.title, { size: TEXT, color: 'text-muted', truncate: true, shrink: true })
     );
   }
-  if (options.link === false)
-    return ui.row({ key, gap: 4, align: 'center', shrink: true }, children);
+  if (options.link === false) return ui.row({ key, gap, align: 'center', shrink: true }, children);
   return ui.row(
     {
       key,
       role: 'link',
       label: `${refNumber(item)} ${state?.title ?? ''}`.trim(),
       ...(state?.title === undefined || (options.titled ?? true) ? {} : { help: state.title }),
-      gap: 4,
+      gap,
       align: 'center',
       shrink: true,
       cursor: 'pointer',

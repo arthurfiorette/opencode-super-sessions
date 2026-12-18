@@ -56,7 +56,7 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
           ui.text(text, {
             key: 'side:work:title',
             size: 13,
-            weight: 'medium',
+            weight: 500,
             color: 'text-muted',
             noWrap: true
           });
