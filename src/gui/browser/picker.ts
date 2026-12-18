@@ -55,7 +55,7 @@ export interface Picker {
   render(view: View): UiNode | null;
   /** The card, while it is open. */
   card(view: View): UiNode | null;
-  /** Opens the card, as a press on the trigger and `alt+p` do. */
+  /** Opens the card, as a press on the trigger and the browser's project key do. */
   open(): void;
   /** Picks a project, or All for undefined, and keeps the choice for the next open. */
   pick(project: ProjectEntry | undefined): void;

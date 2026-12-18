@@ -40,7 +40,7 @@ export interface BrowserDeps {
   readonly refs: RefsStore;
   /** Every server's browser model. */
   readonly machines: Machines;
-  /** The window's pins, which Active lists first and `alt+f` toggles. */
+  /** The window's pins, which Active lists first and the pin key toggles. */
   readonly pins: Pins;
 }
 
@@ -78,12 +78,24 @@ const TAB_ICONS: Record<Tab, OcticonName | 'folder' | undefined> = {
 type KeyAction = 'pin' | 'archive' | 'done' | 'web' | 'reload' | 'project' | 'new';
 
 /**
- * The letter keys, everywhere but on macOS. A search field compares a key it hands over with the
- * text the key typed (packages/desktop/apps/desktop/src/plugin_host/ui/nodes/field.rs:79-100 at
- * v2.6.4), and on macOS alt+s types `ß`. Refresh was F5, which a field cannot hand over
- * (`HandedKey::parse`, field.rs:50-73), so it takes R.
+ * The letter keys by platform. A search field compares a key it hands over with the text the key
+ * typed (packages/desktop/apps/desktop/src/plugin_host/ui/nodes/field.rs:79-100 at v2.6.4), and
+ * on macOS alt+s types `ß`, which never matches, while Control and a letter arrive as the letter
+ * with `ctrl` and match `ctrl+s` (field.rs:65-68, 96-97). A handed key reaches the browser before
+ * the field's own Emacs bindings and the app's shortcuts. So macOS takes Control and the same
+ * letter, and Windows and Linux keep `alt`, where Control is the app's command key. Refresh was
+ * F5, which a field cannot hand over (`HandedKey::parse`, field.rs:50-73), so it takes R.
  */
-const ACTION_KEYS: Record<'other', Record<KeyAction, string>> = {
+const ACTION_KEYS: Record<'macos' | 'other', Record<KeyAction, string>> = {
+  macos: {
+    pin: 'ctrl+f',
+    archive: 'ctrl+s',
+    done: 'ctrl+q',
+    web: 'ctrl+g',
+    reload: 'ctrl+r',
+    project: 'ctrl+p',
+    new: 'ctrl+n'
+  },
   other: {
     pin: 'alt+f',
     archive: 'alt+s',
@@ -140,10 +152,9 @@ function projectName(directory: string): string {
 export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   const { machines, pins } = deps;
   const { Dialog, Sessions, Tabs, Layout, System, Toast } = win.services;
-  const keys = ACTION_KEYS.other;
-  const lettered = win.services.App.Platform !== 'macos';
-  const fieldKeys = lettered ? [...FIELD_KEYS, ...Object.values(keys)] : FIELD_KEYS;
-  const frameKeys = lettered ? [...FRAME_KEYS, ...Object.values(keys)] : FRAME_KEYS;
+  const keys = ACTION_KEYS[win.services.App.Platform === 'macos' ? 'macos' : 'other'];
+  const fieldKeys = [...FIELD_KEYS, ...Object.values(keys)];
+  const frameKeys = [...FRAME_KEYS, ...Object.values(keys)];
   const changed = win.ctx.CreateSignal<[]>();
   const search = win.ctx.CreateEditor('');
   const pickerSearch = win.ctx.CreateEditor('');
@@ -297,7 +308,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   };
 
   /**
-   * The `+` beside the search field and `alt+n`: the user searched and did not find the
+   * The `+` beside the search field and its key: the user searched and did not find the
    * session, so the app's new-session draft opens with the query in its composer, unsent, in the
    * picked project on its machine. The browser closes first, so the draft takes the focus.
    * Without a place to start in, the app's own new draft opens and the query goes to the
@@ -353,7 +364,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     const current = showing;
     if (current === undefined) return;
     const key = name.toLowerCase();
-    const action = lettered ? KEY_ACTIONS.find((item) => keys[item] === key) : undefined;
+    const action = KEY_ACTIONS.find((item) => keys[item] === key);
     if (action !== undefined) runAction(current, action);
     else if (key === 'arrowdown') moveByKeys(current, 1);
     else if (key === 'arrowup') moveByKeys(current, -1);

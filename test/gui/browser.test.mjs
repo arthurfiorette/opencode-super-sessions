@@ -506,3 +506,26 @@ test('the preview never shows the work or messages of the row the selection left
   assert.ok(!preview().includes('Split the build in two'));
   assert.ok(!preview().includes('#4930'));
 });
+
+test('on macOS the row keys take control, which alt only types over', async () => {
+  start({ platform: 'macos' });
+  await openBrowser();
+  key('ArrowDown');
+  await until(() => row('ses_plain').props.selected, 'the selection');
+
+  key('alt+s');
+  key('ctrl+r');
+  await until(
+    () =>
+      app.requests.some(
+        (request) => request.method === 'refresh' && request.input.sessionIDs.join() === 'ses_plain'
+      ),
+    'the refresh of the selected session'
+  );
+  assert.deepEqual(writes(), []);
+  key('ctrl+s');
+  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
+  assert.deepEqual(writes().at(-1), [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]);
+  // The footer names the keys that act here.
+  assert.ok(all(byKey(dialog(), 'hints'), (node) => node.props.keys === 'ctrl+s').length > 0);
+});
