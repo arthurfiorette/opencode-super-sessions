@@ -131,10 +131,10 @@ test('the header lists the tracked refs, folds to the first with +N, and +N show
   start(() => full);
   assert.deepEqual(numbers(header()), []);
   await until(() => numbers(header()).length > 0, 'the header refs');
-  // Three pull requests, the open ones first, then the tracked issue; the closed one and the
-  // mention are behind +N.
-  assert.deepEqual(numbers(header()), ['#100', '#101', '#90', '#55']);
-  assert.deepEqual(texts(byLabel(header(), 'Show 2 more in Super Sessions')), ['+2']);
+  // The open pull requests in stack order, then the tracked issue; the merged one, the closed
+  // one and the mention are behind +N.
+  assert.deepEqual(numbers(header()), ['#100', '#101', '#55']);
+  assert.deepEqual(texts(byLabel(header(), 'Show 3 more in Super Sessions')), ['+3']);
 
   const compact = header({ compact: true });
   assert.deepEqual(numbers(compact), ['#100']);
@@ -149,6 +149,17 @@ test('the header lists the tracked refs, folds to the first with +N, and +N show
     app.layout.map((call) => call.call),
     ['open', 'hide']
   );
+});
+
+test('a session whose pull requests all landed keeps the first one in the header', async () => {
+  const landed = sessionRefViewSchema.parse({
+    ...full,
+    links: full.links.filter((link) => [merged, closed].some((ref) => key(ref) === key(link.ref)))
+  });
+  start(() => landed);
+  await until(() => numbers(header()).length > 0, 'the header refs');
+  assert.deepEqual(numbers(header()), ['#90']);
+  assert.deepEqual(texts(byLabel(header(), 'Show 1 more in Super Sessions')), ['+1']);
 });
 
 test('a ref opens in the system browser, and with Shift in its session browser pane', async () => {

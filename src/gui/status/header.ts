@@ -12,6 +12,9 @@ import type { RefsState } from '../refs-store.js';
 /** The height of the rule between two refs, the refs' text size. */
 const RULE = 12;
 
+/** The states of a pull request that is over. One not fetched yet counts as open. */
+const LANDED: ReadonlySet<string> = new Set(['merged', 'closed']);
+
 /** What {@link headerStatus} draws. */
 export interface HeaderStatusInput {
   /** The header's session, whose browser pane a Shift click opens a ref in. */
@@ -27,9 +30,9 @@ export interface HeaderStatusInput {
 }
 
 /**
- * Up to three tracked pull requests with their stack place, review and CI badges, then the
- * tracked issues, then `+N` for the others and the mentions (`rowRefs`), which shows or hides the
- * side tab, whose Work section lists them all. Each ref opens its page. Nothing while the refs
+ * Up to three open pull requests with their stack place, review and CI badges, then the tracked
+ * issues, then `+N` for the others and the mentions (`rowRefs`), which shows or hides the side
+ * tab, whose Work section lists them all. Each ref opens its page. Nothing while the refs
  * load, when the session tracks nothing, or when its server runs no server half of this plugin.
  */
 export function headerStatus(win: Win, view: View, input: HeaderStatusInput): UiNode | null {
@@ -42,13 +45,18 @@ export function headerStatus(win: Win, view: View, input: HeaderStatusInput): Ui
   const states = current.view.states;
   const stateOf = (ref: Ref) => states[refKey(ref)];
   const line = { sessionID: input.sessionID, titled: false, scope: 'header' } as const;
-  const drawn = input.compact ? 1 : row.prs.length + row.issues.length;
+  // The header is for what still needs the user: a merged or closed pull request has no status
+  // to watch, so it counts in `+N` once another one is open. With none open the first one
+  // stays, so a session whose work all landed still says so.
+  const open = row.prs.filter((pr) => !LANDED.has(stateOf(pr)?.status ?? ''));
+  const prs = open.length > 0 ? open : row.prs.slice(0, 1);
+  const drawn = input.compact ? 1 : prs.length + row.issues.length;
   // What `+N` counts: everything the current form leaves out.
   const more = row.prs.length + row.issues.length + row.extra - drawn;
   const lines: UiNode[] = input.compact
     ? [refLine(win, view, first, stateOf(first), { ...line, badged: false, stacked: false })]
     : [
-        ...row.prs.map((pr) => refLine(win, view, pr, stateOf(pr), { ...line, counts: false })),
+        ...prs.map((pr) => refLine(win, view, pr, stateOf(pr), { ...line, counts: false })),
         ...row.issues.map((issue) =>
           refLine(win, view, issue, stateOf(issue), { ...line, badged: false })
         )
