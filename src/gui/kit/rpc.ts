@@ -74,7 +74,7 @@ export function createRpc(host: HostServer): WindowRpc {
   /**
    * Polls a Location's plugin list until it has entries, for at most {@link LOAD_WAIT}. A
    * Location lists no plugins until its first activation is done
-   * (packages/core/src/plugin.ts:50), so a non-empty list means the server plugin, when
+   * (packages/core/src/plugin.ts:40 at v2.6.4), so a non-empty list means the server plugin, when
    * installed, has registered its handlers.
    */
   const waitForPlugins = async (server: string, directory: string | undefined) => {
