@@ -3,23 +3,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 
-// The Desktop window runs these modules in an engine without globalThis, Proxy or Node.js
-// built-ins, so no module they load at runtime may import a package: zod, effect, @opencode/*,
-// node:* and solid all break or bloat the window bundle. Type-only imports are erased.
-const ENTRIES = [
-  'src/refs/look.ts',
-  'src/refs/summary.ts',
-  'src/refs/work.ts',
-  'src/refs/work-link.ts',
-  'src/refs/search.ts',
-  'src/page/state.ts',
-  'src/page/age.ts',
-  'src/page/preview-model.ts',
-  'src/link-failure.ts',
-  'src/archive.ts',
-  'src/sidebar-state.ts',
-  'src/host/session-info.ts'
-];
+// The Desktop window runs every module its entry loads in an engine without globalThis, Proxy or
+// Node.js built-ins, so none may import a package at runtime: zod, effect, @opencode/*, node:*
+// and solid all break or bloat the window bundle. Type-only imports are erased, and the two
+// modules the app provides are loaded with a plain `require` (src/gui/kit/host.ts), which this
+// walk does not follow.
+const ENTRY = 'src/gui/index.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const IMPORT = /^\s*(?:import|export)\s+(?:([^;]*?)\s+from\s+)?['"]([^'"]+)['"]/gmu;
@@ -52,9 +41,11 @@ test('modules the Desktop window loads import no package at runtime', () => {
       }
     }
   };
-  for (const entry of ENTRIES) walk(resolve(root, entry), []);
+  walk(resolve(root, ENTRY), []);
   assert.deepEqual(offending, []);
-  // The walk followed relative imports: no entry is keys.ts or rpc-error.ts.
-  assert.ok(seen.has(resolve(root, 'src/refs/keys.ts')));
-  assert.ok(seen.has(resolve(root, 'src/host/rpc-error.ts')));
+  // The walk reached the host accessors and the modules the window shares with the TUI, whose
+  // Node.js tests would pass with a package import that breaks only the window.
+  for (const file of ['src/host/gui.ts', 'src/refs/keys.ts', 'src/page/state.ts']) {
+    assert.ok(seen.has(resolve(root, file)), file);
+  }
 });
