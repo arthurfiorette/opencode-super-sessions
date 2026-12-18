@@ -143,7 +143,7 @@ export function runningMark(win: Win, key: string): UiNode {
 }
 
 /** The 6 pt dot at a row's end while the session waits on the user or is unread. */
-function dot(key: string, label: string): UiNode {
+export function dot(key: string, label: string): UiNode {
   return ui.row({ key, role: 'img', label, help: label, w: 16, h: 16, center: true }, [
     ui.box({ w: 6, h: 6, radius: 3, fill: 'text-base' })
   ]);

@@ -1,10 +1,16 @@
-import type { SessionInfo } from '@opencode/client';
+import type { SessionInfo, SessionMessageInfo } from '@opencode/client';
+import { activityTime } from '../../host/session-info.js';
+import { type ChatLine, chatLines, contextUsage } from '../../page/preview-model.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import type { RefsStore } from '../refs-store.js';
+import { createWorkList } from '../status/work-list.js';
+import { relativeAge } from './row.js';
 
-// The browser's preview pane beside the list: the selected session's work and latest messages.
-// For now it names the selected session only.
+// The browser's preview pane beside the list, laid out like the TUI's (src/page/preview.ts and
+// src/page/preview-header.ts): the title and age, Context (usage, cost, run state), Work, and the
+// latest messages filling the rest of the column. What it loads belongs to the selected session,
+// so a slow answer for a row the selection passed never shows.
 
 /** What the preview shows: the selected session, on the server its row came from. */
 export interface PreviewInput {
@@ -32,25 +38,318 @@ export interface Preview {
   dispose(): void;
 }
 
+/**
+ * The selection settles this long before the preview loads its messages and Work, as in the TUI:
+ * moving through the list quickly would otherwise load every row passed.
+ */
+const FOLLOW_DELAY = 150;
+/**
+ * Messages loaded per session. `message.list` cannot leave out tool output, and a long session's
+ * newest 30 messages measured up to 1.45 MB; the newest 12 at most 184 KB on the same sessions,
+ * which still covers the last turn or two the column has room for.
+ */
+const PAGE_SIZE = 12;
+/** A burst of the session's events settles this long before the messages load again. */
+const RELOAD_DELAY = 300;
+/** The events of the shown session that load its messages again. */
+const RELOADS = [
+  'session.text.ended',
+  'session.execution.succeeded',
+  'session.execution.failed',
+  'session.execution.interrupted',
+  'session.inbox.delivered'
+] as const;
+
+/** The size of the pane's notes and context items, the Work list's text. */
+const TEXT = 12;
+
+/** The settled session: where it is, and its latest messages once they came. */
+interface Shown {
+  readonly server: string;
+  readonly sessionID: string;
+  readonly directory: string;
+  /** Moves with each load, so an older answer is dropped. */
+  load: number;
+  page:
+    | { status: 'loading' }
+    | { status: 'error' }
+    | { status: 'ready'; lines: ChatLine[]; messages: SessionMessageInfo[] };
+}
+
+/** A session's run state as the Context section names it. */
+type RunStatus = 'running' | 'failed' | 'interrupted' | 'idle';
+
 /** Creates the preview pane for one showing of the browser. */
-export function createPreview(win: Win, _deps: PreviewDeps): Preview {
+export function createPreview(win: Win, deps: PreviewDeps): Preview {
+  const { Sessions, Models, I18n } = win.services;
+  const changed = win.ctx.CreateSignal<[]>();
+  const work = createWorkList(win, deps.refs);
+  /** The selected session the last render drew, which the settle timer waits on. */
+  let selected: string | undefined;
+  let shown: Shown | undefined;
+  let follow: ReturnType<typeof setTimeout> | undefined;
+  let reload: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+
+  /** Loads the shown session's latest messages; an answer for an older load is dropped. */
+  const load = (target: Shown) => {
+    const ticket = ++target.load;
+    win
+      .client(target.server)
+      .message.list({ sessionID: target.sessionID, order: 'desc', limit: PAGE_SIZE })
+      .then((answer) => {
+        if (disposed || shown !== target || target.load !== ticket) return;
+        const messages = [...answer.data].reverse();
+        target.page = { status: 'ready', messages, lines: chatLines(messages, target.directory) };
+        changed.Fire();
+      })
+      .catch(() => {
+        if (disposed || shown !== target || target.load !== ticket) return;
+        // Messages already on screen stay; only a first load says it failed.
+        if (target.page.status === 'loading') target.page = { status: 'error' };
+        changed.Fire();
+      });
+  };
+
+  const offs = RELOADS.map((type) =>
+    win.events.on(type, (event) => {
+      const target = shown;
+      if (target === undefined || event.server !== target.server) return;
+      if (event.data.sessionID !== target.sessionID) return;
+      if (reload !== undefined) clearTimeout(reload);
+      reload = setTimeout(() => {
+        reload = undefined;
+        if (shown === target) load(target);
+      }, RELOAD_DELAY);
+    })
+  );
+
+  // The app's live copy carries the usage and cost the Context section shows.
+  const live = Sessions.Changed.Connect((session) => {
+    if (shown !== undefined && session.id === shown.sessionID) changed.Fire();
+  });
+
+  /** Follows the selection: drops what the last session loaded, and settles on the new one. */
+  const select = (session: SessionInfo | undefined, server: string | undefined) => {
+    const id =
+      session === undefined || server === undefined ? undefined : `${server}\n${session.id}`;
+    if (id === selected) return;
+    selected = id;
+    if (follow !== undefined) clearTimeout(follow);
+    follow = undefined;
+    if (shown !== undefined && id !== `${shown.server}\n${shown.sessionID}`) shown = undefined;
+    if (session === undefined || server === undefined) return;
+    const directory = session.location.directory;
+    const sessionID = session.id;
+    follow = setTimeout(() => {
+      follow = undefined;
+      if (disposed || selected !== id) return;
+      const target: Shown = { server, sessionID, directory, load: 0, page: { status: 'loading' } };
+      shown = target;
+      load(target);
+      changed.Fire();
+    }, FOLLOW_DELAY);
+  };
+
+  /**
+   * Tokens in the context window and their share of the model's limit: the app's live copy of
+   * the session when it holds one, else the loaded messages.
+   */
+  const usageOf = (session: SessionInfo, server: string, current: Shown | undefined) => {
+    const live = Sessions.Get(session.id, server);
+    const limit = (provider: string | undefined, model: string | undefined) =>
+      provider === undefined || model === undefined
+        ? undefined
+        : Models.Get(provider, model).contextLimit;
+    if (live?.usage !== undefined) {
+      const { input, output, reasoning, cacheRead, cacheWrite } = live.usage;
+      const tokens = input + output + reasoning + cacheRead + cacheWrite;
+      if (tokens > 0) {
+        const context = limit(live.usageProviderId, live.usageModelId);
+        return { tokens, percent: context ? Math.round((tokens / context) * 100) : undefined };
+      }
+    }
+    if (current?.page.status !== 'ready') return undefined;
+    const models = current.page.messages.flatMap((message) =>
+      message.type === 'assistant'
+        ? [
+            {
+              providerID: message.model.providerID,
+              id: message.model.id,
+              limit: { context: limit(message.model.providerID, message.model.id) ?? 0 }
+            }
+          ]
+        : []
+    );
+    return contextUsage(current.page.messages, models, session.revert?.messageID);
+  };
+
+  /** A section's title, as the side tab's Work section titles its own. */
+  const heading = (key: string, text: string) =>
+    ui.text(text, { key, size: 13, weight: 'medium', color: 'text-muted', noWrap: true });
+
+  /** A note in place of the messages. */
+  const note = (key: string, text: string, color: 'text-weak' | 'status-danger' = 'text-weak') =>
+    ui.text(text, { key, size: TEXT, color, wrap: true });
+
+  /** The latest messages, newest at the bottom. */
+  const messages = (current: Shown | undefined): UiNode => {
+    if (current === undefined || current.page.status === 'loading') {
+      return note('preview:note', win.t('browser.preview.loading'));
+    }
+    if (current.page.status === 'error') {
+      return note('preview:note', win.t('browser.preview.messagesFailed'), 'status-danger');
+    }
+    const lines = current.page.lines;
+    if (lines.length === 0) return note('preview:note', win.t('browser.preview.noMessages'));
+    return ui.col(
+      {
+        key: `preview:chat:${current.sessionID}`,
+        role: 'list',
+        label: win.t('browser.preview.messages'),
+        w: 'full',
+        grow: 1,
+        minH: 0,
+        gap: 10,
+        scrollY: true,
+        stickBottom: true
+      },
+      lines.map((line) => {
+        if (line.kind === 'user') {
+          return ui.col({ key: line.key, w: 'full', px: 10, py: 8, radius: 8, fill: 'surface-2' }, [
+            ui.text(line.text, { size: 13, color: 'text-base', wrap: true, selectable: true })
+          ]);
+        }
+        if (line.kind === 'text') {
+          return ui.markdown({
+            key: line.key,
+            w: 'full',
+            source: line.text,
+            size: 13,
+            selectable: true
+          });
+        }
+        return ui.row({ key: line.key, w: 'full', gap: 6, align: 'center' }, [
+          line.running ? ui.loader({ size: 12 }) : null,
+          line.running
+            ? ui.shimmer(line.text, { size: TEXT, truncate: true, noWrap: true, shrink: true })
+            : ui.text(line.text, {
+                size: TEXT,
+                color: line.failed ? 'status-danger' : 'text-weak',
+                truncate: true,
+                noWrap: true,
+                shrink: true
+              })
+        ]);
+      })
+    );
+  };
+
   return {
-    version: () => '',
-    render(_view, input) {
-      if (input.session === undefined) {
+    version: () => `${changed.Version()}:${work.version()}`,
+    render(view, input) {
+      const { session, server } = input;
+      select(session, server);
+      if (session === undefined || server === undefined) {
         return ui.col({ key: 'preview', w: 'full', h: 'full', center: true }, [
           ui.text(win.t('browser.preview.empty'), { size: 13, color: 'text-weak' })
         ]);
       }
-      return ui.col({ key: 'preview', w: 'full', gap: 4, pt: 6 }, [
-        ui.text(input.session.title || win.t('browser.untitled'), {
-          size: 15,
-          weight: 530,
-          color: 'text-strong'
-        }),
-        ui.text(input.session.location.directory, { size: 12, color: 'text-weak', truncate: true })
+      const current =
+        shown?.server === server && shown.sessionID === session.id ? shown : undefined;
+      const usage = usageOf(session, server, current);
+      const cost = Sessions.Get(session.id, server)?.cost || (session.cost ?? 0);
+      const outcome = session.outcome;
+      const status: RunStatus = input.running
+        ? 'running'
+        : outcome === 'failed' || outcome === 'interrupted'
+          ? outcome
+          : 'idle';
+      const items: string[] = [];
+      if (usage !== undefined) {
+        items.push(win.t('browser.preview.tokens', { count: I18n.Number(usage.tokens) }));
+        if (usage.percent !== undefined) {
+          items.push(win.t('browser.preview.used', { percent: usage.percent }));
+        }
+      }
+      if (cost > 0) {
+        items.push(
+          win.t('browser.preview.spent', { cost: I18n.Number(cost, { style: 'currency' }) })
+        );
+      }
+      const statusColor =
+        status === 'running' ? 'text-base' : status === 'failed' ? 'status-danger' : 'text-weak';
+      return ui.col({ key: 'preview', w: 'full', h: 'full', gap: 16, pt: 6, minH: 0 }, [
+        ui.row({ key: 'preview:head', w: 'full', gap: 8, align: 'start' }, [
+          ui.text(session.title || win.t('browser.untitled'), {
+            key: 'preview:title',
+            size: 13,
+            weight: 530,
+            color: 'text-base',
+            wrap: true,
+            grow: 1,
+            shrink: true,
+            selectable: true
+          }),
+          ui.text(relativeAge(win, activityTime(session), input.now), {
+            key: 'preview:age',
+            size: 11,
+            color: 'text-muted',
+            tabular: true,
+            noWrap: true
+          })
+        ]),
+        ui.col({ key: 'preview:context', w: 'full', gap: 4 }, [
+          heading('preview:context:title', win.t('browser.preview.context')),
+          ui.row(
+            { key: 'preview:context:items', w: 'full', gap: 12, wrap: true, align: 'center' },
+            [
+              ...items.map((text, index) =>
+                ui.text(text, {
+                  key: `item:${index}`,
+                  size: TEXT,
+                  color: 'text-weak',
+                  noWrap: true
+                })
+              ),
+              ui.text(win.t(`browser.preview.status.${status}`), {
+                key: 'status',
+                size: TEXT,
+                color: statusColor,
+                noWrap: true
+              })
+            ]
+          )
+        ]),
+        ui.col({ key: 'preview:work', w: 'full', gap: 4, maxH: 280, shrink: true, minH: 0 }, [
+          heading('preview:work:title', win.t('browser.preview.work')),
+          current === undefined
+            ? ui.loader({ key: 'preview:work:loading', size: 16 })
+            : ui.col(
+                { key: 'preview:work:list', w: 'full', scrollY: true, shrink: true, minH: 0 },
+                [
+                  work.render(
+                    view,
+                    { server, sessionID: session.id, directory: current.directory },
+                    { actions: true, scope: 'preview:work' }
+                  )
+                ]
+              )
+        ]),
+        ui.col({ key: 'preview:messages', w: 'full', grow: 1, minH: 0, gap: 4 }, [
+          heading('preview:messages:title', win.t('browser.preview.messages')),
+          messages(current)
+        ])
       ]);
     },
-    dispose() {}
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      shown = undefined;
+      if (follow !== undefined) clearTimeout(follow);
+      if (reload !== undefined) clearTimeout(reload);
+      for (const off of offs) off();
+      live.Disconnect();
+    }
   };
 }

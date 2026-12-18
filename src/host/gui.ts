@@ -117,6 +117,93 @@ export function pinSlotChord(slot: number): string {
 }
 
 /**
+ * The keys of the app's "Add project" (`project.open`, `Bind::OpenProject` in
+ * packages/desktop/crates/opencode-ui/src/keymap/mod.rs:204), which its "Search projects" dialog
+ * takes while it shows (packages/desktop/features/switcher/src/project/mod.rs:612-618). The
+ * browser's project picker takes them the same way.
+ */
+export const ADD_PROJECT_CHORD = 'mod+o';
+
+/** A project's icon as the server stores it (`ProjectIcon` of the HTTP API). */
+export interface ProjectIconInfo {
+  readonly url?: string | undefined;
+  readonly override?: string | undefined;
+  readonly color?: string | undefined;
+}
+
+/** The avatar colors the app chooses from, in its order. */
+export const AVATAR_COLORS = [
+  'orange',
+  'yellow',
+  'cyan',
+  'green',
+  'red',
+  'pink',
+  'blue',
+  'purple'
+] as const;
+
+/** One of {@link AVATAR_COLORS}. */
+export type AvatarColor = (typeof AVATAR_COLORS)[number];
+
+/** What draws a project's avatar; see {@link projectLook}. */
+export interface ProjectLook {
+  /** The name the app shows for the project. */
+  readonly name: string;
+  /** The project's root directory, or the directory of a session outside a project. */
+  readonly root: string;
+  /** The letter of the letter tile. */
+  readonly initial: string;
+  /** The image the avatar shows instead of the letter. */
+  readonly image: string | undefined;
+  /** The chosen color of the letter tile; undefined draws the app's neutral tile. */
+  readonly color: AvatarColor | undefined;
+}
+
+/** The OpenCode repository's project ids, which the app draws with OpenCode's own icon. */
+const OPENCODE_PROJECT_IDS = new Set([
+  '012780c4098d08caa4ea8c479ed0a4690489f38d',
+  '476fbfe6befa9e63ddd7f9ae71655999a0104256',
+  '4b0ea68d7af9a6031a7ffda7ad66e0cb83315750'
+]);
+
+/** The icon the app shows for the OpenCode repository. */
+const OPENCODE_FAVICON = 'https://opencode.ai/favicon.svg';
+
+/**
+ * A project's avatar as the app's project lists draw it (`Style::Desktop` in
+ * packages/desktop/crates/project-icon/src/lib.rs:621-637 at v2.6.4). The name is the server's,
+ * else the root directory's last segment (`desktop_first_char`, lib.rs:676-679), and the tile
+ * shows its first letter in upper case (keycap.rs:335-347). The image is the chosen one
+ * (`override`), none once a color is chosen, OpenCode's icon for its own repository, else the
+ * discovered `url` (`ProjectIcon::source`, packages/desktop/crates/opencode-kit/src/model/mod.rs:
+ * 116-131). A chosen color maps `mint` to cyan and `lime` to green; any other, gray included,
+ * draws the neutral tile (`chosen_color`, lib.rs:693-696, and `Body::Letter` in keycap.rs:93-99).
+ * The app also looks for an icon file in the project's folder, which no plugin API reads, so such
+ * a project draws its letter here.
+ */
+export function projectLook(project: {
+  readonly id: string;
+  readonly name?: string | undefined;
+  readonly root: string;
+  readonly icon?: ProjectIconInfo | undefined;
+}): ProjectLook {
+  const trimmed = project.root.replace(/[/\\]+$/, '');
+  const base = trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1);
+  const name = project.name || base || project.root;
+  const icon = project.icon;
+  let image: string | undefined;
+  if (icon?.override) image = icon.override;
+  else if (!icon?.color) {
+    image = OPENCODE_PROJECT_IDS.has(project.id) ? OPENCODE_FAVICON : icon?.url || undefined;
+  }
+  const named = icon?.color === 'mint' ? 'cyan' : icon?.color === 'lime' ? 'green' : icon?.color;
+  const color = AVATAR_COLORS.find((item) => item === named);
+  const first = Array.from(name)[0] ?? '?';
+  return { name, root: project.root, initial: first.toUpperCase(), image, color };
+}
+
+/**
  * A server's answer as `Server.RequestAsync` and `Server.RpcAsync` resolve with it
  * (`ServerResponse` in packages/desktop/plugins/opencode.d.ts:8202). They never reject for an
  * HTTP error: `ok` is false, and `status` is 0 when nothing answered.

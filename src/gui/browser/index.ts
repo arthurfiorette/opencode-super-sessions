@@ -13,19 +13,27 @@ import type { RefsStore } from '../refs-store.js';
 import { createRowActions } from './actions.js';
 import { createDwell, createSelection, type ListItem, pullItems, sessionItems } from './list.js';
 import type { Machines, Origin } from './machines.js';
-import { createPicker, type Picker } from './picker.js';
+import { createPicker, PICKER_POPOVER, PICKER_WIDTH, type Picker } from './picker.js';
 import { browserPrefs, opensOnAll } from './prefs.js';
 import { createPreview, type Preview } from './preview.js';
+import { searchProjects } from './project-search.js';
+import {
+  createProjectCatalogs,
+  createProjects,
+  type ProjectEntry,
+  type Projects
+} from './projects.js';
+import { projectPreview, projectRow } from './projects-view.js';
 import { groupHeader, groupName, pullRow, type RowChords, sessionRow } from './row.js';
 import { type BrowserView, createBrowserView } from './view.js';
 
 // The session browser: a dialog over the window with every machine's sessions by view, a search,
 // a preview and the project picker. The TUI's browser (src/page/view.ts) in the window, on the
-// same controller and grouping. The search field keeps the focus, and the keys reach the browser
-// through it: up and down move, tab and shift+tab switch views, enter opens in a focused tab and
-// mod+enter in the background. Except on macOS (see ALT_KEYS), alt+f pins or unpins, alt+s
-// archives or restores, alt+q marks Done or not Done, alt+g opens the session's pull request,
-// issue or link, alt+p opens the project picker and alt+n starts a new session from the search.
+// same controller and grouping, with a Projects view after the TUI's. The search field keeps the
+// focus, and the keys reach the browser through it: up and down move, tab and shift+tab switch
+// views, enter opens in a focused tab and mod+enter in the background. The letter keys of
+// ACTION_KEYS pin, archive, mark Done, open the session's page, refresh its refs, open the
+// project picker and start a new session from the search.
 
 /** What {@link addBrowser} needs from the rest of the window. */
 export interface BrowserDeps {
@@ -48,45 +56,57 @@ export interface BrowserControls {
 /** The dialog's id. */
 const DIALOG = 'browser';
 
-/** The TUI's tab icons (`tabLabel` in src/page/view.ts); Active has none. */
-const TAB_ICONS: Record<PageView, OcticonName | undefined> = {
+/** A view of the browser: the TUI's, then Projects. */
+type Tab = PageView | 'projects';
+
+/** The views in tab order. */
+const TABS: readonly Tab[] = [...VIEWS, 'projects'];
+
+/**
+ * The TUI's tab icons (`tabLabel` in src/page/view.ts); Active has none. Projects takes the
+ * app's folder.
+ */
+const TAB_ICONS: Record<Tab, OcticonName | 'folder' | undefined> = {
   active: undefined,
   done: 'check-circle',
   archived: 'archive',
-  pulls: 'git-pull-request'
+  pulls: 'git-pull-request',
+  projects: 'folder'
 };
 
-/** What an `alt` chord does. */
-type AltAction = 'pin' | 'archive' | 'done' | 'web' | 'project' | 'new';
+/** What one of the browser's letter keys does. */
+type KeyAction = 'pin' | 'archive' | 'done' | 'web' | 'reload' | 'project' | 'new';
 
 /**
- * The `alt` chords, everywhere but on macOS. A search field compares a key it hands over with the
+ * The letter keys, everywhere but on macOS. A search field compares a key it hands over with the
  * text the key typed (packages/desktop/apps/desktop/src/plugin_host/ui/nodes/field.rs:79-100 at
- * v2.6.4), and on macOS alt+s types `ß`. A key it does not hand over types its text and stops
- * there, without reaching the frame or the window's commands (field.rs:396-409), so nothing in
- * the browser sees an `alt` letter while the search has the focus: its buttons do those actions.
+ * v2.6.4), and on macOS alt+s types `ß`. Refresh was F5, which a field cannot hand over
+ * (`HandedKey::parse`, field.rs:50-73), so it takes R.
  */
-const ALT_KEYS: Record<AltAction, string> = {
-  pin: 'alt+f',
-  archive: 'alt+s',
-  done: 'alt+q',
-  web: 'alt+g',
-  project: 'alt+p',
-  new: 'alt+n'
+const ACTION_KEYS: Record<'other', Record<KeyAction, string>> = {
+  other: {
+    pin: 'alt+f',
+    archive: 'alt+s',
+    done: 'alt+q',
+    web: 'alt+g',
+    reload: 'alt+r',
+    project: 'alt+p',
+    new: 'alt+n'
+  }
 };
 
-/** The `alt` actions. */
-const ALT_ACTIONS = Object.keys(ALT_KEYS) as AltAction[];
+/** The letter actions. */
+const KEY_ACTIONS = Object.keys(ACTION_KEYS.other) as KeyAction[];
 
 /**
- * The keys the search field hands to the browser instead of handling them, besides the `alt`
- * chords: arrows and tab do nothing useful in a one-line field.
+ * The keys the search field hands to the browser instead of handling them, besides the letter
+ * keys: arrows and tab do nothing useful in a one-line field.
  */
 const FIELD_KEYS = ['ArrowUp', 'ArrowDown', 'Tab', 'Shift+Tab', 'Mod+Enter'];
 
 /**
  * The keys the browser takes when the focus is elsewhere in it, such as on a row's button after a
- * click, besides the `alt` chords. Enter stays the focused control's, and tab moves the focus as
+ * click, besides the letter keys. Enter stays the focused control's, and tab moves the focus as
  * usual, so the keyboard reaches the picker, Retry and the preview's buttons.
  */
 const FRAME_KEYS = ['ArrowUp', 'ArrowDown', 'mod+Enter'];
@@ -100,7 +120,8 @@ interface Showing {
   readonly browser: BrowserView;
   readonly picker: Picker;
   readonly preview: Preview;
-  view: PageView;
+  readonly projects: Projects;
+  view: Tab;
   /** The index of the item the keys last moved to, which the list scrolls into view. */
   scrollTo: number | undefined;
   /** The key of the detail line the pointer rested on, whose page a press opens. */
@@ -119,14 +140,17 @@ function projectName(directory: string): string {
 export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   const { machines, pins } = deps;
   const { Dialog, Sessions, Tabs, Layout, System, Toast } = win.services;
-  // See ALT_KEYS for why macOS has none.
-  const altKeys = win.services.App.Platform !== 'macos';
-  const fieldKeys = altKeys ? [...FIELD_KEYS, ...Object.values(ALT_KEYS)] : FIELD_KEYS;
-  const frameKeys = altKeys ? [...FRAME_KEYS, ...Object.values(ALT_KEYS)] : FRAME_KEYS;
+  const keys = ACTION_KEYS.other;
+  const lettered = win.services.App.Platform !== 'macos';
+  const fieldKeys = lettered ? [...FIELD_KEYS, ...Object.values(keys)] : FIELD_KEYS;
+  const frameKeys = lettered ? [...FRAME_KEYS, ...Object.values(keys)] : FRAME_KEYS;
   const changed = win.ctx.CreateSignal<[]>();
   const search = win.ctx.CreateEditor('');
+  const pickerSearch = win.ctx.CreateEditor('');
+  const catalogs = createProjectCatalogs(win);
   const rows = createSelection();
   const pulls = createSelection();
+  const projectRows = createSelection();
   const dwell = createDwell();
   const lineDwell = createDwell();
   let showing: Showing | undefined;
@@ -142,6 +166,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     lineDwell.cancel();
     current.browser.dispose();
     current.preview.dispose();
+    current.picker.dispose();
   };
 
   /** Closes the browser, however it closes. */
@@ -155,6 +180,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     dwell.cancel();
     rows.pick(undefined);
     pulls.pick(undefined);
+    projectRows.pick(undefined);
     if (showing !== undefined) showing.scrollTo = 0;
     redraw();
   };
@@ -163,15 +189,33 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     if (showing !== undefined) restart();
   });
 
+  /** The projects the Projects view lists now, and the selection over them. */
+  const projectsOf = (current: Showing) => {
+    const entries = searchProjects(current.projects.entries(), search.Text());
+    projectRows.sync(entries.map((entry) => entry.key));
+    return { entries, selection: projectRows };
+  };
+
+  /** The project selected in the Projects view. */
+  const selectedProject = (current: Showing): ProjectEntry | undefined => {
+    const { entries, selection } = projectsOf(current);
+    const key = selection.current();
+    return entries.find((entry) => entry.key === key);
+  };
+
   /** The items the list shows now, and the selection over them. */
   const listOf = (current: Showing) => {
     const { browser } = current;
     const serverOf = (id: string) => browser.modelOf(id)?.server ?? '';
     const items =
-      current.view === 'pulls'
-        ? pullItems(browser.pullGroups())
-        : sessionItems(browser.groups(), serverOf);
+      current.view === 'projects'
+        ? []
+        : current.view === 'pulls'
+          ? pullItems(browser.pullGroups())
+          : sessionItems(browser.groups(), serverOf);
     const selection = current.view === 'pulls' ? pulls : rows;
+    // The Projects view keeps the sessions' selection for the way back.
+    if (current.view === 'projects') return { items, selection };
     selection.sync(items.filter((item) => item.kind !== 'header').map((item) => item.key));
     return { items, selection };
   };
@@ -204,6 +248,13 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   /** Moves the selection by keys: drops a pending hover selection and shows the new row. */
   const moveByKeys = (current: Showing, delta: number) => {
     dwell.cancel();
+    if (current.view === 'projects') {
+      const { entries, selection } = projectsOf(current);
+      selection.move(delta);
+      const index = entries.findIndex((entry) => entry.key === selection.current());
+      current.scrollTo = index === -1 ? undefined : index;
+      return redraw();
+    }
     const { items, selection } = listOf(current);
     selection.move(delta);
     const index = items.findIndex((item) => item.key === selection.current());
@@ -212,9 +263,37 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   };
 
   /** Shows another view, from its first row. */
-  const switchView = (current: Showing, to: PageView) => {
+  const switchView = (current: Showing, to: Tab) => {
     current.view = to;
     restart();
+  };
+
+  /** Scopes the browser to a project from the Projects view, and lists its Active sessions. */
+  const scopeTo = (current: Showing, project: ProjectEntry) => {
+    current.picker.pick(project);
+    search.SetText('');
+    switchView(current, 'active');
+  };
+
+  /**
+   * Refetches the selected session's refs, branch pull requests and checkout past the caches, as
+   * F5 did, and the Work list's copy with them. Does nothing on a server without the plugin.
+   */
+  const reload = async (current: Showing) => {
+    const session = selectedSession(current);
+    const model = session === undefined ? undefined : current.browser.modelOf(session.id);
+    if (session === undefined || model === undefined || model.missing()) return;
+    try {
+      await model.controller.reload(session.id);
+    } catch {
+      Toast.Show({ title: win.t('browser.reload.failed'), variant: 'error' });
+      return;
+    }
+    void deps.refs.reload({
+      server: model.server,
+      sessionID: session.id,
+      directory: session.location.directory
+    });
   };
 
   /**
@@ -274,13 +353,13 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     const current = showing;
     if (current === undefined) return;
     const key = name.toLowerCase();
-    const action = altKeys ? ALT_ACTIONS.find((item) => ALT_KEYS[item] === key) : undefined;
+    const action = lettered ? KEY_ACTIONS.find((item) => keys[item] === key) : undefined;
     if (action !== undefined) runAction(current, action);
     else if (key === 'arrowdown') moveByKeys(current, 1);
     else if (key === 'arrowup') moveByKeys(current, -1);
     else if (key === 'tab' || key === 'shift+tab') {
-      const index = VIEWS.indexOf(current.view) + (key === 'tab' ? 1 : -1);
-      switchView(current, VIEWS[(index + VIEWS.length) % VIEWS.length] ?? 'active');
+      const index = TABS.indexOf(current.view) + (key === 'tab' ? 1 : -1);
+      switchView(current, TABS[(index + TABS.length) % TABS.length] ?? 'active');
     } else if (key === 'mod+enter') {
       const session = selectedSession(current);
       if (session === undefined) return;
@@ -292,18 +371,21 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   search.KeyPressed.Connect(onKey);
 
   /**
-   * One of the `alt` actions on the selected row. Without the server plugin on the row's server,
-   * Done and the web page have nothing to act on and do nothing.
+   * One of the letter actions on the selected row. Without the server plugin on the row's server,
+   * Done, the web page and refresh have nothing to act on and do nothing. The Projects view has
+   * no session rows, so only the picker and a new session act there.
    */
-  const runAction = (current: Showing, action: AltAction) => {
+  const runAction = (current: Showing, action: KeyAction) => {
+    if (action === 'project') return current.picker.open();
+    if (action === 'new') return newSession(current);
+    if (current.view === 'projects') return;
     const session = selectedSession(current);
     const actions = createRowActions(win, current.browser, () => current.origin?.server ?? '');
-    if (action === 'pin') {
+    if (action === 'reload') void reload(current);
+    else if (action === 'pin') {
       if (session !== undefined) pins.toggle(actions.serverOf(session.id), session.id);
     } else if (action === 'archive') void actions.archive(session);
     else if (action === 'done') void actions.toggleDone(session);
-    else if (action === 'project') current.picker.open();
-    else if (action === 'new') newSession(current);
     else {
       const missing =
         session === undefined ? current.browser.allMissing() : current.browser.missing(session.id);
@@ -311,15 +393,18 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     }
   };
 
-  /** The chords the row buttons' tooltips show, where the browser has them. */
-  const rowChords: RowChords | undefined = altKeys
-    ? { pin: ALT_KEYS.pin, archive: ALT_KEYS.archive, done: ALT_KEYS.done }
-    : undefined;
+  /** The chords the row buttons' tooltips show. */
+  const rowChords: RowChords = { pin: keys.pin, archive: keys.archive, done: keys.done };
 
-  /** Opens the selected session in a focused tab, as enter does. */
+  /** Opens the selected session in a focused tab, as enter does; scopes to a selected project. */
   const submit = () => {
     const current = showing;
     if (current === undefined) return;
+    if (current.view === 'projects') {
+      const project = selectedProject(current);
+      if (project !== undefined) scopeTo(current, project);
+      return;
+    }
     const session = selectedSession(current);
     if (session === undefined) return;
     const server = current.browser.modelOf(session.id)?.server ?? current.origin?.server;
@@ -333,22 +418,20 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
       ui.text(label, { size: 12, color: 'text-weak', noWrap: true })
     ]);
 
-  /** The hint of an `alt` action. */
-  const actionHint = (action: AltAction, label: string) => hint(action, ALT_KEYS[action], label);
+  /** The hint of a letter action, with the running platform's key. */
+  const actionHint = (action: KeyAction, label: string) => hint(action, keys[action], label);
 
-  /**
-   * The footer: actions on the selected row on the left, the picker's key on the right. Without
-   * the `alt` chords it names enter alone.
-   */
+  /** The footer: actions on the selected row on the left, the picker's key on the right. */
   const hints = (current: Showing): UiNode => {
     const { browser } = current;
-    const left: UiNode[] = [hint('open', 'enter', win.t('browser.hint.open'))];
-    if (!altKeys) {
-      return ui.row({ key: 'hints', w: 'full', gap: 16, align: 'center' }, left);
-    }
-    if (current.view === 'pulls') {
+    const left: UiNode[] = [];
+    if (current.view === 'projects') {
+      left.push(hint('open', 'enter', win.t('browser.hint.scope')));
+    } else if (current.view === 'pulls') {
+      left.push(hint('open', 'enter', win.t('browser.hint.open')));
       if (!browser.allMissing()) left.push(actionHint('web', win.t('browser.hint.web')));
     } else {
+      left.push(hint('open', 'enter', win.t('browser.hint.open')));
       left.push(actionHint('pin', win.t('browser.hint.pin')));
       left.push(
         actionHint(
@@ -356,7 +439,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
           win.t(current.view === 'archived' ? 'browser.hint.restore' : 'browser.hint.archive')
         )
       );
-      if (!browser.allMissing()) left.push(actionHint('done', win.t('browser.hint.done')));
+      if (!browser.allMissing()) {
+        left.push(actionHint('done', win.t('browser.hint.done')));
+        left.push(actionHint('reload', win.t('browser.hint.reload')));
+      }
     }
     return ui.row({ key: 'hints', w: 'full', gap: 16, align: 'center', justify: 'between' }, [
       ui.row({ key: 'actions', gap: 16, align: 'center', wrap: true, shrink: true }, left),
@@ -372,17 +458,18 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
       label: win.t('browser.views'),
       size: 'small',
       value: current.view,
-      items: VIEWS.map((view) => {
+      items: TABS.map((view) => {
         const icon = TAB_ICONS[view];
+        const count = view === 'projects' ? current.projects.entries().length : counts[view];
         return {
           id: view,
           label: win.t(`browser.view.${view}`),
-          badge: win.services.I18n.Number(counts[view]),
-          ...(icon === undefined ? {} : { icon: octicon(icon) })
+          badge: win.services.I18n.Number(count),
+          ...(icon === undefined ? {} : { icon: icon === 'folder' ? icon : octicon(icon) })
         };
       }),
       onChange: (event) => {
-        const to = VIEWS.find((view) => view === event.value);
+        const to = TABS.find((view) => view === event.value);
         if (to !== undefined) switchView(current, to);
       }
     });
@@ -391,7 +478,11 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   /** The search field, and the `+` that starts a new session from it. */
   const searchRow = (current: Showing): UiNode => {
     const placeholder = win.t(
-      current.view === 'pulls' ? 'browser.search.pulls' : 'browser.search.placeholder'
+      current.view === 'pulls'
+        ? 'browser.search.pulls'
+        : current.view === 'projects'
+          ? 'browser.search.projects'
+          : 'browser.search.placeholder'
     );
     const label = win.t('browser.new');
     return ui.row({ key: 'search', w: 'full', gap: 6, pad: 6, align: 'center' }, [
@@ -414,12 +505,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
           size: 'small',
           onPress: () => newSession(current)
         }),
-        altKeys
-          ? ui.row({ gap: 6, align: 'center' }, [
-              ui.text(label, { size: 12 }),
-              ui.keybind({ keys: ALT_KEYS.new })
-            ])
-          : label
+        ui.row({ gap: 6, align: 'center' }, [
+          ui.text(label, { size: 12 }),
+          ui.keybind({ keys: keys.new })
+        ])
       ])
     ]);
   };
@@ -470,7 +559,8 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         )
       );
     }
-    if (browser.data().search?.status === 'error' && current.view !== 'pulls') {
+    const searched = current.view !== 'pulls' && current.view !== 'projects';
+    if (browser.data().search?.status === 'error' && searched) {
       nodes.push(note('note:search', win.t('browser.search.failed')));
     }
     return nodes;
@@ -494,8 +584,60 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     return project ?? machine;
   };
 
+  /** The Projects view's list: every machine's projects that match the search. */
+  const projectList = (view: View, current: Showing): UiNode => {
+    const { entries, selection } = projectsOf(current);
+    if (entries.length === 0) {
+      if (current.browser.data().status === 'loading') {
+        return middle('loading', [ui.loader({ size: 24 })]);
+      }
+      return middle('empty', [
+        ui.text(win.t('browser.empty.projects'), { size: 13, color: 'text-weak' })
+      ]);
+    }
+    const selected = selection.current();
+    const now = current.browser.now();
+    return ui.virtualList({
+      key: 'projects-list',
+      role: 'list',
+      label: win.t('browser.view.projects'),
+      w: 'full',
+      grow: 1,
+      px: 6,
+      pb: 6,
+      count: entries.length,
+      estimatedRowHeight: 32,
+      version: [current.projects.version(), current.browser.version(), view.dark].join(':'),
+      rowVersions: entries.map((entry) => String(entry.key === selected)),
+      rowKey: (index) => entries[index]?.key ?? String(index),
+      renderRow: (index) => {
+        const project = entries[index] as ProjectEntry;
+        return projectRow(win, {
+          key: project.key,
+          project,
+          selected: project.key === selected,
+          now,
+          actions: {
+            open: () => scopeTo(current, project),
+            hover(entered) {
+              if (!entered) return dwell.cancel();
+              dwell.start(() => {
+                if (showing !== current) return;
+                selection.pick(project.key);
+                redraw();
+              });
+            },
+            session: (session) => openSession(project.server, session.id, false)
+          }
+        });
+      },
+      ...(current.scrollTo === undefined ? {} : { scrollToIndex: current.scrollTo })
+    });
+  };
+
   /** The list: the spinner, the error, the empty note, or the view's rows. */
   const list = (view: View, current: Showing): UiNode => {
+    if (current.view === 'projects') return projectList(view, current);
     const { browser } = current;
     const data = browser.data();
     if (data.status === 'loading') return middle('loading', [ui.loader({ size: 24 })]);
@@ -642,6 +784,32 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     ]);
   };
 
+  /** The selected session's preview. */
+  const sessionPane = (view: View, current: Showing, session: SessionInfo | undefined) =>
+    current.preview.render(view, {
+      session,
+      server: session === undefined ? undefined : current.browser.modelOf(session.id)?.server,
+      running: session === undefined ? false : current.browser.isRunning(session.id),
+      now: current.browser.now()
+    });
+
+  /** The selected project's preview. */
+  const projectPane = (current: Showing) => {
+    const project = selectedProject(current);
+    const machine =
+      project === undefined || machines.servers().length < 2
+        ? undefined
+        : machines.servers().find((item) => item.key === project.server)?.name;
+    return projectPreview(win, {
+      project,
+      machine,
+      now: current.browser.now(),
+      open: (session) => {
+        if (project !== undefined) openSession(project.server, session.id, false);
+      }
+    });
+  };
+
   /** The browser's whole body for the showing. */
   const body = (view: View, current: Showing): UiNode => {
     const session = selectedSession(current);
@@ -688,15 +856,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
             shrink: true,
             minW: 0
           },
-          [
-            current.preview.render(view, {
-              session,
-              server:
-                session === undefined ? undefined : current.browser.modelOf(session.id)?.server,
-              running: session === undefined ? false : current.browser.isRunning(session.id),
-              now: current.browser.now()
-            })
-          ]
+          [current.view === 'projects' ? projectPane(current) : sessionPane(view, current, session)]
         )
       );
     }
@@ -742,6 +902,20 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     onDismiss: end
   });
 
+  // The picker's card. The app shows one dialog of a plugin at a time, and draws a popover over
+  // it (packages/desktop/apps/desktop/src/plugin_host/overlays.rs, `wrap_popover_modal`).
+  win.ctx.AddPopover({
+    id: PICKER_POPOVER,
+    title: win.t('browser.picker.search'),
+    width: PICKER_WIDTH,
+    render: (view) => {
+      const current = showing;
+      if (current === undefined) return null;
+      const version = [current.picker.version(), machines.version(), view.dark].join(':');
+      return view.Memo('picker', version, () => current.picker.card(view));
+    }
+  });
+
   return {
     open() {
       if (showing !== undefined || Dialog.IsOpen(DIALOG)) return;
@@ -765,10 +939,21 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         pins: () => pins.all(),
         pinsVersion: () => pins.version()
       });
+      const projects = createProjects(win, machines, catalogs, origin);
       const current: Showing = {
         origin,
         browser,
-        picker: createPicker(win, { machines, origin, picked: restart, close }),
+        projects,
+        picker: createPicker(win, {
+          machines,
+          origin,
+          projects,
+          search: pickerSearch,
+          picked: restart,
+          close,
+          returnKey: 'search-field',
+          chord: keys.project
+        }),
         preview: createPreview(win, { refs: deps.refs }),
         get view() {
           return state.view;
@@ -783,8 +968,10 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
       search.SetText('');
       rows.pick(undefined);
       pulls.pick(undefined);
+      projectRows.pick(undefined);
       Dialog.Open(DIALOG);
       search.Focus();
+      projects.want();
     }
   };
 }

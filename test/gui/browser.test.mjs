@@ -323,7 +323,12 @@ test('closing the browser ends its forge refreshes', async () => {
   start({ fakeTimers: true });
   await openBrowser();
   await settle(20);
-  const refreshes = () => app.requests.filter((request) => request.method === 'refresh').length;
+  // The preview's Work list reads the routed session through the window's refs store, which
+  // keeps it fresh for the side tab too; that read is the window's, not the browser's.
+  const refreshes = () =>
+    app.requests.filter(
+      (request) => request.method === 'refresh' && request.input.sessionIDs.join() !== 'ses_busy'
+    ).length;
 
   let before = refreshes();
   app.advance(60_000);
@@ -396,4 +401,108 @@ test('a machine without the server plugin lists its sessions bare, the others ke
   // Done is the server plugin's mark, so only the local row offers it.
   assert.ok(line(row('ses_busy')).includes('Mark Done'));
   assert.ok(!line(row('ses_win')).includes('Mark Done'));
+});
+
+/** What the project picker's card draws now. */
+const card = () => app.popover()?.node;
+/** A row of the picker's card by its key. */
+const pickerRow = (id) => byKey(card(), `picker:${id}`);
+
+test('a project pick narrows the list on its machine, survives a reopen, and starts sessions there', async () => {
+  app = createApp({
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Windows', state: 'ready', isLocal: false }
+    ],
+    sessions: [
+      ...ACTIVE.map((item) => ({
+        id: item.id,
+        directory: item.location.directory,
+        title: item.title
+      })),
+      { id: 'ses_win', directory: 'C:/work/installer', title: WIN.title, serverId: REMOTE }
+    ],
+    routed: 'ses_busy',
+    http: sessionRoutes({
+      [LOCAL]: { active: ACTIVE, archived: ARCHIVED },
+      [REMOTE]: { active: [WIN], archived: [] }
+    }),
+    rpc: fixtureRpc()
+  }).start();
+  // The routed session's project first.
+  await openBrowser(['ses_busy', 'ses_plain']);
+
+  key('alt+p');
+  await until(() => pickerRow(`${REMOTE}\nproject:proj`) !== undefined, 'the remote project');
+  press(pickerRow('all'));
+  await until(() => listed().join() === 'ses_win,ses_busy,ses_plain', 'every machine');
+  assert.deepEqual(app.stored('browser'), { pick: 'all' });
+  press(byKey(dialog(), 'close'));
+  app.run('browse');
+  await until(() => listed().join() === 'ses_win,ses_busy,ses_plain', 'All after a reopen');
+
+  key('alt+p');
+  press(pickerRow(`${REMOTE}\nproject:proj`));
+  await until(() => listed().join() === 'ses_win', 'the remote project');
+  assert.deepEqual(app.stored('browser'), { pick: 'project' });
+
+  // The search goes to a draft in the picked project, on its machine.
+  search().SetText('sign the driver');
+  key('alt+n');
+  assert.equal(app.dialog(), undefined);
+  assert.deepEqual(app.layout.at(-1), {
+    call: 'draft',
+    serverKey: REMOTE,
+    directory: 'C:/work/installer',
+    prompt: 'sign the driver'
+  });
+});
+
+test('Add project asks for the machine, then closes the browser for the folder picker', async () => {
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  key('alt+p');
+  await until(() => card() !== undefined, 'the picker');
+  byKey(card(), 'picker:field').props.editor.KeyPressed.Fire('mod+o');
+  await until(() => pickerRow(`server:${REMOTE}`) !== undefined, 'the machines');
+  assert.ok(app.dialog(), 'the browser waits for the machine');
+
+  press(pickerRow(`server:${REMOTE}`));
+  assert.equal(app.dialog(), undefined);
+  assert.deepEqual(app.layout.at(-1), {
+    call: 'project',
+    serverKey: REMOTE,
+    title: 'Open project'
+  });
+});
+
+test('the preview never shows the work or messages of the row the selection left', async () => {
+  // The routed session's messages answer only once the test lets them.
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const message = (id, text) => ({ data: [{ id, type: 'user', text, time: { created: NOW } }] });
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/session/:id/message': async ({ params }) => {
+        if (params.id !== 'ses_busy') return message('msg_plain', 'Read the build log');
+        await held;
+        return message('msg_busy', 'Split the build in two');
+      }
+    }
+  });
+  await openBrowser();
+  const preview = () => line(byKey(dialog(), 'preview-pane'));
+  await until(() => preview().includes('#4930'), 'the routed session work');
+
+  key('ArrowDown');
+  assert.ok(!preview().includes('#4930'));
+  await until(() => preview().includes('Read the build log'), 'the second row messages');
+  release();
+  await settle(10);
+  assert.ok(preview().includes('Read the build log'));
+  assert.ok(!preview().includes('Split the build in two'));
+  assert.ok(!preview().includes('#4930'));
 });
