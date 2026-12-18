@@ -218,6 +218,43 @@ test('a session is asked once for all its surfaces, at its own Location, until i
   assert.deepEqual(app.unhandled, []);
 });
 
+// One version for every session's refs rebuilt the routed session's header and Work list
+// whenever any open tab's refresh answered.
+test('a refresh of a background tab rebuilds neither the header nor the Work list of the routed session', async () => {
+  const other = { id: 'ses_2', directory: '/work/other', title: 'Other' };
+  start(() => full, { sessions: [SESSION, other], tabs: [other.id] });
+  const otherHeader = () =>
+    app.slot('session.header', { sessionId: other.id, directory: other.directory, active: true });
+  otherHeader();
+  await until(() => numbers(otherHeader()).length > 0, 'the other session refs');
+  await until(() => numbers(header()).length > 0, 'the header refs');
+  app.setPanelState(SIDE, SESSION.id, 'visible');
+  await until(() => numbers(work()).length > 0, 'the Work list');
+  await settle();
+  // What the memos built, kept as the same objects while their versions hold.
+  const built = () => ({
+    header: header().children[0],
+    work: all(work(), { key: 'side:work' })[0]
+  });
+  const drawn = built();
+  const refreshes = () =>
+    app.requests.filter(
+      (request) => request.method === 'refresh' && request.input.sessionIDs[0] === other.id
+    ).length;
+  const before = refreshes();
+
+  app.emit('session.execution.succeeded', { sessionID: other.id });
+  await until(() => refreshes() === before + 1, 'the other session refresh');
+  await settle();
+  assert.equal(built().header, drawn.header);
+  assert.equal(built().work, drawn.work);
+
+  // Its own refresh does rebuild them.
+  app.emit('session.execution.succeeded', { sessionID: SESSION.id });
+  await until(() => built().header !== drawn.header, 'the header rebuilt');
+  assert.notEqual(built().work, drawn.work);
+});
+
 test('on a server without the server half the header draws nothing and Work says why', async () => {
   start(() => full, { rpc: false });
   header();

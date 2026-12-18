@@ -74,8 +74,11 @@ export interface WorkList {
    * target and `view.dark`.
    */
   render(view: View, target: SessionTarget | undefined, options?: WorkListOptions): UiNode;
-  /** Moves whenever anything the list draws from changed: refs, details, refreshes. */
-  version(): string;
+  /**
+   * Moves whenever anything the list draws from changed: refs, details, refreshes. With a target,
+   * only that session's refs count.
+   */
+  version(target?: SessionTarget): string;
   /** The actions the list runs, for a surface's own Link button. */
   readonly actions: WorkActions;
 }
@@ -108,7 +111,8 @@ export function createWorkList(win: Win, refs: RefsStore): WorkList {
   };
   return {
     actions,
-    version: () => `${refs.version()}.${details.version()}.${actions.version()}.${hoverVersion}`,
+    version: (target) =>
+      `${refs.version(target)}.${details.version()}.${actions.version()}.${hoverVersion}`,
     render(view, target, options = {}) {
       const draw: Draw = {
         win,

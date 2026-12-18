@@ -50,8 +50,12 @@ export interface RefsStore {
    * Undefined without a target. Put {@link version} in the memo version of what draws it.
    */
   read(target: SessionTarget | undefined): RefsState | undefined;
-  /** Grows whenever any session's state changes, after which the window redraws. */
-  version(): number;
+  /**
+   * Moves whenever the state of `target`'s session changes, or of any session without one, after
+   * which the window redraws. A surface of one session passes it, so another session's answer
+   * does not rebuild it.
+   */
+  version(target?: SessionTarget): number;
   /**
    * Asks for a session's refs again, such as after the window linked or unlinked something, when
    * something read them. Resolves once the answer is in.
@@ -66,6 +70,8 @@ interface Entry {
   readonly target: SessionTarget;
   readonly controller: SidebarController;
   state: RefsState;
+  /** Moves with {@link state}, and differs between two entries of one session. */
+  version: number;
   /** When its refs were last asked of the forge. */
   refreshedAt: number;
 }
@@ -89,6 +95,8 @@ export function createRefsStore(
   const { Sessions, Tabs } = win.services;
   const changed = win.ctx.CreateSignal<[]>();
   const entries = new Map<string, Entry>();
+  // Entry versions come from one counter, so a session read again never repeats an old one.
+  let versions = 0;
 
   /**
    * Starts reading a session's refs. `shown` is what the window draws for the session already,
@@ -99,6 +107,7 @@ export function createRefsStore(
     const publish = (state: RefsState) => {
       if (entries.get(key) !== entry) return;
       entry.state = state;
+      entry.version = ++versions;
       changed.Fire();
     };
     /**
@@ -137,6 +146,7 @@ export function createRefsStore(
         (seed === undefined
           ? { status: 'loading', view: undefined }
           : { status: 'ready', view: structuredClone(seed) }),
+      version: ++versions,
       refreshedAt: 0
     };
     entries.set(key, entry);
@@ -217,7 +227,10 @@ export function createRefsStore(
       close(key);
       return open(key, target, known.state).state;
     },
-    version: () => changed.Version(),
+    version: (target) =>
+      target === undefined
+        ? changed.Version()
+        : (entries.get(sessionKey(target.server, target.sessionID))?.version ?? 0),
     reload(target) {
       const entry = entries.get(sessionKey(target.server, target.sessionID));
       return entry?.controller.show(target.sessionID) ?? Promise.resolve();

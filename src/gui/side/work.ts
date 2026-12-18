@@ -42,7 +42,7 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
         target?.server,
         target?.sessionID,
         target?.directory,
-        list.version(),
+        list.version(target),
         view.dark
       ].join(':');
       return view.Memo('side:work', version, () => {

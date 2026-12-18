@@ -57,7 +57,7 @@ export function addStatus(win: Win, refs: RefsStore, side: SideControls): void {
       const version = [
         target.server,
         target.sessionID,
-        refs.version(),
+        refs.version(target),
         props.compact === true,
         workShown,
         view.dark
