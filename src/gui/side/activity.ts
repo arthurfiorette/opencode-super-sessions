@@ -54,6 +54,8 @@ interface MachineState {
   readonly copies: Map<string, SessionInfo>;
   /** Sessions to read from the server once the tab shows. */
   readonly stale: Set<string>;
+  /** Sessions whose read failed, read again at the next minute while the tab shows. */
+  readonly failed: Set<string>;
   /** Asked for every project's active sessions once. */
   warmed: boolean;
   /** The machine's projects by id, once read. */
@@ -97,6 +99,7 @@ export function createActivity(
         seen: new Set(),
         copies: new Map(),
         stale: new Set(),
+        failed: new Set(),
         warmed: false,
         projects: undefined,
         projectsAsked: false,
@@ -123,11 +126,12 @@ export function createActivity(
       .filter((machine) => machine.connected)
       .map((machine) => machine.key);
 
-  // Reads one session from its server; the last read of a session wins.
   const tokens = new Map<string, number>();
+  /** Reads one session from its server; the last read of a session wins. */
   const read = (server: string, id: string) => {
     const state = stateOf(server);
     state.stale.delete(id);
+    state.failed.delete(id);
     const key = `${server}\n${id}`;
     const token = (tokens.get(key) ?? 0) + 1;
     tokens.set(key, token);
@@ -141,7 +145,10 @@ export function createActivity(
           changed.Fire();
         },
         (error: unknown) => {
-          if (tokens.get(key) !== token || !sessionNotFound(error)) return;
+          if (tokens.get(key) !== token) return;
+          // Retried by the minute ticker, never by a render: a render after a failure would ask
+          // again at once, as often as the tab redraws.
+          if (!sessionNotFound(error)) return void state.failed.add(id);
           state.seen.delete(id);
           state.copies.delete(id);
           changed.Fire();
@@ -239,12 +246,38 @@ export function createActivity(
     state.seen.delete(event.data.sessionID);
     state.copies.delete(event.data.sessionID);
     state.stale.delete(event.data.sessionID);
+    state.failed.delete(event.data.sessionID);
     changed.Fire();
   });
 
-  // Ages and the 24-hour cut move by the minute; only a tab on screen redraws for them.
+  // A server that comes back may have changed its sessions meanwhile, and the events that would
+  // have said so were lost: its copies give way to its list, and are read again.
+  let reachable = new Set(connected());
+  /** Marks the copies of every server that came back since the last look as stale. */
+  const followServers = () => {
+    const now = connected();
+    for (const server of now) {
+      const state = states.get(server);
+      if (reachable.has(server) || state === undefined) continue;
+      for (const id of state.copies.keys()) state.stale.add(id);
+      state.copies.clear();
+      state.built = undefined;
+    }
+    reachable = new Set(now);
+    changed.Fire();
+  };
+  // After the machines, whose own listener may run after this one, took the change in.
+  win.services.Servers.Changed.Connect(() => task.defer(followServers));
+
+  // Ages and the 24-hour cut move by the minute; only a tab on screen redraws for them, and
+  // reads that failed are tried again with them.
   const ticker = setInterval(() => {
-    if (shown()) changed.Fire();
+    if (!shown()) return;
+    for (const state of states.values()) {
+      for (const id of state.failed) state.stale.add(id);
+      state.failed.clear();
+    }
+    changed.Fire();
   }, 60_000);
   win.ctx.Disposing.Connect(() => clearInterval(ticker));
 
