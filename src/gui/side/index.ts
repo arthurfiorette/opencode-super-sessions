@@ -60,9 +60,22 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     const routed = Sessions.Routed();
     const keep = routed !== null && shown(routed.id);
     Tabs.Open({ server: target.server, sessionId: target.id, focus: true });
-    // The side region's open state belongs to each session, so a session that never showed it
-    // opens without it.
-    if (keep) Layout.OpenPanel(SIDE, { sessionId: target.id, instance: SIDE, background: true });
+    // The side region's open state belongs to each session unless "Keep side panel open across
+    // sessions" is on, so a session that never showed it opens without it. A background open
+    // only adds the tab to the session's strip (`append_panel_in_background` in packages/
+    // desktop/apps/desktop/src/plugin_host/bridge/requests/panels.rs:47-75 at v2.6.4); a
+    // `select` one also selects it and opens the session's region (`activate_placed_tab` in
+    // packages/desktop/features/panels/src/state/actions/place.rs:69-97), at the session's own
+    // width, else the window's (`stored_session_width` in features/panels/src/width.rs:311-317),
+    // and `background` keeps the keyboard where it is (dispatch.rs:57-68).
+    if (keep) {
+      Layout.OpenPanel(SIDE, {
+        sessionId: target.id,
+        instance: SIDE,
+        background: true,
+        mode: 'select'
+      });
+    }
   };
 
   /**

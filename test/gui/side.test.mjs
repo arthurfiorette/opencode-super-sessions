@@ -181,20 +181,30 @@ test('a session routed without the tab gets it in its strip, and a tab on screen
   assert.equal(app.layout.length, calls);
 });
 
-test('a row opens its session focused on its own server and keeps the tab on screen there', async () => {
-  start();
+test('a Working or Pinned row opens its session focused on its own server and selects the tab there, opening its region', async () => {
+  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
   show();
   await until(() => row('working', `${REMOTE}/ses_far`), 'the far row');
+  // A background open without `select` would only list the tab, leaving the region shut.
+  const selected = (sessionId) => ({
+    call: 'open',
+    panelId: SIDE,
+    sessionId,
+    instance: SIDE,
+    background: true,
+    mode: 'select'
+  });
 
   press(all(row('working', `${REMOTE}/ses_far`), { key: 'row' })[0]);
   assert.deepEqual(app.opened.at(-1), { server: REMOTE, sessionId: 'ses_far', focus: true });
-  assert.deepEqual(app.layout.at(-1), {
-    call: 'open',
-    panelId: SIDE,
-    sessionId: 'ses_far',
-    instance: SIDE,
-    background: true
-  });
+  assert.deepEqual(app.layout.at(-1), selected('ses_far'));
+
+  app.route('ses_read');
+  show();
+  await until(() => row('pinned', `${LOCAL}/ses_unread`), 'the pinned row');
+  press(all(row('pinned', `${LOCAL}/ses_unread`), { key: 'row' })[0]);
+  assert.deepEqual(app.opened.at(-1), { server: LOCAL, sessionId: 'ses_unread', focus: true });
+  assert.deepEqual(app.layout.at(-1), selected('ses_unread'));
 });
 
 test('a collapsed section stays collapsed when the window sets up again on the same store', async () => {
