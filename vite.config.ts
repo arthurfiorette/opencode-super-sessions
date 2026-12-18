@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { en } from './src/gui/en.js';
-import { OCTICON_NAMES, octicon, octiconSvg } from './src/gui/octicons.js';
+import { OCTICON_NAMES, octiconFile, octiconSvg } from './src/gui/octicons.js';
 
 // The OpenCode Desktop plugin (`./gui-experimental`): a plugin folder in dist/gui, which the
 // server half's host reads and hands to the app (packages/core/src/plugin/module.ts:186 at
@@ -27,7 +27,7 @@ function pluginFolder(): Plugin {
       writeFileSync(`${OUT}/locales/en.json`, `${JSON.stringify(en, null, 2)}\n`);
       mkdirSync(`${OUT}/icons`, { recursive: true });
       for (const name of OCTICON_NAMES) {
-        writeFileSync(`${OUT}/icons/${octicon(name)}.svg`, octiconSvg(name));
+        writeFileSync(`${OUT}/icons/${octiconFile(name)}.svg`, octiconSvg(name));
       }
     }
   };

@@ -304,6 +304,7 @@ function matchRoute(pattern, method, path) {
  * - `links`: decides what `Links.Open` answers, as a pane that takes the link would.
  * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
  *   as dismissed.
+ * - `platform`: what `App.Platform` answers. Defaults to `linux`.
  * - `fakeTimers`: timers the window starts with a delay, and every interval, wait for
  *   `app.advance(ms)` instead of real time, so a test of a debounce or a heartbeat never sleeps.
  *   Zero-delay ones (`task.defer`, `task.spawn`) still run on their own, and `Date.now` is real.
@@ -767,6 +768,7 @@ export function createApp(options = {}) {
 
   let ids = 0;
   const services = {
+    App: { Version: '2.6.4', Channel: 'prod', Platform: options.platform ?? 'linux' },
     Sessions,
     Tabs,
     Layout,
