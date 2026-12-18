@@ -90,12 +90,17 @@ export interface BrowserView {
   isRunning(sessionID: string): boolean;
   /** The model a session's row came from. */
   modelOf(sessionID: string): BrowserModel | undefined;
-  /** Whether a session's server runs no server plugin: no refs, Done or `alt+g` there. */
+  /** Whether a session's server runs no server plugin: no refs, Done or web key there. */
   missing(sessionID: string): boolean;
   /** Listed servers that run no server plugin, once a call said so. */
   missingOn(): readonly Machine[];
-  /** Whether every listed server runs no server plugin, which hides Done and `alt+g`. */
+  /** Whether every listed server runs no server plugin, which hides Done and the web key. */
   allMissing(): boolean;
+  /**
+   * Whether no server is listed: none is connected, or the picked project's server is gone.
+   * Nothing will answer then, so the list says so instead of loading.
+   */
+  unlisted(): boolean;
   /** Listed servers whose lists failed while another's show. */
   failedOn(): readonly Machine[];
   /** In All, the machines the app lists that are not connected, whose sessions are missing. */
@@ -212,11 +217,15 @@ export function createBrowserView(
   const derive = (): Derived => {
     const view = input.view();
     const query = input.query();
+    // The models keep the last showing's search until this one's deferred update clears it; a
+    // showing without a query must not draw it, nor select its first row.
+    const searching = query.trim() !== '';
     const key = [
       machines.version(),
       input.pinsVersion(),
       view,
       view === 'pulls' ? query : '',
+      searching,
       Math.floor(now / 60_000)
     ].join(':');
     if (derived?.key === key) return derived;
@@ -233,7 +242,7 @@ export function createBrowserView(
     const archived = unique(datas.map((data) => data.archived));
     const refs = mergeRecords<SessionRefView>(datas.map((data) => data.refs));
     const extra = mergeRecords<DoneExtra>(datas.map((data) => data.extra));
-    const search = mergeSearch(listed);
+    const search = searching ? mergeSearch(listed) : undefined;
     const data: PageData = {
       status: mergeStatus(listed),
       active,
@@ -461,6 +470,7 @@ export function createBrowserView(
       const state = derive();
       return state.listed.length > 0 && state.missingOn.length === state.listed.length;
     },
+    unlisted: () => derive().listed.length === 0,
     failedOn() {
       const state = derive();
       if (state.data.status !== 'ready') return [];

@@ -317,6 +317,63 @@ test('search narrows the list and adds message hits under In messages', async ()
   assert.notEqual(groupOf('ses_plain'), 'In messages');
 });
 
+// A reopen drew the last showing's search results first, and the selection stayed on their top
+// row once the full list came, below the first row.
+test('a reopen after a search lists and selects from the top of the full list', async () => {
+  start();
+  await openBrowser();
+  search().SetText('logs');
+  await until(() => listed().join() === 'ses_plain', 'the search results');
+  press(byKey(dialog(), 'close'));
+
+  app.run('browse');
+  assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
+  await settle();
+  assert.ok(row('ses_busy').props.selected);
+  assert.ok(!row('ses_plain').props.selected);
+});
+
+test('a row draws its project as the project list names it, once the list answers', async () => {
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/project': async () => {
+        await held;
+        return [
+          { id: 'proj', canonical: '/work/widgets', name: 'Gadgets', time: {}, sandboxes: [] }
+        ];
+      }
+    }
+  });
+  await openBrowser();
+  await until(() => count('done') === '1', 'the lists to settle');
+  await settle();
+  const tile = () => byKey(row('ses_busy'), 'project').props.label;
+  assert.equal(tile(), 'widgets');
+  release();
+  await until(() => tile() === 'Gadgets', 'the project name from the list');
+});
+
+test('with no server connected the list says so, and fills once one connects', async () => {
+  const server = { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true };
+  // Home: no routed session, so the browser lists every connected server.
+  start({ routed: undefined, servers: [{ ...server, health: { healthy: false } }] });
+  app.run('browse');
+  await settle();
+  assert.ok(line(dialog()).includes('No server is connected yet.'));
+  assert.deepEqual(
+    all(dialog(), (node) => node.kind === 'loader'),
+    []
+  );
+
+  app.setServers([{ ...server, health: { healthy: true } }]);
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
+});
+
 // A forge refresh can take seconds, and the app runs a few requests per server at once: one
 // still asked for after the dialog closed held a slot every other read of the window waited for.
 test('closing the browser ends its forge refreshes', async () => {

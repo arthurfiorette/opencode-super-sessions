@@ -712,6 +712,11 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
   const projectList = (view: View, current: Showing): UiNode => {
     const { entries, selection } = projectsOf(current);
     if (entries.length === 0) {
+      if (current.browser.unlisted()) {
+        return middle('empty', [
+          ui.text(win.t('browser.noServer'), { size: 13, color: 'text-muted' })
+        ]);
+      }
       if (current.browser.data().status === 'loading') {
         return middle('loading', [ui.loader({ size: 24 })]);
       }
@@ -765,6 +770,11 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
     if (current.view === 'projects') return projectList(view, current);
     const { browser } = current;
     const data = browser.data();
+    if (browser.unlisted()) {
+      return middle('empty', [
+        ui.text(win.t('browser.noServer'), { size: 13, color: 'text-muted' })
+      ]);
+    }
     if (data.status === 'loading') return middle('loading', [ui.loader({ size: 24 })]);
     if (data.status === 'error') {
       return middle('error', [
@@ -895,6 +905,7 @@ export function addBrowser(win: Win, deps: BrowserDeps): BrowserControls {
         estimatedRowHeight: ROW_ESTIMATE,
         version: [
           browser.version(),
+          current.projects.version(),
           pins.version(),
           current.view,
           machines.pick().type,

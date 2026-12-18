@@ -40,7 +40,7 @@ export function createDwell(delay = DWELL): Dwell {
 export interface Selection {
   /** Follows a new list: the selected item, else the one that took its place, else the first. */
   sync(keys: readonly string[]): void;
-  /** Selects an item by key; undefined selects the first. */
+  /** Selects an item by key; undefined selects the first of the next list. */
   pick(key: string | undefined): void;
   /** Moves the selection by `delta` items, clamped to the list. */
   move(delta: number): void;
@@ -75,7 +75,6 @@ export function createSelection(): Selection {
     },
     pick(key) {
       picked = key;
-      if (picked === undefined && keys.length > 0) picked = keys[0];
     },
     move(delta) {
       if (keys.length === 0) return;
