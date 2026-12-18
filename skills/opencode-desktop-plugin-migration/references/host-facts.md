@@ -63,7 +63,7 @@ The app's `dot-grid` icon is three dots in a line, not the app's activity glyph.
 - The app lists a panel's tabs only among those a session has stored, even a `pinned` one. A tab meant for every session must be opened in the background when a session without it is routed.
 - `Layout.PanelState` reads only the stored selection. A tab drawn as its pane's fallback reports `listed` while on screen.
 - `Sessions.RoutedChanged` passes `null` where the types say `undefined`. A panel's `props.active` is its visible flag.
-- `PanelSpec.width` is parsed but never read for a panel. Only aux windows read it (`apps/desktop/src/plugin_host/aux_windows/mod.rs:303`). The chat keeps 600 points or its dragged width and the side region takes the rest (`features/panels/src/width.rs:311-341`). A plugin that wants a width calls `Layout.ResizeSide`, which stores the session's chat width as a drag does (`plugin_host/bridge/requests/dispatch.rs:177-189`). Do it once per session and keep a width the user drags.
+- `PanelSpec.width` is parsed but never read for a panel. Only aux windows read it (`apps/desktop/src/plugin_host/aux_windows/mod.rs:303`). The chat keeps 600 points or its dragged width and the side region takes the rest (`features/panels/src/width.rs:311-341`). A plugin that wants a width calls `Layout.ResizeSide`, which stores the session's chat width as a drag does (`plugin_host/bridge/requests/dispatch.rs:177-189`). Do it once per session and leave later widths alone. The API exposes no chat width, so a drag cannot be told from a window resize or the app's sidebar toggling, which also change the region's width: do not store a width to reuse in other sessions.
 - Tab close fires `Tabs.Changed` and `Sessions.RoutedChanged` in an order the app does not promise.
 
 ## Dialogs and popovers
@@ -78,6 +78,7 @@ The app's `dot-grid` icon is three dots in a line, not the app's activity glyph.
 - `ui.loader` takes no color. `ui.iconButton` has no busy state, a 24-point minimum and weak glyphs. `ui.tabs` and `ui.keybind` cannot be restyled.
 - Only a `ui.rich` segment can be underlined, and an underline cannot follow hover without a redraw. Text has no gradient fill.
 - There are no `option` or `listbox` roles.
+- `ui.image` takes a `data:` URL, base64 or not (`services/images.rs:321-325`, `images/load.rs:215-233`), so an image that must show offline can be carried inline.
 - `selected: true` draws the `surface-selected` fill besides reporting the state.
 - `ui.markdown` takes `size` as points or a preset (`small` 12/18, `normal` 13/20, `large` 14/22) and its own `lineHeight`.
 - Composer pills: the app keeps a pill's `show` answer until any window signal fires. A pill gets an empty `directory` while the routed session is on another server. `renderMenu` draws the whole menu, but the host frame fixes its width at 320.
