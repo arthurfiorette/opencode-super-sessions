@@ -55,6 +55,67 @@ export const RPC_ID = 'opencode-super-sessions';
  */
 export const LOCAL_SERVER = 'local';
 
+/** The part of the app's `ServerInfo` {@link serverReachable} reads. */
+interface ServerFacts {
+  readonly state: string;
+}
+
+/**
+ * Whether the app can reach a listed server now. `ServerInfo.state` is a server source's own
+ * state for a server a plugin contributes, and `ready` for every other one, reachable or not
+ * (`ServersHost::list` in packages/desktop/apps/desktop/src/plugin_host/services/
+ * session_peer.rs:370-373), so the latest health check decides: healthy once it answered, not
+ * while it is unreachable, unauthorized, incompatible or still starting (`health_record`,
+ * session_peer.rs:198-210). No check yet (`null`) counts as reachable. `Servers.Changed` fires
+ * as either changes (`servers_version`, packages/desktop/apps/desktop/src/plugin_host/services/
+ * mod.rs:680-695).
+ */
+export function serverReachable(
+  info: ServerFacts,
+  health: { readonly healthy: boolean } | null | undefined
+): boolean {
+  return info.state === 'ready' && (health === null || health === undefined || health.healthy);
+}
+
+/**
+ * Whether a request failed because the server has no such session: `session.get` answers
+ * `SessionNotFoundError` with status 404 (packages/protocol/src/groups/session.ts:279-282,
+ * packages/protocol/src/errors.ts:156-163). Any other failure, an unreachable server's status 0
+ * included, says nothing about the session.
+ */
+export function sessionNotFound(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'status' in error && error.status === 404;
+}
+
+/**
+ * The default keys of the window's session browser command. The app binds the same keys to its
+ * own "Hide until reply" (`session.archive`, packages/desktop/crates/opencode-ui/src/keymap/
+ * mod.rs:272), but runs that one after plugin commands: `App::shortcut_inner` asks the
+ * built-in commands with a default keybind, then plugin commands, then the window-wide
+ * shortcuts (packages/desktop/apps/desktop/src/app.rs:583-601); `session.archive` is linked to
+ * its keymap row (`bind_id`, packages/desktop/apps/desktop/src/session/menu.rs:468), which the
+ * first step skips (packages/desktop/crates/opencode-kernel/src/commands.rs:367-386), and runs
+ * in the last (`Phase::AfterPlugins`, packages/desktop/apps/desktop/src/shell/input/
+ * shortcuts.rs:134). So the plugin's command takes the keys while it is enabled.
+ */
+export const BROWSE_CHORD = 'mod+shift+s';
+
+/**
+ * The default keys of pin slot `slot` (1 to 9), `alt` and the digit. They match on macOS too,
+ * where ⌥1 types `¡`: a chord on a character also compares the character the key types without
+ * modifiers under the current layout (`Chord::matches_tx` in crates/rune-el/src/input/chord.rs:
+ * 150-158 and :216-219 of github.com/anomalyco/rune at 0762f07, the revision
+ * packages/desktop/Cargo.toml:117 pins). The app binds the same keys to its built-in "Switch to
+ * favorite N" (`model.preset.N`, packages/desktop/apps/desktop/src/session/composer/
+ * attachments.rs:216-224), which it asks before plugin commands (app.rs:588-589). That command is
+ * enabled only while the composer shows and N model favorites are saved (attachments.rs:211-215);
+ * then it takes the key, otherwise it declines and the pin slot gets it
+ * (commands.rs:367-386).
+ */
+export function pinSlotChord(slot: number): string {
+  return `alt+${slot}`;
+}
+
 /**
  * A server's answer as `Server.RequestAsync` and `Server.RpcAsync` resolve with it
  * (`ServerResponse` in packages/desktop/plugins/opencode.d.ts:8202). They never reject for an

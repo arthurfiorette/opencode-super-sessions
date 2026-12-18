@@ -10,6 +10,7 @@ import {
   type HostResponse,
   type HostServer,
   LOCAL_SERVER,
+  sessionNotFound,
   windowClient
 } from '../../src/host/gui.js';
 import { rpcError } from '../../src/host/rpc-error.js';
@@ -224,12 +225,12 @@ test("the window's RPC answers as the client's, and its failures carry the serve
     (cause: unknown) => cause
   );
   assert.equal(rpcError(missing).type, 'rpc.method_not_found');
-  // A session that does not exist fails with the route's own status, which callers read.
+  // A session that does not exist fails with the route's own status, which drops a pin.
   const gone = await windowClient(host, LOCAL_SERVER)
     .session.get({ sessionID: 'ses_missing' })
     .then(
       () => undefined,
       (cause: unknown) => cause
     );
-  assert.equal((gone as { status?: number }).status, 404);
+  assert.equal(sessionNotFound(gone), true);
 });

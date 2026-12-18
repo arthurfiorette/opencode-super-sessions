@@ -1,6 +1,12 @@
+import { LOCAL_SERVER, serverReachable } from '../../host/gui.js';
 import type { SearchScope } from '../../rpc.js';
 import type { Win } from '../kit/window.js';
-import type { BrowserModel, ListTarget } from './model.js';
+import {
+  type BrowserModel,
+  createBrowserModel,
+  type ListTarget,
+  type ProjectSelection
+} from './model.js';
 
 // Every server the window lists, each a machine of the browser, with its browser model. The
 // app's sidebar lists the sessions of every server it is connected to, grouped by machine, and
@@ -80,28 +86,144 @@ export interface Machines {
 }
 
 /**
+ * Every server the app lists, as machines in their order: the app's own first, then other
+ * loopback connections, then the rest as the app lists them, so the picker and All start with
+ * this machine's sessions.
+ */
+export function listMachines(servers: Pick<ServersService, 'List' | 'Health'>): Machine[] {
+  const rank = (machine: Machine) => (machine.builtin ? 0 : machine.local ? 1 : 2);
+  return servers
+    .List()
+    .map((info) => ({
+      key: info.key,
+      name: info.name,
+      builtin: info.key === LOCAL_SERVER,
+      local: info.isLocal,
+      connected: serverReachable(info, servers.Health(info.key))
+    }))
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+/** Whether two machine lists hold the same machines in the same order and states. */
+function sameMachines(a: readonly Machine[], b: readonly Machine[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((machine, index) => {
+      const other = b[index];
+      return (
+        other !== undefined &&
+        machine.key === other.key &&
+        machine.name === other.name &&
+        machine.builtin === other.builtin &&
+        machine.local === other.local &&
+        machine.connected === other.connected
+      );
+    })
+  );
+}
+
+/**
  * The window's machines. Call it once in setup: each server's model is made on first use and
  * kept for the window's life, so a reopen draws its cached lists at once. `pick` is the dialog's
  * first project pick.
  */
-export function createMachines(_win: Win, pick: MachinePick): Machines {
+export function createMachines(win: Win, pick: MachinePick): Machines {
+  const { Servers } = win.services;
+  const changed = win.ctx.CreateSignal<[]>();
+  // By server key, for the window's life.
+  const models = new Map<string, BrowserModel>();
+  /** The server's browser model, made on first use. */
+  const modelFor = (key: string): BrowserModel => {
+    const known = models.get(key);
+    if (known !== undefined) return known;
+    const made = createBrowserModel(win, key);
+    models.set(key, made);
+    return made;
+  };
+
+  // Kept while the app's list says the same, so a view's memo of it holds.
+  let servers = listMachines(Servers);
+  Servers.Changed.Connect(() => {
+    const next = listMachines(Servers);
+    if (sameMachines(servers, next)) return;
+    for (const machine of next) {
+      // A server that comes back may have restarted, with its plugins loaded afresh.
+      const before = servers.find((item) => item.key === machine.key);
+      if (machine.connected && before?.connected === false) win.rpc.forget(machine.key);
+    }
+    servers = next;
+    changed.Fire();
+  });
+
+  /**
+   * The model of every listed server, connected or not. Read only by views, so no model and none
+   * of its event listeners exist before the first use.
+   */
+  const all = () => servers.map((machine) => modelFor(machine.key));
+
   let picked = pick;
+  // Counts the views that went away. A view that stays syncs and searches again, since the one
+  // that left may have listed or searched for something else.
+  let released = 0;
+
+  /** The model of a server by key, if the app lists it. */
+  const byKey = (key: string | undefined) =>
+    key === undefined || !servers.some((machine) => machine.key === key)
+      ? undefined
+      : modelFor(key);
+
   return {
-    servers: () => [],
-    models: () => [],
-    model: () => undefined,
-    made: () => undefined,
-    listed: () => [],
-    targetFor: (_model, target) => ({
-      origin: target.origin,
-      selection: { type: 'all' }
-    }),
+    servers: () => servers,
+    models: all,
+    model: byKey,
+    made: (key) => models.get(key),
+    listed(current, routedServer) {
+      if (current.type === 'routed' && routedServer !== undefined) {
+        const routed = byKey(routedServer);
+        return routed === undefined ? [] : [routed];
+      }
+      if (current.type === 'project' || current.type === 'directory') {
+        const owner = byKey(current.server);
+        return owner === undefined ? [] : [owner];
+      }
+      return servers.filter((machine) => machine.connected).map((machine) => modelFor(machine.key));
+    },
+    targetFor(model, target) {
+      const { pick: current, origin } = target;
+      const selection: ProjectSelection =
+        current.type === 'project'
+          ? { type: 'project', project: current.project, subpath: current.subpath }
+          : current.type === 'directory'
+            ? { type: 'directory', directory: current.directory }
+            : current;
+      return {
+        origin:
+          origin !== undefined && origin.server === model.server
+            ? { id: origin.id, directory: origin.directory }
+            : undefined,
+        selection
+      };
+    },
     pick: () => picked,
     select(next) {
       picked = next;
+      changed.Fire();
     },
-    released: () => 0,
-    attach: () => () => {},
-    version: () => 0
+    released: () => released,
+    attach(): () => void {
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        released++;
+        changed.Fire();
+      };
+    },
+    // Each made model fires its own signal, which redraws the window; the sum moves with any.
+    version() {
+      let sum = changed.Version();
+      for (const model of models.values()) sum += model.version();
+      return sum;
+    }
   };
 }
