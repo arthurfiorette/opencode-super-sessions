@@ -9,6 +9,7 @@ import { createPinnedSection } from './pinned-section.js';
 import { sidePrefs } from './prefs.js';
 import type { OpenSession } from './section.js';
 import { shelfCaps } from './shelf.js';
+import { createSideWidth, SIDE_WIDTH } from './width.js';
 import { createWorkSection } from './work.js';
 import { createWorkingSection } from './working-section.js';
 
@@ -17,9 +18,6 @@ import { createWorkingSection } from './working-section.js';
 
 /** The panel's id, and its one tab's instance. */
 const SIDE = 'sessions';
-
-/** The side region's width for the tab until the user drags it, in points. */
-const WIDTH = 360;
 
 /** What the session header and the pin keys read and do with the side tab. */
 export interface SideControls {
@@ -135,6 +133,7 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
 
   const work = createWorkSection(win, { refs: deps.refs });
   const prefs = sidePrefs(win);
+  const width = createSideWidth(win, prefs);
   const activity = createActivity(win, {
     machines: deps.machines,
     pins: deps.pins,
@@ -163,7 +162,8 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     id: SIDE,
     title: title(),
     icon: octicon('git-pull-request'),
-    width: WIDTH,
+    // What the app should open the region at; 2.6.4 ignores it, so the tab sets it (width.ts).
+    width: SIDE_WIDTH,
     first: true,
     // A session with no stored side selection, such as one opened from the app's sidebar,
     // selects this tab instead of the region's empty view.
@@ -176,13 +176,32 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     ],
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
-      // Work takes the room the two shelves under it leave, each shelf at most its share of
-      // the tab, and each scrolls on its own.
-      const [pinnedCap, workingCap] = shelfCaps(props.height, [pinned.height(), working.height()]);
+      width.fit(props);
+      // Work is as tall as what it lists, and only it gives way when the tab is too short. Under
+      // it the shelves keep at least their share of the tab (`shelfCaps`), grow into what Work
+      // leaves up to their whole height, each scrolling its own rows, and sit at the bottom when
+      // everything fits, as the old grid laid them out.
+      const [pinnedFloor = 0, workingFloor = 0] = shelfCaps(props.height, [
+        pinned.height(),
+        working.height()
+      ]);
+      const shelves: UiNode[] = [];
+      const pinnedNode = pinned.render(view, props, pinnedFloor);
+      if (pinnedNode !== null) shelves.push(pinnedNode);
+      const workingNode = working.render(view, props, workingFloor);
+      if (workingNode !== null) shelves.push(workingNode);
       return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
         work.render(view, props),
-        pinned.render(view, props, pinnedCap),
-        working.render(view, props, workingCap)
+        ui.col(
+          {
+            key: 'side:shelves',
+            w: 'full',
+            grow: 1,
+            minH: pinnedFloor + workingFloor,
+            justify: 'end'
+          },
+          shelves
+        )
       ]);
     }
   });

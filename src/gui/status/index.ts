@@ -4,7 +4,7 @@ import type { RefsStore, SessionTarget } from '../refs-store.js';
 import type { SideControls } from '../side/index.js';
 import { pullDetailsOf } from './details.js';
 import { headerStatus } from './header.js';
-import { pillView } from './pill.js';
+import { type PillInput, pillMenu, pillView } from './pill.js';
 
 // A session's pull request status around its timeline: the refs in its title row, whose `+N`
 // shows the side tab's Work section, and the main pull request's pill above the composer.
@@ -74,20 +74,29 @@ export function addStatus(win: Win, refs: RefsStore, side: SideControls): void {
     }
   });
 
+  const pillInput = (props: ComposerPillProps): PillInput | undefined => {
+    const target = targetOf(win, props);
+    if (target === undefined) return undefined;
+    const state = refs.read(target);
+    return {
+      sessionID: target.sessionID,
+      view: state?.status === 'ready' ? state.view : undefined,
+      details: (ref, pull) => details.read(target, ref, pull)
+    };
+  };
+
   win.ctx.AddComposerPill({
     id: 'pull',
+    // No memo: the app keeps the answer until a signal of the window fires
+    // (packages/desktop/apps/desktop/src/plugin_host/ui/slots/pills.rs:48-51 and
+    // runtime/redraw.rs:10-14 at v2.6.4).
     show: (props) => {
-      const target = targetOf(win, props);
-      if (target === undefined) return null;
-      // No memo: the app keeps the answer until a signal of the window fires
-      // (packages/desktop/apps/desktop/src/plugin_host/ui/slots/pills.rs:48-51 and
-      // runtime/redraw.rs:10-14 at v2.6.4).
-      const state = refs.read(target);
-      return pillView(win, {
-        sessionID: target.sessionID,
-        view: state?.status === 'ready' ? state.view : undefined,
-        details: (ref, pull) => details.read(target, ref, pull)
-      });
+      const input = pillInput(props);
+      return input === undefined ? null : pillView(input);
+    },
+    renderMenu: (view, props) => {
+      const input = pillInput(props);
+      return input === undefined ? null : pillMenu(win, view, input);
     }
   });
 }

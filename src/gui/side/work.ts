@@ -9,9 +9,9 @@ import { mainPull } from '../status/pill.js';
 import { createWorkList } from '../status/work-list.js';
 import type { Section } from './section.js';
 
-// The side tab's main content: the routed session's work, always listed, filling the tab above
-// the Pinned and Working sections and scrolling on its own. A session switch changes only what
-// it lists.
+// The side tab's main content: the routed session's work, always listed, above the Pinned and
+// Working sections, as tall as what it lists and scrolling on its own when the tab is shorter. A
+// session switch changes only what it lists.
 
 /** What {@link createWorkSection} needs from the rest of the window. */
 export interface WorkSectionDeps {
@@ -56,7 +56,7 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
           ui.text(text, {
             key: 'side:work:title',
             size: 13,
-            weight: 'medium',
+            weight: 500,
             color: 'text-muted',
             noWrap: true
           });
@@ -140,7 +140,7 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
               {
                 key: 'side:work:body',
                 w: 'full',
-                grow: 1,
+                shrink: true,
                 minH: 0,
                 scrollY: true,
                 pt: 4,
@@ -157,7 +157,9 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
             role: 'group',
             label: win.t('side.work'),
             w: 'full',
-            grow: 1,
+            // Its content's height, giving way only when the tab is too short for it and the
+            // shelves' floors (see the tab's render in index.ts).
+            shrink: true,
             minH: 0,
             pt: 4,
             px: 8

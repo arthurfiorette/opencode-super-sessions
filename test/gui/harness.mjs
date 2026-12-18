@@ -309,6 +309,7 @@ function matchRoute(pattern, method, path) {
  * - `replies`: answers to the `Dialog.*Async` questions, in order; an unanswered one resolves
  *   as dismissed.
  * - `platform`: what `App.Platform` answers. Defaults to `linux`.
+ * - `sideWidth`: what `Layout.SideWidth` answers before a resize. Defaults to 816.
  * - `contextLimit`: the context window `Models.Get` answers for every model; none by default.
  * - `fakeTimers`: timers the window starts with a delay, and every interval, wait for
  *   `app.advance(ms)` instead of real time, so a test of a debounce or a heartbeat never sleeps.
@@ -320,7 +321,7 @@ function matchRoute(pattern, method, path) {
  * A request or an RPC without a handler answers an error and is listed in `unhandled`. Everything
  * the window does is recorded: `requests` (HTTP and RPC, in order), `opened` (`Tabs.Open`
  * specs), `closed` (tab ids), `external` (URLs the system browser got), `linked` (`Links.Open`
- * links), `copied`, `toasts`, `asked` (the `Dialog.*Async` questions), `layout` (panel calls) and
+ * links), `copied`, `toasts`, `asked` (the `Dialog.*Async` questions), `layout` (panel calls), `resized` (`Layout.ResizeSide` widths) and
  * `redraws` (how often a signal of the window asked for one).
  */
 export function createApp(options = {}) {
@@ -332,6 +333,7 @@ export function createApp(options = {}) {
   const sessions = new Map();
   const tabs = [];
   const panels = new Map();
+  const sideWidths = new Map();
   const stores = new Map();
   const memory = new Map();
   const contributions = [];
@@ -356,6 +358,7 @@ export function createApp(options = {}) {
     toasts: [],
     asked: [],
     layout: [],
+    resized: [],
     replies: options.replies ?? [],
     redraws: 0,
     dark: options.dark ?? true,
@@ -523,6 +526,13 @@ export function createApp(options = {}) {
     // The region hides; the tab stays the selected one of its strip.
     HidePanel: (panelId, given) => setPanel('hide', panelId, given, 'selected'),
     PanelState: panelState,
+    // The app's default split leaves the side region what a 600-point chat leaves of a
+    // 1440-point window; a resize keeps the routed session's width, as a drag does.
+    SideWidth: () => sideWidths.get(routed?.id) ?? options.sideWidth ?? 816,
+    ResizeSide(width) {
+      app.resized.push(width);
+      sideWidths.set(routed?.id, width);
+    },
     Narrow: () => false,
     RegionOpen: (sessionId) =>
       [...panels].some(([key, state]) => key.endsWith(`\n${sessionId}`) && state === 'visible'),
