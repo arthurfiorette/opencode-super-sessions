@@ -297,6 +297,9 @@ function matchRoute(pattern, method, path) {
  * - `sessions`: the sessions the app knows (`Session` of the app's API; `serverId` defaults to
  *   the app's own server, `busy` to false).
  * - `routed`: the id of the session the window shows, which gets a tab.
+ * - `current`: the key of the server the app works with (`Servers.Current`). Defaults to the
+ *   routed session's. While it differs from the routed session's, a composer pill gets an empty
+ *   `directory`, as the app passes one.
  * - `tabs`: the ids of the other sessions with a tab.
  * - `http`: answers to `Server.RequestAsync` by route, such as `'GET /api/session/:id'`. A
  *   handler gets `{ method, path, query, params, body, server, directory, timeout }` and returns
@@ -702,16 +705,19 @@ export function createApp(options = {}) {
     Connected: appSignal()
   };
 
+  /** The server the app works with: `options.current`, else the routed session's. */
+  const currentServer = () => options.current ?? routed?.serverId ?? LOCAL;
+
   const Servers = {
     List: () =>
       servers.map(({ health: _health, ...server }) => ({
         name: server.key,
         state: 'ready',
         isLocal: server.key === LOCAL,
-        current: server.key === (routed?.serverId ?? LOCAL),
+        current: server.key === currentServer(),
         ...server
       })),
-    Current: () => routed?.serverId ?? LOCAL,
+    Current: () => currentServer(),
     Health: (key) => {
       const health = servers.find((server) => server.key === key)?.health;
       return health === undefined || health === null ? null : { ...health };
@@ -1173,9 +1179,12 @@ export function createApp(options = {}) {
     pill(id, props = {}) {
       const item = one('pill', id);
       const session = findSession(props.sessionId ?? routed?.id);
+      // The app passes no directory while the routed session is on another server than its
+      // current one (packages/desktop/apps/desktop/src/plugin_host/ui/slots/pills.rs:336-371).
+      const elsewhere = routed !== undefined && routed.serverId !== currentServer();
       const given = {
         sessionId: session?.id ?? '',
-        directory: session?.directory ?? '',
+        directory: elsewhere ? '' : (session?.directory ?? ''),
         ...props
       };
       return {
