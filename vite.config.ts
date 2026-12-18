@@ -18,10 +18,11 @@ function pluginFolder(): Plugin {
     writeBundle() {
       const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
       // The app keys its approval of the plugin to the folder's bytes, version included.
-      const toml = readFileSync('src/gui/plugin.toml', 'utf8').replace(
-        '{{version}}',
-        manifest.version
-      );
+      // The `#:schema` line serves TOML editors only (writing-a-plugin.md:44 in packages/desktop/
+      // crates/opencode-plugin-spec/docs at v2.6.4), and its path leads nowhere in the package.
+      const toml = readFileSync('src/gui/plugin.toml', 'utf8')
+        .replace(/^#:schema .*\n/m, '')
+        .replace('{{version}}', manifest.version);
       writeFileSync(`${OUT}/plugin.toml`, toml);
       mkdirSync(`${OUT}/locales`, { recursive: true });
       writeFileSync(`${OUT}/locales/en.json`, `${JSON.stringify(en, null, 2)}\n`);

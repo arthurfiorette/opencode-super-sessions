@@ -117,6 +117,8 @@ const manifest = readFileSync(new URL(entries.gui.manifest), 'utf8');
 const field = (name) => manifest.match(new RegExp('^' + name + ' = "([^"]*)"', 'm'))?.[1];
 assert.equal(field('id'), server.id);
 assert.equal(field('version'), ${JSON.stringify(manifest.version)});
+// The source manifest's schema line points into the repository's node_modules.
+assert.doesNotMatch(manifest, /^#:schema/m);
 const code = readFileSync(new URL(field('entry'), entries.gui.manifest), 'utf8');
 // The app's engine provides two modules and nothing of Node.js: the entry script evaluates
 // with only those, and exports the window half.
