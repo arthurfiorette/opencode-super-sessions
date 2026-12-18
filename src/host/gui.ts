@@ -117,6 +117,16 @@ export function pinSlotChord(slot: number): string {
 }
 
 /**
+ * The id the app publishes a window command under, which `Commands.Keybind` and `ui.keybind`
+ * take: `<plugin>.<id>` (`CommandSpec` in packages/desktop/crates/opencode-plugin-spec/docs/
+ * api.md:4533 at v2.6.4; `Commands.Keybind` matches it against each command's key, then reads
+ * its `bind`, packages/desktop/apps/desktop/src/plugin_host/services/ui_bindings.rs:531-560).
+ */
+export function publishedCommand(plugin: string, id: string): string {
+  return `${plugin}.${id}`;
+}
+
+/**
  * A server's answer as `Server.RequestAsync` and `Server.RpcAsync` resolve with it
  * (`ServerResponse` in packages/desktop/plugins/opencode.d.ts:8202). They never reject for an
  * HTTP error: `ok` is false, and `status` is 0 when nothing answered.

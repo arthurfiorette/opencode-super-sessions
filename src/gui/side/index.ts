@@ -4,8 +4,11 @@ import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
 import type { Pins } from '../pins.js';
 import type { RefsStore } from '../refs-store.js';
+import { createActivity } from './activity.js';
 import { createPinnedSection } from './pinned-section.js';
+import { sidePrefs } from './prefs.js';
 import type { OpenSession } from './section.js';
+import { shelfCaps } from './shelf.js';
 import { createWorkSection } from './work.js';
 import { createWorkingSection } from './working-section.js';
 
@@ -118,12 +121,29 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
   };
 
   const work = createWorkSection(win, { refs: deps.refs });
-  const pinned = createPinnedSection(win, { pins: deps.pins, machines: deps.machines, open });
+  const prefs = sidePrefs(win);
+  const activity = createActivity(win, {
+    machines: deps.machines,
+    pins: deps.pins,
+    shown: () => {
+      const routed = Sessions.Routed();
+      return routed !== null && routed !== undefined && shown(routed.id);
+    }
+  });
+  const pinned = createPinnedSection(win, {
+    pins: deps.pins,
+    machines: deps.machines,
+    open,
+    activity,
+    prefs
+  });
   const working = createWorkingSection(win, {
     machines: deps.machines,
     pins: deps.pins,
     browse: deps.browse,
-    open
+    open,
+    activity,
+    prefs
   });
 
   win.ctx.AddPanel({
@@ -143,11 +163,13 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     ],
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
-      // Work takes the room the two shelves under it leave, and each scrolls on its own.
+      // Work takes the room the two shelves under it leave, each shelf at most its share of
+      // the tab, and each scrolls on its own.
+      const [pinnedCap, workingCap] = shelfCaps(props.height, [pinned.height(), working.height()]);
       return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
         work.render(view, props),
-        pinned.render(view, props),
-        working.render(view, props)
+        pinned.render(view, props, pinnedCap),
+        working.render(view, props, workingCap)
       ]);
     }
   });
