@@ -62,6 +62,34 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     if (keep) Layout.OpenPanel(SIDE, { sessionId: target.id, instance: SIDE, background: true });
   };
 
+  /**
+   * Puts the tab in a session's strip unless it is there. The app lists an instance panel's tabs
+   * only among the session's stored ones, `pinned` or not (`list` in packages/desktop/apps/
+   * desktop/src/plugin_host/ui/panels.rs:211-218 at v2.6.4), and builds the strip from the
+   * pinned tabs it lists and the stored ones (packages/desktop/features/panels/src/state/
+   * resolve.rs:137-174), so a session that never stored it shows no tab and its region an empty
+   * view. A background open stores it without selecting it or opening the region
+   * (`append_panel_in_background` in plugin_host/bridge/requests/panels.rs:47-75); pinned and
+   * `fallback`, it is then selected while the session has no stored selection
+   * (resolve.rs:176-207). `closed` is a tab not in the strip (`tab_state` in
+   * features/panels/src/state/mod.rs:653-664, read by `Layout.PanelState` in
+   * plugin_host/services/ui_bindings.rs:241-251).
+   */
+  const keepListed = (sessionID: string) => {
+    if (Layout.PanelState(SIDE, sessionID) !== 'closed') return;
+    Layout.OpenPanel(SIDE, { sessionId: sessionID, instance: SIDE, background: true });
+  };
+  Sessions.RoutedChanged.Connect((session) => {
+    // The app passes null, not the declared undefined, once no session is routed
+    // (`routed_changed_payload` in plugin_host/services/watch.rs:257-260 at v2.6.4).
+    if (session !== undefined && session !== null) keepListed(session.id);
+  });
+  // The session the window opens on was routed before the setup ran.
+  task.defer(() => {
+    const routed = Sessions.Routed();
+    if (routed !== null && routed !== undefined) keepListed(routed.id);
+  });
+
   const work = createWorkSection(win, { refs: deps.refs });
   const pinned = createPinnedSection(win, { pins: deps.pins, machines: deps.machines, open });
   const working = createWorkingSection(win, {
@@ -81,7 +109,7 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     // selects this tab instead of the region's empty view.
     fallback: true,
     mobile: { title: title(), order: 50, kind: 'menu', icon: octicon('git-pull-request') },
-    // Pinned, the app lists the tab in every session's strip without storing it, and never
+    // Pinned, the app lists the tab first in each strip that stores it (keepListed), and never
     // closes or drags it.
     list: () => [
       { instance: SIDE, title: title(), pinned: true, fallback: true, draggable: false }
