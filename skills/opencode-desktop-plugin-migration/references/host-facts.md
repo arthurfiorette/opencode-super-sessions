@@ -80,6 +80,7 @@ The app's `dot-grid` icon is three dots in a line, not the app's activity glyph.
 - Only a `ui.rich` segment can be underlined, and an underline cannot follow hover without a redraw. Text has no gradient fill.
 - There are no `option` or `listbox` roles.
 - `ui.image` takes a `data:` URL, base64 or not (`services/images.rs:321-325`, `images/load.rs:215-233`), so an image that must show offline can be carried inline.
+- No image reaches a `ui.virtualList` row, which the app builds outside the render: `ui.image`, `ui.surface` and `ui.video` throw there, a node built in the render and returned from `renderRow` throws "a node from an earlier render can't be reused", a `view.Memo` inside `renderRow` builds again, and `ui.markdown` draws a `data:` image as broken. A scrolling column of memoized rows takes images but has no `scrollToIndex`, so keys cannot bring the selection into view; 800 such rows cost a p95 of 6 ms a redraw and 78 ms to build.
 - `selected: true` draws the `surface-selected` fill besides reporting the state.
 - `ui.markdown` takes `size` as points or a preset (`small` 12/18, `normal` 13/20, `large` 14/22) and its own `lineHeight`.
 - Composer pills: the app keeps a pill's `show` answer until any window signal fires. A pill gets an empty `directory` while the routed session is on another server. `renderMenu` draws the whole menu, but the host frame fixes its width at 320.
