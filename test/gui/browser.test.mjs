@@ -5,6 +5,7 @@ import {
   byKey,
   createApp,
   describe,
+  failure,
   find,
   LOCAL,
   line,
@@ -561,6 +562,66 @@ test('a project pick narrows the list on its machine, survives a reopen, and sta
     directory: 'C:/work/installer',
     prompt: 'sign the driver'
   });
+});
+
+test('enter on a project in Projects narrows the list to it and goes back to Active', async () => {
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  press(byKey(dialog(), 'tab:projects'));
+  const projectRow = (server) => all(dialog(), { key: `${server}\nproject:proj` })[0];
+  await until(() => projectRow(LOCAL) !== undefined, 'the local project');
+  // The remote project lists first, its session the newest; the local one is picked.
+  key('ArrowDown');
+  await until(() => projectRow(LOCAL).props.selected, 'the local project selected');
+  // Enter, which the search field takes.
+  byKey(dialog(), 'search-field').props.onSubmit();
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the local project sessions');
+  assert.equal(byKey(dialog(), 'tab:active').props.selected, true);
+  assert.deepEqual(app.stored('browser'), { pick: 'project' });
+});
+
+test('the pin and page keys act on the selected row with control on macOS and alt on Linux', async () => {
+  for (const [platform, pin, web] of [
+    ['linux', 'alt+f', 'alt+g'],
+    ['macos', 'ctrl+f', 'ctrl+g']
+  ]) {
+    start({ platform });
+    await openBrowser();
+    await until(() => line(row('ses_busy')).includes('#4930'), 'the ref lines');
+    key(pin);
+    await until(() => app.stored('pins')?.pins.length === 1, `the pin on ${platform}`);
+    assert.deepEqual(app.stored('pins').pins, [{ server: LOCAL, sessionID: 'ses_busy' }]);
+    // The session's main pull request, the bottom of its stack.
+    key(web);
+    assert.deepEqual(app.external, [state(pr(4930)).url], platform);
+    app.dispose();
+  }
+});
+
+test('a list that failed to load says so, and Retry asks the server again', async () => {
+  let fail = true;
+  const routes = sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } });
+  start({
+    http: {
+      ...routes,
+      'GET /api/session': (request) => {
+        if (fail) throw failure('internal', 'down', {}, 500);
+        return routes['GET /api/session'](request);
+      }
+    }
+  });
+  app.run('browse');
+  const lists = () =>
+    app.requests.filter((request) => request.kind === 'http' && request.path === '/api/session')
+      .length;
+  await until(() => all(dialog(), { key: 'retry' }).length === 1, 'the Retry button');
+  assert.ok(line(dialog()).includes('Could not load the sessions.'));
+  const before = lists();
+
+  fail = false;
+  press(byKey(dialog(), 'retry'));
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
+  assert.ok(lists() > before);
 });
 
 test('Add project asks for the machine, then closes the browser for the folder picker', async () => {
