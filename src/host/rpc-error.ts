@@ -1,5 +1,15 @@
-// How the server plugin's RPC errors come back to a client. No imports, so the Desktop window can
-// load it. Line numbers refer to the OpenCode repository at v2.6.4.
+// How the server plugin's RPC errors come back to a client, and how long a client waits for a
+// cold Location's plugins. No imports, so the Desktop window can load it. Line numbers refer to the OpenCode repository at v2.6.4.
+
+/**
+ * How long a call waits for a cold Location to load its plugins before the first call. The
+ * host's own one-shot commands use the same number (packages/cli/src/services/
+ * plugin-startup.ts:10).
+ */
+export const LOAD_WAIT = 5000;
+
+/** How often a call waiting on {@link LOAD_WAIT} looks at the Location's plugins again. */
+export const LOAD_POLL = 25;
 
 /**
  * Whether a call failed because the Location runs no handler for this plugin's RPC: the host
