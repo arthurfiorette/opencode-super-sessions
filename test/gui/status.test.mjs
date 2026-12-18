@@ -122,12 +122,11 @@ const menuRows = () => {
   return menu === null ? [] : all(menu, { role: 'button' });
 };
 
-/** The header of the routed session. */
+/** The header of the routed session, with the props the app's slot passes (slots.rs:292-298). */
 const header = (props = {}) =>
   app.slot('session.header', {
     sessionId: SESSION.id,
     directory: SESSION.directory,
-    server: 'local',
     active: true,
     compact: false,
     ...props
@@ -219,12 +218,17 @@ test('a session is asked once for all its surfaces, at its own Location, until i
   assert.deepEqual(app.unhandled, []);
 });
 
-test('on a server without the server half the header draws nothing', async () => {
+test('on a server without the server half the header draws nothing and Work says why', async () => {
   start(() => full, { rpc: false });
   header();
   await until(() => app.requests.some((request) => request.method === 'refs'));
   await settle();
   assert.deepEqual(texts(header()), []);
+  // The unavailable state, not a load or an error that also leaves the header empty.
+  await until(
+    () => texts(work()).some((text) => text.includes('server plugin is not installed')),
+    'the unavailable note'
+  );
 });
 
 test('unlinking asks first, then unlinks the ref on its session, and the item leaves the list', async () => {
