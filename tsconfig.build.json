@@ -6,7 +6,7 @@
     "rootDir": "src",
     "sourceMap": true
   },
-  "exclude": ["src/gui"],
+  "exclude": ["src/gui", "src/host/gui.ts"],
   "extends": "./tsconfig.json",
   "include": ["src/**/*.ts"]
 }

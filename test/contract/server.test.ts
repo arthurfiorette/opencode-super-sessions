@@ -15,7 +15,6 @@ import {
   storedTexts,
   userPrompt
 } from '../../src/host/events.js';
-import { shipsGui } from '../../src/host/gui.js';
 import { createPendingPermissions, isPermissionEvent } from '../../src/host/permissions.js';
 import { pluginRpc, rpcMethodMissing, serverPluginMissing } from '../../src/host/rpc.js';
 import {
@@ -319,7 +318,9 @@ test('the host lists the plugin with its Desktop GUI and serves the built bundle
     (result) => result.data.length > 0
   );
   const plugin = listed.data.find((info: PluginInfo) => info.id === SuperSessions.id);
-  assert.ok(plugin && shipsGui(plugin));
+  // `shipsGui` from src/host/gui.ts until the Psychoscript port: that module imports the removed
+  // `@opencode/plugin/gui` types, which would fail the root typecheck through this import.
+  assert.ok(plugin && plugin.features.gui === true);
   const bundle = await host.plugin.gui({ id: SuperSessions.id, location });
   assert.equal(
     bundle.data.code,
