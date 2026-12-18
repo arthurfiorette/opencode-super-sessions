@@ -1,16 +1,15 @@
-import { createKeyed, type ServerRef } from '@opencode/plugin/gui';
-import { type Accessor, createMemo, createRoot, onCleanup, untrack } from 'solid-js';
-import { createStore, reconcile, unwrap } from 'solid-js/store';
+import { serverPluginMissing } from '../host/rpc-error.js';
 import type { SessionRefView } from '../rpc.js';
 import { createSidebarState, type SidebarController } from '../sidebar-state.js';
-import type { ForgeQueue } from './forge-queue.js';
-import { rpcAt, rpcOn, serverPluginMissing } from './server.js';
+import { CALL_TIMEOUT, type ForgeQueue } from './forge-queue.js';
+import type { Win } from './kit/window.js';
 
-// One fetcher per session for every GUI surface that shows its refs (the header, the Work lists,
-// the composer pill), so they agree and ask the server once. It lives in setup, not in module
-// state, and an entry lives only while something reads it.
+// One fetcher per session for every surface of the window that shows its refs (the header, the
+// Work lists, the composer pill), so they agree and ask the server once. It lives in setup, not
+// in module state. A render has no way to say it went away, so a session is read from its first
+// `read` until its tab closed.
 
-/** How often a session's refs are refreshed from the forge while something shows them. */
+/** How often the routed session's refs are refreshed from the forge. */
 const REFRESH_INTERVAL = 60_000;
 
 /** A run ending is when the agent may have opened, pushed or merged something. */
@@ -22,14 +21,15 @@ const RUN_ENDS = [
 
 /** The session whose refs to read, and where to ask. */
 export interface SessionTarget {
-  readonly server: ServerRef;
+  /** The key of the session's server. */
+  readonly server: string;
   readonly sessionID: string;
   /** The session's directory, whose Location answers for it. */
   readonly directory: string;
 }
 
 /**
- * A session's refs as the GUI shows them.
+ * A session's refs as the window shows them.
  * - `loading`: nothing has answered yet.
  * - `ready`: `view` is the latest answer; undefined when the server knows no refs for it.
  * - `unavailable`: the session's server runs no server half of this plugin, so there are no refs
@@ -45,194 +45,177 @@ export interface RefsState {
 /** The shared refs of sessions; see {@link createRefsStore}. */
 export interface RefsStore {
   /**
-   * Reads a session's refs for as long as the current owner (a component or a `createKeyed`
-   * run) lives: cached refs first, then a forge refresh, again after every run of the session
-   * and every minute. Undefined while `target` gives no session.
+   * A session's refs, cached first and then refreshed from the forge, again after every run of
+   * the session and, while the window shows it, every minute. Safe in a render: it never waits.
+   * Undefined without a target. Put {@link version} in the memo version of what draws it.
    */
-  use(target: Accessor<SessionTarget | undefined>): Accessor<RefsState | undefined>;
+  read(target: SessionTarget | undefined): RefsState | undefined;
+  /** Grows whenever any session's state changes, after which the window redraws. */
+  version(): number;
   /**
-   * Asks for a session's refs again, such as after the GUI linked or unlinked something, when
-   * something reads them. Resolves once the answer is in.
+   * Asks for a session's refs again, such as after the window linked or unlinked something, when
+   * something read them. Resolves once the answer is in.
    */
   reload(target: SessionTarget): Promise<void>;
   /** The window's queue of forge-bound calls, for the readers' own `pull.details`. */
   readonly queue: ForgeQueue;
 }
 
-/** What one read session holds while something reads it. */
+/** What one read session holds. */
 interface Entry {
-  users: number;
-  controller: SidebarController;
-  dispose(): void;
+  readonly target: SessionTarget;
+  readonly controller: SidebarController;
+  state: RefsState;
+  /** When its refs were last asked of the forge. */
+  refreshedAt: number;
 }
 
 /** The cache key of a session: sessions are unique per server only. */
-function keyOf(target: SessionTarget): string {
-  return `${target.server.id}\n${target.sessionID}`;
+export function sessionKey(server: string, sessionID: string): string {
+  return `${server}\n${sessionID}`;
 }
 
 /**
- * Creates the store. Call it once in setup, under the plugin's owner. `queue` is the window's
- * queue of forge-bound calls, which the store's refreshes and the readers' `pull.details` share.
- * `cached` gives refs another part of the window already holds for a session, such as the
- * browser's lists: a session's first reader shows them at once while the store asks again.
+ * Creates the store. Call it once in setup. `queue` is the window's queue of forge-bound calls,
+ * which the store's refreshes and the readers' `pull.details` share. `cached` gives refs another
+ * part of the window already holds for a session, such as the browser's lists: a session's first
+ * read shows them at once while the store asks again.
  */
 export function createRefsStore(
+  win: Win,
   queue: ForgeQueue,
   cached: (target: SessionTarget) => SessionRefView | undefined = () => undefined
 ): RefsStore {
-  const [states, setStates] = createStore<Record<string, RefsState | undefined>>({});
+  const { Sessions, Tabs } = win.services;
+  const changed = win.ctx.CreateSignal<[]>();
   const entries = new Map<string, Entry>();
 
-  /** Starts fetching a session's refs: the RPC calls, the event listeners and the timer. */
-  function open(key: string, target: SessionTarget): Entry {
-    return createRoot((dispose) => {
-      let closed = false;
-      // Ends the entry's calls when nothing reads the session anymore, so a tab that closed or a
-      // row the browser's preview passed frees its request slot.
-      const abort = new AbortController();
-      /**
-       * One RPC call. Marks the session unavailable when its server has no server half, and
-       * failed when nothing answered for it yet, so no surface waits on it forever. A `refresh`
-       * waits on the forge, so it takes its turn in the window's {@link ForgeQueue}.
-       */
-      const call = async (method: 'refs' | 'refresh') => {
-        try {
-          const options = await rpcAt(target.server, target.directory);
-          const ask = (signal: AbortSignal = abort.signal) =>
-            rpcOn(target.server)[method](
-              { sessionIDs: [target.sessionID] },
-              { ...options, signal }
-            );
-          const answer = await (method === 'refresh'
-            ? queue.run(target.server.id, ask, abort.signal)
-            : ask(abort.signal));
-          return answer[target.sessionID];
-        } catch (error) {
-          if (!closed && serverPluginMissing(error)) {
-            setStates(key, { status: 'unavailable', view: undefined });
-          } else if (!closed && untrack(() => states[key]?.status) === 'loading') {
-            setStates(key, { status: 'error', view: undefined });
-          }
-          throw error;
-        }
-      };
-      const controller = createSidebarState(
-        { refs: () => call('refs'), refresh: () => call('refresh') },
-        (view) => setStates(key, reconcile({ status: 'ready', view }))
-      );
-      // `data` is the server's live event feed; a restarted server brings a new one.
-      createKeyed(
-        () => target.server.data,
-        (data) => {
-          const offs = [
-            // Link changes write the session's metadata; the cached answer has them at once.
-            data.on('session.metadata.updated', (event) => {
-              if (event.data.sessionID === target.sessionID) {
-                void controller.show(target.sessionID);
-              }
-            }),
-            ...RUN_ENDS.map((type) =>
-              data.on(type, (event) => {
-                if (event.data.sessionID === target.sessionID) void controller.refresh();
-              })
-            )
-          ];
-          onCleanup(() => {
-            for (const off of offs) off();
-          });
-        }
-      );
-      // A server without the server half answers every minute the same way; a session event or
-      // a reload asks again, and a `ready` answer brings the polling back.
-      const timer = setInterval(() => {
-        if (untrack(() => states[key]?.status) !== 'unavailable') void controller.refresh();
-      }, REFRESH_INTERVAL);
-      onCleanup(() => {
-        closed = true;
-        abort.abort();
-        clearInterval(timer);
-        controller.dispose();
-      });
-      void controller.show(target.sessionID);
-      return { users: 0, controller, dispose };
-    });
-  }
-
-  /** Counts one more reader of a session, opening its entry for the first. */
-  function acquire(key: string, target: SessionTarget): void {
-    let entry = entries.get(key);
-    if (entry === undefined) {
-      if (states[key] === undefined) {
-        // A copy: the browser's store reconciles its own object, and this one reconciles the
-        // answers into what it holds.
-        const seed = untrack(() => cached(target));
-        setStates(
-          key,
-          seed === undefined
-            ? { status: 'loading', view: undefined }
-            : { status: 'ready', view: structuredClone(unwrap(seed)) }
-        );
-      }
-      entry = open(key, target);
-      entries.set(key, entry);
-    }
-    entry.users++;
-  }
-
   /**
-   * Counts one reader less, closing the entry after the last. Its state stays until the next
-   * microtask, so a reader that moves on to the same session in the same update, as a header
-   * does when the session moves to another directory, keeps the refs on screen.
+   * Starts reading a session's refs. `shown` is what the window draws for the session already,
+   * which stays on screen until the first answer.
    */
-  function release(key: string): void {
+  const open = (key: string, target: SessionTarget, shown?: RefsState): Entry => {
+    /** Replaces the entry's state and redraws, unless the entry closed meanwhile. */
+    const publish = (state: RefsState) => {
+      if (entries.get(key) !== entry) return;
+      entry.state = state;
+      changed.Fire();
+    };
+    /**
+     * One RPC call. Marks the session unavailable when its server has no server half, and
+     * failed when nothing answered for it yet, so no surface waits on it forever. A `refresh`
+     * waits on the forge, so it takes its turn in the window's {@link ForgeQueue}.
+     */
+    const call = async (method: 'refs' | 'refresh') => {
+      const ask = () =>
+        win.rpc.call(
+          method,
+          { sessionIDs: [target.sessionID] },
+          target,
+          method === 'refresh' ? CALL_TIMEOUT : undefined
+        );
+      try {
+        if (method === 'refresh') entry.refreshedAt = Date.now();
+        const answer = await (method === 'refresh' ? queue.run(target.server, ask) : ask());
+        return answer[target.sessionID];
+      } catch (error) {
+        if (serverPluginMissing(error)) publish({ status: 'unavailable', view: undefined });
+        else if (entry.state.status === 'loading') publish({ status: 'error', view: undefined });
+        throw error;
+      }
+    };
+    const seed = cached(target);
+    const entry: Entry = {
+      target,
+      controller: createSidebarState(
+        { refs: () => call('refs'), refresh: () => call('refresh') },
+        (view) => publish({ status: 'ready', view })
+      ),
+      // A copy: the answers replace what the store holds, never what another part lent it.
+      state:
+        shown ??
+        (seed === undefined
+          ? { status: 'loading', view: undefined }
+          : { status: 'ready', view: structuredClone(seed) }),
+      refreshedAt: 0
+    };
+    entries.set(key, entry);
+    // The first read comes from a render, which may not start a request itself.
+    task.defer(() => void entry.controller.show(target.sessionID));
+    return entry;
+  };
+
+  /** Stops reading a session. Its answers still under way are dropped. */
+  const close = (key: string) => {
     const entry = entries.get(key);
-    if (entry === undefined || --entry.users > 0) return;
+    if (entry === undefined) return;
     entries.delete(key);
-    entry.dispose();
-    queueMicrotask(() => {
-      if (!entries.has(key)) setStates(key, undefined);
+    entry.controller.dispose();
+  };
+
+  /** The entry of the session the window shows, if it is read. */
+  const routedEntry = (): Entry | undefined => {
+    const routed = Sessions.Routed();
+    return routed === null ? undefined : entries.get(sessionKey(routed.serverId, routed.id));
+  };
+
+  // Link changes write the session's metadata; the cached answer has them at once.
+  win.events.on('session.metadata.updated', (event) => {
+    const entry = entries.get(sessionKey(event.server, event.data.sessionID));
+    if (entry !== undefined) void entry.controller.show(entry.target.sessionID);
+  });
+  for (const type of RUN_ENDS) {
+    win.events.on(type, (event) => {
+      void entries.get(sessionKey(event.server, event.data.sessionID))?.controller.refresh();
     });
   }
 
-  onCleanup(() => {
-    for (const entry of entries.values()) entry.dispose();
-    entries.clear();
+  // A tab that closed ends its session's reads. The routed session stays: Home and a draft show
+  // one without a tab of its own.
+  Tabs.Changed.Connect(() => {
+    const open = new Set<string>();
+    for (const tab of Tabs.List()) {
+      if (tab.sessionId !== undefined) open.add(sessionKey(tab.server, tab.sessionId));
+    }
+    const routed = Sessions.Routed();
+    if (routed !== null) open.add(sessionKey(routed.serverId, routed.id));
+    for (const key of [...entries.keys()]) if (!open.has(key)) close(key);
+  });
+
+  // Only the session on screen is refreshed by the clock; another tab's catches up when the
+  // window shows it. A server without the server half answers every minute the same way, so it
+  // is left alone until a session event or a reload asks again.
+  /** Refreshes the routed session's refs when the last refresh is {@link REFRESH_INTERVAL} old. */
+  const refreshRouted = () => {
+    const entry = routedEntry();
+    if (entry === undefined || entry.state.status === 'unavailable') return;
+    if (Date.now() - entry.refreshedAt >= REFRESH_INTERVAL) void entry.controller.refresh();
+  };
+  const timer = setInterval(refreshRouted, REFRESH_INTERVAL);
+  Sessions.RoutedChanged.Connect(refreshRouted);
+
+  win.ctx.Disposing.Connect(() => {
+    clearInterval(timer);
+    for (const key of [...entries.keys()]) close(key);
   });
 
   return {
     queue,
-    use(target) {
-      const key = createMemo(() => {
-        const current = target();
-        return current === undefined ? undefined : keyOf(current);
-      });
-      createKeyed(
-        target,
-        (current) => {
-          const entryKey = keyOf(current);
-          acquire(entryKey, current);
-          onCleanup(() => release(entryKey));
-        },
-        {
-          equals: (previous, next) =>
-            keyOf(previous) === keyOf(next) && previous.directory === next.directory
-        }
-      );
-      return () => {
-        const current = key();
-        if (current === undefined) return undefined;
-        const known = states[current];
-        if (known !== undefined) return known;
-        // Before the entry opens, in the same update as a session switch: what the window
-        // already holds, so a reader never draws the loading state over a cached answer.
-        const shown = untrack(target);
-        const seed = shown === undefined ? undefined : untrack(() => cached(shown));
-        return seed === undefined ? undefined : { status: 'ready', view: seed };
-      };
+    read(target) {
+      if (target === undefined) return undefined;
+      const key = sessionKey(target.server, target.sessionID);
+      const known = entries.get(key);
+      if (known === undefined) return open(key, target).state;
+      if (known.target.directory === target.directory) return known.state;
+      // A session that moved to another directory is asked at its new Location, and keeps its
+      // refs on screen meanwhile.
+      close(key);
+      return open(key, target, known.state).state;
     },
+    version: () => changed.Version(),
     reload(target) {
-      return entries.get(keyOf(target))?.controller.show(target.sessionID) ?? Promise.resolve();
+      const entry = entries.get(sessionKey(target.server, target.sessionID));
+      return entry?.controller.show(target.sessionID) ?? Promise.resolve();
     }
   };
 }

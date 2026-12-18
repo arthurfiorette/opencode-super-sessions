@@ -12,6 +12,6 @@
     "types": ["node"],
     "verbatimModuleSyntax": true
   },
-  "exclude": ["src/gui", "src/host/gui.ts"],
-  "include": ["src", "test"]
+  "exclude": ["src/gui"],
+  "include": ["src", "test", "vite.config.ts"]
 }

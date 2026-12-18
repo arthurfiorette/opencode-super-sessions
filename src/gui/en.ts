@@ -1,10 +1,14 @@
+import { browserEn } from './browser/en.js';
 import { sideEn } from './side/en.js';
 import { statusEn } from './status/en.js';
 
-// The GUI's English copy, the source and the fallback of every key `ctx.t` reads.
+// The window's English copy: the source of every key `Win.t` reads, and what the build writes to
+// the plugin folder's `locales/en.json` (vite.config.ts), the app's fallback for every language.
+// A message with plural forms has a `.one` and a `.other` key and is asked for without the form.
 export const en = {
   ...statusEn,
   ...sideEn,
+  ...browserEn,
   'command.browse': 'Super Sessions: Browse sessions',
   'command.pin.open': 'Super Sessions: Open pinned session {{slot}}',
   'command.pin.toggle': 'Super Sessions: Pin or unpin this session',

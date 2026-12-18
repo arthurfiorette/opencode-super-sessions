@@ -1,4 +1,4 @@
-// The session browser's English copy, merged into the GUI's catalog in `src/gui/index.tsx`.
+// The session browser's English copy, merged into the window's catalog in ../en.ts.
 export const browserEn = {
   'browser.view.active': 'Active',
   'browser.view.done': 'Done',

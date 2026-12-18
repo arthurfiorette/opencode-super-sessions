@@ -1,8 +1,58 @@
-import { gui } from '@opencode/plugin/gui/vite';
-import { defineConfig } from 'vite';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
+import { en } from './src/gui/en.js';
+import { OCTICON_NAMES, octicon, octiconSvg } from './src/gui/octicons.js';
 
-// The OpenCode Desktop bundle (`./gui-experimental`): one CommonJS file that keeps the modules the
-// app provides external and bundles the rest, zod included.
+// The OpenCode Desktop plugin (`./gui-experimental`): a plugin folder in dist/gui, which the
+// server half's host reads and hands to the app (packages/core/src/plugin/module.ts:186 at
+// v2.6.4). The app runs CommonJS in its own engine with no node_modules, so src/gui bundles into
+// one init.js that keeps only the modules the app provides external. Beside it go the manifest,
+// the English catalog and the octicons, the only other files the app reads from the folder.
+
+const OUT = 'dist/gui';
+
+/** Writes the plugin folder's files other than init.js. */
+function pluginFolder(): Plugin {
+  return {
+    name: 'super-sessions-plugin-folder',
+    writeBundle() {
+      const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+      // The app keys its approval of the plugin to the folder's bytes, version included.
+      const toml = readFileSync('src/gui/plugin.toml', 'utf8').replace(
+        '{{version}}',
+        manifest.version
+      );
+      writeFileSync(`${OUT}/plugin.toml`, toml);
+      mkdirSync(`${OUT}/locales`, { recursive: true });
+      writeFileSync(`${OUT}/locales/en.json`, `${JSON.stringify(en, null, 2)}\n`);
+      mkdirSync(`${OUT}/icons`, { recursive: true });
+      for (const name of OCTICON_NAMES) {
+        writeFileSync(`${OUT}/icons/${octicon(name)}.svg`, octiconSvg(name));
+      }
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [gui({ entry: 'src/gui/index.tsx', outFile: 'dist/gui-experimental.cjs' })]
+  build: {
+    emptyOutDir: false,
+    lib: {
+      entry: 'src/gui/index.ts',
+      fileName: () => 'init.js',
+      formats: ['cjs']
+    },
+    // Readable in the app's plugin console and in a bug report, and far under the 2 MiB a file
+    // of a plugin may have.
+    minify: false,
+    outDir: OUT,
+    rollupOptions: {
+      external: ['@opencode/plugin', '@opencode/ui'],
+      // `module.exports = plugin.defineWindow(...)`, as the app reads an entry module.
+      output: { exports: 'default' }
+    },
+    sourcemap: false,
+    // The newest syntax the app's engine is documented to take (writing-a-plugin.md, section 9).
+    target: 'es2021'
+  },
+  plugins: [pluginFolder()]
 });

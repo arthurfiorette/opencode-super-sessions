@@ -1,0 +1,86 @@
+import { refKey } from '../../refs/keys.js';
+import type { Ref } from '../../refs/ref.js';
+import { rowRefs } from '../../refs/summary.js';
+import { ui } from '../kit/host.js';
+import type { Win } from '../kit/window.js';
+import { refLine } from '../ref-view.js';
+import type { RefsState } from '../refs-store.js';
+
+// The session's pull requests and issues in its title row, as a session row in the TUI browser
+// draws them.
+
+/** What {@link headerStatus} draws. */
+export interface HeaderStatusInput {
+  /** The header's session, whose browser pane a Shift click opens a ref in. */
+  readonly sessionID: string;
+  /** The session's refs as the store holds them. */
+  readonly state: RefsState | undefined;
+  /** The title needs the room: only the first ref's glyph and number, and `+N` for the rest. */
+  readonly compact: boolean;
+  /** The session's Super Sessions side tab is on screen. */
+  readonly workShown: boolean;
+  /** Shows the side tab, which always lists the session's work, or hides it while it shows. */
+  readonly toggleWork: () => void;
+}
+
+/**
+ * Up to three tracked pull requests with their stack place, review and CI badges, then the
+ * tracked issues, then `+N` for the others and the mentions (`rowRefs`), which shows or hides the
+ * side tab, whose Work section lists them all. Each ref opens its page. Nothing while the refs
+ * load, when the session tracks nothing, or when its server runs no server half of this plugin.
+ */
+export function headerStatus(win: Win, view: View, input: HeaderStatusInput): UiNode | null {
+  const current = input.state;
+  if (current?.status !== 'ready' || current.view === undefined) return null;
+  const row = rowRefs(current.view);
+  // The ref the compact form keeps: the first pull request, else the first issue.
+  const first = row.prs[0] ?? row.issues[0];
+  if (first === undefined) return null;
+  const states = current.view.states;
+  const stateOf = (ref: Ref) => states[refKey(ref)];
+  const line = { sessionID: input.sessionID, titled: false, scope: 'header' } as const;
+  const drawn = input.compact ? 1 : row.prs.length + row.issues.length;
+  // What `+N` counts: everything the current form leaves out.
+  const more = row.prs.length + row.issues.length + row.extra - drawn;
+  const children: UiNode[] = input.compact
+    ? [refLine(win, view, first, stateOf(first), { ...line, badged: false, stacked: false })]
+    : [
+        ...row.prs.map((pr) => refLine(win, view, pr, stateOf(pr), { ...line, counts: false })),
+        ...row.issues.map((issue) =>
+          refLine(win, view, issue, stateOf(issue), { ...line, badged: false })
+        )
+      ];
+  if (more > 0) {
+    // What `+N` does, as its tooltip and accessible name say.
+    const label = win.t(input.workShown ? 'header.hideWork' : 'header.showWork', { count: more });
+    children.push(
+      ui.row(
+        {
+          key: 'header:more',
+          role: 'button',
+          label,
+          help: label,
+          px: 4,
+          radius: 4,
+          align: 'center',
+          hover: 'surface-hover',
+          press: 'surface-press',
+          selected: input.workShown,
+          cursor: 'pointer',
+          hoverGroup: true,
+          onPress: view.Handler(input.toggleWork)
+        },
+        [
+          ui.text(`+${more}`, {
+            size: 12,
+            color: 'text-muted',
+            hoverGroupColor: 'text-base',
+            tabular: true,
+            noWrap: true
+          })
+        ]
+      )
+    );
+  }
+  return ui.row({ key: 'header', gap: 10, align: 'center', shrink: true }, children);
+}

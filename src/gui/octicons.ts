@@ -1,8 +1,7 @@
-import { For } from 'solid-js';
-
 // The 16px path data of the GitHub Octicons the GUI draws, from @primer/octicons 19.42.0
 // (build/data.json). The app's own icon catalog has no pull request or issue glyphs, and copying
-// the few paths keeps @primer/octicons out of the dependencies.
+// the few paths keeps @primer/octicons out of the dependencies. The window names an icon and
+// never holds its paths: `octicon` is all it imports from here, so the bundler drops the rest.
 //
 // Octicons: MIT License, Copyright (c) 2026 GitHub Inc. Permission is hereby granted, free of
 // charge, to any person obtaining a copy of this software and associated documentation files (the
@@ -97,40 +96,30 @@ const PATHS = {
 /** The name of an octicon this file carries. */
 export type OcticonName = keyof typeof PATHS;
 
+/** Every octicon this file carries. */
+export const OCTICON_NAMES = Object.keys(PATHS) as OcticonName[];
+
 /**
- * An octicon as an SVG document in `currentColor`, for `Plugin.define({ icons })`: the app draws
- * a declared icon wherever an SDK field takes only an icon name, such as the composer pill.
+ * The prefix of an octicon's icon name in the window. The app draws a plugin's own
+ * `icons/<name>.svg` wherever that plugin names an icon, ahead of its own catalog, and `check`,
+ * `archive`, `comment` and more are names of both; the prefix keeps the app's glyphs reachable.
+ */
+const PREFIX = 'octicon-';
+
+/**
+ * The name a window node or an icon field of the app takes for an octicon, which is also its file
+ * name in the plugin folder's `icons` (see {@link octiconSvg}).
+ */
+export function octicon(name: OcticonName): `octicon-${OcticonName}` {
+  return `${PREFIX}${name}`;
+}
+
+/**
+ * An octicon as an SVG document in `currentColor`, which the build writes to
+ * `icons/octicon-<name>.svg` of the plugin folder (vite.config.ts). The app tints it like its own
+ * icons.
  */
 export function octiconSvg(name: OcticonName): string {
-  const paths = PATHS[name].map((d) => `<path d="${d}"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor">${paths}</svg>`;
-}
-
-/** Props of {@link Octicon}. */
-export interface OcticonProps {
-  readonly name: OcticonName;
-  /** Width and height in CSS pixels. Defaults to 16. */
-  readonly size?: number;
-  /** Classes of the `svg`; it draws in `currentColor`. */
-  readonly class?: string;
-}
-
-/**
- * An octicon as inline SVG in `currentColor`, hidden from screen readers: the text beside it or
- * the control around it names what it stands for.
- */
-export function Octicon(props: OcticonProps) {
-  return (
-    <svg
-      class={props.class}
-      width={props.size ?? 16}
-      height={props.size ?? 16}
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-      data-octicon={props.name}
-    >
-      <For each={PATHS[props.name]}>{(d) => <path d={d} />}</For>
-    </svg>
-  );
+  const paths = PATHS[name].map((d) => `<path fill="currentColor" d="${d}"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">${paths}</svg>\n`;
 }
