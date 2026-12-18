@@ -4,8 +4,11 @@ import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
 import type { Pins } from '../pins.js';
 import type { RefsStore } from '../refs-store.js';
+import { createActivity } from './activity.js';
 import { createPinnedSection } from './pinned-section.js';
+import { sidePrefs } from './prefs.js';
 import type { OpenSession } from './section.js';
+import { shelfCaps } from './shelf.js';
 import { createWorkSection } from './work.js';
 import { createWorkingSection } from './working-section.js';
 
@@ -62,13 +65,85 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     if (keep) Layout.OpenPanel(SIDE, { sessionId: target.id, instance: SIDE, background: true });
   };
 
+  /**
+   * Puts the tab in a session's strip unless it is there. The app lists an instance panel's tabs
+   * only among the session's stored ones, `pinned` or not (`list` in packages/desktop/apps/
+   * desktop/src/plugin_host/ui/panels.rs:211-218 at v2.6.4), and builds the strip from the
+   * pinned tabs it lists and the stored ones (packages/desktop/features/panels/src/state/
+   * resolve.rs:137-174), so a session that never stored it shows no tab and its region an empty
+   * view. A background open stores it without selecting it or opening the region
+   * (`append_panel_in_background` in plugin_host/bridge/requests/panels.rs:47-75); pinned and
+   * `fallback`, it is then selected while the session has no stored selection
+   * (resolve.rs:176-207). `closed` is a tab not in the strip (`tab_state` in
+   * features/panels/src/state/mod.rs:653-664, read by `Layout.PanelState` in
+   * plugin_host/services/ui_bindings.rs:241-251).
+   */
+  const keepListed = (sessionID: string) => {
+    if (Layout.PanelState(SIDE, sessionID) !== 'closed') return;
+    Layout.OpenPanel(SIDE, { sessionId: sessionID, instance: SIDE, background: true });
+  };
+  Sessions.RoutedChanged.Connect((session) => {
+    // The app passes null, not the declared undefined, once no session is routed
+    // (`routed_changed_payload` in plugin_host/services/watch.rs:257-260 at v2.6.4).
+    if (session !== undefined && session !== null) keepListed(session.id);
+  });
+  // The session the window opens on was routed before the setup ran.
+  task.defer(() => {
+    const routed = Sessions.Routed();
+    if (routed !== null && routed !== undefined) keepListed(routed.id);
+  });
+
+  // The sessions whose shown tab this window already asked the app to store as selected.
+  const selecting = new Set<string>();
+  /**
+   * Stores the tab as its pane's selection in a session that shows it only as the `fallback`.
+   * `Layout.PanelState` compares the stored selection alone (`session_pane_tab` in
+   * packages/desktop/features/panels/src/tabs.rs:148-155 at v2.6.4, read by `tab_state` in
+   * features/panels/src/state/mod.rs:655-685), so it calls a fallback tab on screen `listed`, and
+   * {@link shown} would treat it as hidden: the header's toggle would open it again instead of
+   * hiding it, a row would open its session without the tab, and the shelves would wait for the
+   * tab to show before reading the servers. A `select` open stores the selection
+   * and shows its pane, which already shows (`show_side_tab` in features/panels/src/state/
+   * actions/place.rs:137-143, reached from `OpenPanel` in plugin_host/bridge/requests/
+   * dispatch.rs:62), and `background` keeps the keyboard where it is (dispatch.rs:57-68).
+   */
+  const keepSelected = (sessionID: string) => {
+    if (selecting.has(sessionID) || Layout.PanelState(SIDE, sessionID) !== 'listed') return;
+    selecting.add(sessionID);
+    task.defer(() => {
+      Layout.OpenPanel(SIDE, {
+        sessionId: sessionID,
+        instance: SIDE,
+        background: true,
+        mode: 'select'
+      });
+    });
+  };
+
   const work = createWorkSection(win, { refs: deps.refs });
-  const pinned = createPinnedSection(win, { pins: deps.pins, machines: deps.machines, open });
+  const prefs = sidePrefs(win);
+  const activity = createActivity(win, {
+    machines: deps.machines,
+    pins: deps.pins,
+    shown: () => {
+      const routed = Sessions.Routed();
+      return routed !== null && routed !== undefined && shown(routed.id);
+    }
+  });
+  const pinned = createPinnedSection(win, {
+    pins: deps.pins,
+    machines: deps.machines,
+    open,
+    activity,
+    prefs
+  });
   const working = createWorkingSection(win, {
     machines: deps.machines,
     pins: deps.pins,
     browse: deps.browse,
-    open
+    open,
+    activity,
+    prefs
   });
 
   win.ctx.AddPanel({
@@ -81,18 +156,22 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     // selects this tab instead of the region's empty view.
     fallback: true,
     mobile: { title: title(), order: 50, kind: 'menu', icon: octicon('git-pull-request') },
-    // Pinned, the app lists the tab in every session's strip without storing it, and never
+    // Pinned, the app lists the tab first in each strip that stores it (keepListed), and never
     // closes or drags it.
     list: () => [
       { instance: SIDE, title: title(), pinned: true, fallback: true, draggable: false }
     ],
-    render: (view, props) =>
-      // Work takes the room the two shelves under it leave, and each scrolls on its own.
-      ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
+    render: (view, props) => {
+      if (props.active) keepSelected(props.sessionId);
+      // Work takes the room the two shelves under it leave, each shelf at most its share of
+      // the tab, and each scrolls on its own.
+      const [pinnedCap, workingCap] = shelfCaps(props.height, [pinned.height(), working.height()]);
+      return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
         work.render(view, props),
-        pinned.render(view, props),
-        working.render(view, props)
-      ])
+        pinned.render(view, props, pinnedCap),
+        working.render(view, props, workingCap)
+      ]);
+    }
   });
 
   return {

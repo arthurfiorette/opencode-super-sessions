@@ -499,8 +499,14 @@ export function createApp(options = {}) {
     panels.set(`${panelId}\n${sessionId}`, state);
   };
   const Layout = {
+    // A `select` open shows the tab's pane even in the background (`show_side_tab`).
     OpenPanel: (panelId, given) =>
-      setPanel('open', panelId, given, given?.background === true ? 'listed' : 'visible'),
+      setPanel(
+        'open',
+        panelId,
+        given,
+        given?.background === true && given.mode !== 'select' ? 'listed' : 'visible'
+      ),
     TogglePanel: (panelId, given) =>
       setPanel(
         'toggle',
@@ -766,9 +772,28 @@ export function createApp(options = {}) {
     Memory: (name, initial) => storeValue(memory, name, initial)
   };
 
+  /**
+   * The app's published commands: the window's own under `<plugin>.<id>`, each bound to its
+   * `bind` unless `options.keybinds` names another binding (null for none) for its published id.
+   */
+  const Commands = {
+    Run(id, input) {
+      const spec = live('command').find((item) => `${manifest.id}.${item.spec.id}` === id)?.spec;
+      if (spec === undefined) return false;
+      spec.run(input);
+      return true;
+    },
+    Keybind(id) {
+      if (options.keybinds !== undefined && id in options.keybinds) return options.keybinds[id];
+      const spec = live('command').find((item) => `${manifest.id}.${item.spec.id}` === id)?.spec;
+      return spec?.bind ?? null;
+    }
+  };
+
   let ids = 0;
   const services = {
     App: { Version: '2.6.4', Channel: 'prod', Platform: options.platform ?? 'linux' },
+    Commands,
     Sessions,
     Tabs,
     Layout,

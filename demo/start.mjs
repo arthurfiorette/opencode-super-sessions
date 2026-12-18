@@ -22,7 +22,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { demoSessions, MODEL, RUNNING } from './sessions.mjs';
+import { demoSessions, MODEL, RUNNING, WAITING, WAITING_PROMPT } from './sessions.mjs';
 
 const demo = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(demo);
@@ -373,6 +373,38 @@ function startModel() {
           choices: [{ index: 0, delta, finish_reason: finish }]
         })}\n\n`
       );
+    const asking = JSON.stringify(body.messages ?? []).includes(WAITING_PROMPT);
+    if (asking && body.tools?.some((tool) => tool.function?.name === 'question')) {
+      // The Desktop demo's waiting session: a question the user has not answered.
+      send({
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_demo_question',
+            type: 'function',
+            function: {
+              name: 'question',
+              arguments: JSON.stringify({
+                questions: [
+                  {
+                    question: 'Run it against the shared preview or a new one?',
+                    header: 'Preview',
+                    options: [
+                      { label: 'Shared preview', description: 'Runs now' },
+                      { label: 'New preview', description: 'Deploys first, about five minutes' }
+                    ]
+                  }
+                ]
+              })
+            }
+          }
+        ]
+      });
+      send({}, 'tool_calls');
+      response.end('data: [DONE]\n\n');
+      return;
+    }
     if (!body.tools?.length) {
       send({ role: 'assistant', content: 'Speed up search suggestions' });
       send({}, 'stop');
@@ -439,6 +471,25 @@ async function runDesktop(model) {
       stdio: 'inherit'
     }
   );
+  if (!flags.has('--no-running')) {
+    // Asked once the app starts: asked before, the question was cancelled as its Location shut
+    // down before the app connected.
+    setTimeout(() => {
+      exec(
+        opencode,
+        [
+          'api',
+          '--server',
+          server.url,
+          'POST',
+          `/api/session/${WAITING}/prompt`,
+          '-d',
+          JSON.stringify({ text: WAITING_PROMPT })
+        ],
+        { env }
+      ).catch((error) => console.error(`Could not start the waiting session: ${error.message}`));
+    }, 400);
+  }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => child.kill(signal));
   }
