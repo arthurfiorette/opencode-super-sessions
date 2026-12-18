@@ -228,25 +228,34 @@ test('a collapsed section stays collapsed when the window sets up again on the s
   assert.deepEqual(rows('pinned'), [`${LOCAL}/ses_unread`]);
 });
 
-test('the tab sets the side region to 360 points once per session, and keeps a width the user leaves it at', async () => {
+// A window resize or the app's sidebar toggling changes the region the same way a drag does, and
+// the tab took it for the user's width in every later session.
+test('the tab sets the side region to 360 points once per session, and never over a later width', async () => {
   start();
   show();
   // The app ignores the panel's width and opens the region at what the chat leaves of the row.
   app.panel(SIDE);
   await until(() => app.resized.length === 1, 'the resize');
   assert.deepEqual(app.resized, [360]);
+
+  // The region moves under the tab, by a drag or a wider window: the tab leaves it.
+  app.services.Layout.ResizeSide(620);
   app.panel(SIDE);
   await settle();
-  assert.deepEqual(app.resized, [360]);
-
-  // The user drags the region wider: the tab keeps it, here and in the next session it shows in.
-  app.services.Layout.ResizeSide(420);
-  app.panel(SIDE);
-  await until(() => app.stored('side')?.width === 420, 'the kept width');
   app.route('ses_wait');
+  show();
   app.panel(SIDE);
-  await until(() => app.resized.length === 3, 'the second resize');
-  assert.deepEqual(app.resized, [360, 420, 420]);
+  await until(() => app.resized.length === 3, 'the second session resize');
+  assert.deepEqual(app.resized, [360, 620, 360]);
+
+  // A reload, or another window, remembers the sessions already sized.
+  const stored = app.stored('side');
+  app.dispose();
+  start({ stores: { side: stored } });
+  show();
+  app.panel(SIDE);
+  await settle();
+  assert.deepEqual(app.resized, []);
 });
 
 test('while the tab is hidden a run that ends asks nothing, and the tab reads it once it shows', async () => {
