@@ -1,7 +1,13 @@
+import type { Machines } from '../browser/machines.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
+import type { Pins } from '../pins.js';
 import type { RefsStore } from '../refs-store.js';
+import { createPinnedSection } from './pinned-section.js';
+import type { OpenSession } from './section.js';
+import { createWorkSection } from './work.js';
+import { createWorkingSection } from './working-section.js';
 
 // The Super Sessions side tab: the routed session's work, and under it the window's pins and the
 // sessions that need the user on every machine, in a tab pinned to every session's strip.
@@ -25,20 +31,45 @@ export interface SideControls {
    * Opens a session focused, keeping this tab on screen there when it shows in the routed
    * session.
    */
-  open(target: { server: string; id: string }): void;
+  open: OpenSession;
 }
 
 /** What {@link addSidePanel} needs from the rest of the window. */
 export interface SideDeps {
   readonly refs: RefsStore;
+  /** Every server's browser model, the dialog's own. */
+  readonly machines: Machines;
+  /** The window's pins, which the Pinned section lists. */
+  readonly pins: Pins;
   /** Opens the session browser, as `mod+shift+s` does. */
   readonly browse: () => void;
 }
 
 /** Adds the side tab, and returns what the session header uses. */
-export function addSidePanel(win: Win, _deps: SideDeps): SideControls {
+export function addSidePanel(win: Win, deps: SideDeps): SideControls {
   const { Layout, Sessions, Tabs } = win.services;
   const title = () => win.t('side.title');
+
+  /** Whether the tab is on screen in a session. */
+  const shown = (sessionID: string) => Layout.PanelState(SIDE, sessionID) === 'visible';
+
+  const open: OpenSession = (target) => {
+    const routed = Sessions.Routed();
+    const keep = routed !== null && shown(routed.id);
+    Tabs.Open({ server: target.server, sessionId: target.id, focus: true });
+    // The side region's open state belongs to each session, so a session that never showed it
+    // opens without it.
+    if (keep) Layout.OpenPanel(SIDE, { sessionId: target.id, instance: SIDE, background: true });
+  };
+
+  const work = createWorkSection(win, { refs: deps.refs });
+  const pinned = createPinnedSection(win, { pins: deps.pins, machines: deps.machines, open });
+  const working = createWorkingSection(win, {
+    machines: deps.machines,
+    pins: deps.pins,
+    browse: deps.browse,
+    open
+  });
 
   win.ctx.AddPanel({
     id: SIDE,
@@ -55,14 +86,14 @@ export function addSidePanel(win: Win, _deps: SideDeps): SideControls {
     list: () => [
       { instance: SIDE, title: title(), pinned: true, fallback: true, draggable: false }
     ],
-    render: (_view, props) =>
+    render: (view, props) =>
+      // Work takes the room the two shelves under it leave, and each scrolls on its own.
       ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
-        ui.text(props.sessionId, { size: 12, color: 'text-muted', pad: 12 })
+        work.render(view, props),
+        pinned.render(view, props),
+        working.render(view, props)
       ])
   });
-
-  /** Whether the tab is on screen in a session. */
-  const shown = (sessionID: string) => Layout.PanelState(SIDE, sessionID) === 'visible';
 
   return {
     shown,
@@ -72,13 +103,6 @@ export function addSidePanel(win: Win, _deps: SideDeps): SideControls {
       if (shown(sessionID)) Layout.HidePanel(SIDE, { sessionId: sessionID, instance: SIDE });
       else Layout.OpenPanel(SIDE, { sessionId: sessionID, instance: SIDE });
     },
-    open(target) {
-      const routed = Sessions.Routed();
-      const keep = routed !== null && shown(routed.id);
-      Tabs.Open({ server: target.server, sessionId: target.id, focus: true });
-      // The side region's open state belongs to each session, so a session that never showed
-      // it opens without it.
-      if (keep) Layout.OpenPanel(SIDE, { sessionId: target.id, instance: SIDE, background: true });
-    }
+    open
   };
 }
