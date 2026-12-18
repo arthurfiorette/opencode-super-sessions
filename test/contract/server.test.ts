@@ -386,6 +386,11 @@ test('a plugin metadata write leaves activityTime alone, and a prompt moves it',
   /** Writes the history scan marker through the plugin's queue and returns the session before and after. */
   const scan = async (sessionID: string) => {
     const before = await read(sessionID);
+    // A session created in this millisecond would take the same `time.updated` from the write.
+    await until(
+      () => Date.now(),
+      (now) => now > before.time.updated
+    );
     await queue.update(context.session, sessionID, (refs) =>
       markScanned(refs, Date.now(), undefined)
     );
