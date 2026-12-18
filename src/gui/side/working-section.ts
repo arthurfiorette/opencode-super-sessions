@@ -44,9 +44,11 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
     return built.entries;
   };
 
+  const height = () => shelfHeight(prefs.collapsed('working'), entries().length, true);
+
   return {
-    height: () => shelfHeight(prefs.collapsed('working'), entries().length, true),
-    render(view, props, cap) {
+    height,
+    render(view, props, floor) {
       const list = entries();
       // The first show asks each machine for its sessions; later ones only what changed meanwhile.
       if (props.active) activity.wake();
@@ -60,7 +62,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
         props.sessionId,
         routed,
         Math.floor(Date.now() / 60_000),
-        Math.round(cap ?? -1),
+        Math.round(floor ?? -1),
         view.dark
       ].join(':');
       return view.Memo('side:working', version, () => {
@@ -109,7 +111,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
             : rows.length > 0
               ? rows
               : [shelfNote('side:working:none', win.t('side.working.none'))],
-          cap
+          { floor, natural: height() }
         );
       });
     }

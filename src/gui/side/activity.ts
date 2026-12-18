@@ -1,5 +1,5 @@
 import type { Project, SessionInfo } from '@opencode/client';
-import { sessionNotFound } from '../../host/gui.js';
+import { type ProjectLook, projectLook, sessionNotFound } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import type { Win } from '../kit/window.js';
 import type { Pins, ShownPin } from '../pins.js';
@@ -19,13 +19,6 @@ import {
 // run of it ends or something else changes it. A `session.viewed` event says how far the user
 // looked, which the server's copy takes the same way. Nothing is asked of a server while the tab
 // is not on screen: what changed meanwhile is read once it shows again.
-
-/** A project as a row names it. */
-export interface ProjectLook {
-  readonly name: string;
-  /** Its main checkout; a session in another directory runs in a worktree. */
-  readonly root: string;
-}
 
 /** What the side tab knows of every machine's sessions; see {@link createActivity}. */
 export interface Activity {
@@ -70,14 +63,17 @@ interface MachineState {
   built: { at: string; entries: WorkingEntry[] } | undefined;
 }
 
-/** A project's name as the app shows it: its own, else its folder's. */
+/**
+ * A project as a row draws it: its name, its own or else its folder's, and its avatar. Its root
+ * is the main checkout; a session in another directory runs in a worktree.
+ */
 function lookOf(project: Project): ProjectLook {
-  const folder =
-    project.canonical
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .pop() ?? '';
-  return { name: project.name || folder, root: project.canonical };
+  return projectLook({
+    id: project.id,
+    name: project.name,
+    root: project.canonical,
+    icon: project.icon
+  });
 }
 
 /**

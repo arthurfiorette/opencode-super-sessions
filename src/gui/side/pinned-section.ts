@@ -7,7 +7,7 @@ import type { Pins, ShownPin } from '../pins.js';
 import type { Activity } from './activity.js';
 import type { SidePrefsStore } from './prefs.js';
 import type { OpenSession } from './section.js';
-import { machineTag, type Shelf, shelf, shelfHeight, shelfRow } from './shelf.js';
+import { keyChips, machineTag, type Shelf, shelf, shelfHeight, shelfRow } from './shelf.js';
 
 // The side tab's Pinned section, above Working: the window's pins in pin order, each with the
 // key that opens it and an unpin button. A pinned session lists only here: the Working section
@@ -33,32 +33,35 @@ const SLOTS = 9;
  */
 export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
   const { pins, machines, activity, prefs } = deps;
-  const { Commands, Sessions } = win.services;
+  const { App, Commands, Sessions } = win.services;
+  const mac = App.Platform === 'macos';
 
   /**
    * The key that opens a pin, at the end of its title line: the user's binding of its slot's
-   * command, else the slot's number while the command is unbound. The slots number the same list
-   * `pin.open.N` opens.
+   * command in the old key chips, else the slot's number while the command is unbound. The slots
+   * number the same list `pin.open.N` opens.
    */
-  const hint = (pin: ShownPin, bound: boolean): UiNode | undefined => {
+  const hint = (pin: ShownPin, binding: string | null | undefined): UiNode | undefined => {
     if (pin.slot > SLOTS) return undefined;
-    const command = publishedCommand(win.ctx.id, `pin.open.${pin.slot}`);
-    if (bound) return ui.keybind({ key: 'hint', command });
+    if (binding) return keyChips(binding, mac);
     return ui.text(String(pin.slot), {
       key: 'hint',
       size: 12,
+      lineHeight: 16,
       color: 'text-faint',
       tabular: true,
       noWrap: true
     });
   };
 
+  const height = () =>
+    pins.shown().length === 0
+      ? 0
+      : shelfHeight(prefs.collapsed('pinned'), pins.shown().length, false);
+
   return {
-    height: () =>
-      pins.shown().length === 0
-        ? 0
-        : shelfHeight(prefs.collapsed('pinned'), pins.shown().length, false),
-    render(view, props, cap) {
+    height,
+    render(view, props, floor) {
       const shown = pins.shown();
       if (shown.length === 0) return null;
       const collapsed = prefs.collapsed('pinned');
@@ -79,7 +82,8 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
         props.sessionId,
         routed,
         minute,
-        Math.round(cap ?? -1),
+        Math.round(floor ?? -1),
+        mac,
         view.dark
       ].join(':');
       return view.Memo('side:pinned', version, () => {
@@ -97,7 +101,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
                 machine: machine === undefined ? undefined : machineTag(machine, servers.length),
                 now,
                 open: () => deps.open({ server: pin.server, id: pin.session.id }),
-                hint: hint(pin, binds[index] !== null && binds[index] !== undefined),
+                hint: hint(pin, binds[index]),
                 action: {
                   icon: octicon('pin-slash'),
                   label: win.t('browser.unpin'),
@@ -115,7 +119,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
             toggle: () => prefs.setCollapsed('pinned', !collapsed)
           },
           rows,
-          cap
+          { floor, natural: height() }
         );
       });
     }

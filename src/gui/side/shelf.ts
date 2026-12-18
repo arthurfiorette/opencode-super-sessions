@@ -1,46 +1,52 @@
+import { type ProjectLook, projectLook } from '../../host/gui.js';
+import { projectAvatar } from '../browser/avatar.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
-import type { ProjectLook } from './activity.js';
 import type { Section } from './section.js';
 import { type ShelfEntry, shelfAge } from './working.js';
 
-// What the Pinned and Working sections share: the header and the rows of the app sidebar's
-// Running shelf (`render_section_header` in packages/desktop/apps/desktop/src/shell/navigation/
-// list/section.rs and `render_session_row` in shell/navigation/row.rs at v2.6.4), under a rule
-// across the tab, each section's rows scrolling on their own below its header.
+// What the Pinned and Working sections share, drawn as the old Desktop GUI's shelves
+// (`.ss-working` in side/side.css of plugin 0.14.1): 7 points under a muted rule across the tab,
+// a 24-point header with the label, its count while collapsed and the triangle, then the rows,
+// 54 points each, scrolling on their own once the tab gives the section less than all of them.
 
-/** A section of the side tab under Work, whose height the tab caps. */
+/** A section of the side tab under Work, which grows from a floor the tab sets to its height. */
 export interface Shelf extends Section {
   /** The section's height with every row shown, in points, as of its last render's data. */
   height(): number;
-  /** Draws the section, its rows scrolling past `cap` points. */
-  render(view: View, props: PanelProps, cap?: number): UiNode | null;
+  /**
+   * Draws the section at least `floor` points tall, or all of it when it is shorter, and at
+   * most {@link height}: its rows scroll in what the tab gives it between the two.
+   */
+  render(view: View, props: PanelProps, floor?: number): UiNode | null;
 }
 
-/** The rule's and the header's band, and the space under the rows. */
+/** The rule's band above the header: the rule's point and the space under it. */
+const RULE = 1;
 const RULE_PAD = 6;
-const HEAD = 28;
-const HEAD_GAP = 4;
+/** The header's height, and the space between it and the rows. */
+const HEAD = 24;
+const HEAD_GAP = 8;
+/** A row, the space between rows, and the space under the last one. */
+const ROW = 54;
+const ROW_GAP = 2;
 const BOTTOM = 8;
-/** A two-line row and the gap between rows (`TWO_LINE_H` in shell/navigation/row/design.rs:13). */
-export const ROW = 47;
-const ROW_GAP = 3;
-/** The height of the line a section shows with no rows. */
+/** The line a section shows with no rows, and the space under it. */
 const NOTE = 16;
 
 /** The height of a shelf: its header, then `rows` rows or, with none, `note` lines. */
 export function shelfHeight(collapsed: boolean, rows: number, note: boolean): number {
-  const head = 1 + RULE_PAD + HEAD;
-  if (collapsed) return head + RULE_PAD;
-  if (rows === 0) return head + (note ? HEAD_GAP + NOTE : 0) + BOTTOM;
+  const head = RULE + RULE_PAD + HEAD;
+  if (collapsed) return head;
+  if (rows === 0) return note ? head + HEAD_GAP + NOTE + BOTTOM : head;
   return head + HEAD_GAP + rows * ROW + (rows - 1) * ROW_GAP + BOTTOM;
 }
 
 /**
- * The most each shelf may take of a tab `height` points tall: the tab hands its height out in
- * equal shares among Work and the shelves until a shelf has all it needs, and Work, whose length
- * the tab does not know, always takes a share. So a short shelf shows whole and long ones split
- * what is left, each scrolling its own rows.
+ * The least each shelf keeps of a tab `height` points tall: the tab hands its height out in equal
+ * shares among Work and the shelves until a shelf has all it needs, as the old style sheet's grid
+ * did. Work always claims its share here, so a short shelf shows whole and long ones keep at
+ * least a share each; the tab gives them more where Work's content leaves room.
  */
 export function shelfCaps(height: number, needs: readonly number[]): number[] {
   const caps = needs.map(() => 0);
@@ -60,7 +66,7 @@ export function shelfCaps(height: number, needs: readonly number[]): number[] {
 export interface ShelfHeaderInput {
   readonly key: string;
   readonly label: string;
-  /** The rows, counted in a badge after the label while collapsed. */
+  /** The rows, counted after the label while collapsed. */
   readonly count: number;
   readonly collapsed: boolean;
   readonly toggle: () => void;
@@ -70,15 +76,15 @@ export interface ShelfHeaderInput {
 
 /**
  * A shelf: the rule across the tab, the header, whose press collapses or expands the section,
- * and under it the rows or a note, scrolling past `cap`.
+ * and under it the rows or a note, scrolling when the section is shorter than they are.
  */
 export function shelf(
   view: View,
   header: ShelfHeaderInput,
   body: UiNode[],
-  cap: number | undefined
+  size: { readonly floor: number | undefined; readonly natural: number }
 ): UiNode {
-  const head = ui.row({ key: `${header.key}:head`, w: 'full', gap: 4, align: 'center', px: 8 }, [
+  const head = ui.row({ key: `${header.key}:head`, w: 'full', gap: 6, align: 'center', px: 8 }, [
     ui.row(
       {
         key: `${header.key}:toggle`,
@@ -88,72 +94,76 @@ export function shelf(
         shrink: true,
         minW: 0,
         h: HEAD,
-        pl: 8,
-        pr: 4,
-        gap: 4,
+        px: 8,
+        gap: 6,
         align: 'center',
-        radius: 4,
-        hover: 'surface-hover',
-        hoverTransition: 'instant',
+        radius: 6,
+        // The old header only brightened its text under the pointer.
         hoverGroup: true,
         onPress: view.Handler(header.toggle)
       },
       [
         ui.text(header.label, {
           size: 13,
-          weight: 530,
+          weight: 500,
           lineHeight: 16,
           color: 'text-muted',
-          hoverGroupColor: 'text-base',
+          hoverGroupColor: 'text-chrome',
           truncate: true,
           shrink: true
         }),
         header.collapsed && header.count > 0
-          ? ui.row(
-              {
-                key: `${header.key}:count`,
-                h: 14,
-                minW: 14,
-                px: 4,
-                ml: 2,
-                radius: 7,
-                fill: 'surface-3',
-                center: true
-              },
-              [
-                ui.text(String(header.count), {
-                  size: 10,
-                  weight: 530,
-                  lineHeight: 10,
-                  color: 'text-faint',
-                  tabular: true
-                })
-              ]
-            )
-          : null
+          ? ui.text(String(header.count), {
+              key: `${header.key}:count`,
+              size: 13,
+              weight: 440,
+              lineHeight: 16,
+              color: 'text-faint',
+              tabular: true,
+              noWrap: true
+            })
+          : null,
+        // The triangle points down while open and turns a quarter while collapsed.
+        ui.box(
+          {
+            key: `${header.key}:caret`,
+            w: 14,
+            h: 14,
+            center: true,
+            rotate: header.collapsed ? -90 : 0
+          },
+          [
+            ui.icon('fill-triangle-down', {
+              size: 14,
+              color: 'text-muted',
+              hoverGroupColor: 'text-chrome'
+            })
+          ]
+        )
       ]
     ),
     header.end ?? null
   ]);
   const children: UiNode[] = [head];
   if (!header.collapsed && body.length > 0) {
-    const rows =
-      cap === undefined ? undefined : Math.max(0, cap - (1 + RULE_PAD + HEAD + HEAD_GAP));
     children.push(
       ui.col(
         {
           key: `${header.key}:rows`,
           w: 'full',
+          grow: 1,
+          shrink: true,
+          minH: 0,
           gap: ROW_GAP,
           px: 8,
           pb: BOTTOM,
-          scrollY: true,
-          ...(rows === undefined ? {} : { maxH: rows })
+          scrollY: true
         },
         body
       )
     );
   }
+  const floor = Math.min(size.floor ?? size.natural, size.natural);
   return ui.frame(
     {
       key: header.key,
@@ -161,17 +171,20 @@ export function shelf(
       label: header.label,
       direction: 'col',
       w: 'full',
+      grow: 1,
+      shrink: true,
+      minH: floor,
+      maxH: size.natural,
       gap: HEAD_GAP,
       pt: RULE_PAD,
-      ...(header.collapsed ? { pb: RULE_PAD } : {}),
       border: 'border-weak',
-      borderSides: [1, 0, 0, 0]
+      borderSides: [RULE, 0, 0, 0]
     },
     children
   );
 }
 
-/** The muted line a shelf shows with nothing to list. */
+/** The faint line a shelf shows with nothing to list. */
 export function shelfNote(key: string, text: string): UiNode {
   return ui.text(text, {
     key,
@@ -205,24 +218,47 @@ function inWorktree(root: string, directory: string): boolean {
   return comparable(root) !== comparable(directory);
 }
 
-/** A folder's last part, which names a session's place before its projects are read. */
-function folderName(directory: string): string {
-  return (
-    directory
-      .replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .pop() ?? directory
-  );
+/** The side of the activity mark's dot grid, its dots per side, their size and their pitch. */
+const MARK = 14;
+const MARK_DOTS = 5;
+const MARK_DOT = 1.5;
+const MARK_PITCH = 2.5;
+
+/**
+ * The running mark: the app's dotted activity glyph, which no plugin node draws, as a grid of
+ * dots in the warning yellow that blink out of step, each on its own period, so the grid
+ * shimmers as the glyph's sweep does.
+ */
+function activityMark(): UiNode {
+  const span = (MARK_DOTS - 1) * MARK_PITCH + MARK_DOT;
+  const start = (MARK - span) / 2;
+  const dots: UiNode[] = [];
+  for (let row = 0; row < MARK_DOTS; row++) {
+    for (let col = 0; col < MARK_DOTS; col++) {
+      const step = (row * 3 + col * 7) % 11;
+      dots.push(
+        ui.box({
+          key: `dot:${row}:${col}`,
+          pin: { left: start + col * MARK_PITCH, top: start + row * MARK_PITCH },
+          w: MARK_DOT,
+          h: MARK_DOT,
+          radius: 0.4,
+          fill: 'status-warning',
+          loop: `blink:${(0.9 + step * 0.13).toFixed(2)}:0.2`
+        })
+      );
+    }
+  }
+  return ui.box({ key: 'mark', w: MARK, h: MARK }, dots);
 }
 
 /**
- * The marker at the end of a row's title line, as the app's sidebar draws one: a dot in the
- * warning color while it waits, the spinner while it runs, a dot in the accent color while it is
- * unread, else nothing. The plugin draws its spinner in the warning yellow, as its other surfaces
- * do. The tooltip says which.
+ * The marker before a row's age: a 7-point dot in the warning color while it waits, the activity
+ * mark while it runs, a dot in the accent color while it is unread, else nothing. The tooltip says
+ * which.
  */
 function marker(win: Win, entry: ShelfEntry): UiNode | null {
-  const status = { key: 'status', w: 16, h: 16, center: true, role: 'img' } as const;
+  const status = { key: 'status', h: 16, center: true, role: 'img' } as const;
   const dot = (label: string, fill: Color) =>
     ui.box({ ...status, label, help: label }, [ui.box({ w: 7, h: 7, radius: 3.5, fill })]);
   if (entry.waiting !== undefined) {
@@ -230,53 +266,81 @@ function marker(win: Win, entry: ShelfEntry): UiNode | null {
   }
   if (entry.attention === 'running') {
     const label = win.t('browser.running');
-    // The app's loader takes no color (`loader` in packages/desktop/crates/opencode-plugin-
-    // runtime/src/ui_nodes.rs:117 at v2.6.4), so the arc is a ring's two sides, turning.
-    return ui.box({ ...status, label, help: label }, [
-      ui.frame({
-        key: 'spinner',
-        w: 12,
-        h: 12,
-        radius: 6,
-        border: 'status-warning',
-        borderSides: [1.5, 1.5, 0, 0],
-        loop: 'spin:0.8'
-      })
-    ]);
+    return ui.box({ ...status, label, help: label }, [activityMark()]);
   }
   if (entry.attention === 'unread') return dot(win.t('browser.unread'), 'accent');
   return null;
 }
 
 /**
- * A session as the sidebar's Running shelf draws it, on two lines: the title, the key hint and
- * the state marker; under it the machine of a session on another one, the project, the worktree
- * icon and the age. A press anywhere opens the session; the pin or unpin button shows over the
- * row's end while it is hovered, beside the row's own press.
+ * The old app's `gray` project avatar (`data-variant="gray"` of project-avatar-v2), which a
+ * project without a color or an image wore: the same in both themes, a top-to-bottom shade with a
+ * darker ring and a white letter. No token draws it: the app's neutral tile is `surface-3` with a
+ * `text-base` letter.
+ */
+const GRAY_TILE = {
+  top: '#727272',
+  bottom: '#5f5f5f',
+  ring: '#3e3e3e',
+  letter: '#ffffff'
+} as const;
+
+/** A row's project tile: the app's avatar, or the old gray one for a project with no color. */
+function rowAvatar(look: ProjectLook): UiNode {
+  if (look.color !== undefined || look.image !== undefined) {
+    return projectAvatar('avatar', look, 16);
+  }
+  return ui.row(
+    {
+      key: 'avatar',
+      role: 'img',
+      label: look.name,
+      w: 16,
+      h: 16,
+      center: true,
+      radius: 4,
+      gradient: [GRAY_TILE.top, GRAY_TILE.bottom],
+      angle: 180,
+      border: GRAY_TILE.ring,
+      borderWidth: 0.5,
+      shrink: false
+    },
+    [ui.text(look.initial, { size: 11, weight: 560, lineHeight: 16, color: GRAY_TILE.letter })]
+  );
+}
+
+/** The pin or unpin button's size, and its glyph's. */
+const BUTTON = 20;
+const BUTTON_GLYPH = 16;
+
+/**
+ * A session as the old shelves drew it, on two 16-point lines 6 apart: the project's tile and the
+ * title, then the key hint; under the title the project and the worktree icon, then the marker
+ * and the age. Another machine's session shows the server icon in the inset under the tile. A
+ * press anywhere opens the session; the pin or unpin button shows over the age while the row is
+ * hovered, beside the row's own press.
  */
 export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
   const { entry } = input;
   const title = entry.title || win.t('browser.untitled');
-  const place: UiNode[] = [];
-  const meta = { size: 11, weight: 440, lineHeight: 16, color: 'text-faint' } as const;
-  if (input.machine !== undefined) {
-    place.push(ui.text(input.machine, { ...meta, key: 'machine', noWrap: true, maxW: 112 }));
-    place.push(ui.text('/', { ...meta, key: 'slash', color: 'icon-weaker' }));
-  }
-  place.push(
-    ui.text(input.project?.name ?? folderName(entry.directory), {
-      ...meta,
+  // Before its projects are read a session's folder names it, as the old rows did.
+  const look = input.project ?? projectLook({ id: entry.projectID ?? '', root: entry.directory });
+  const place: UiNode[] = [
+    ui.text(look.name, {
       key: 'project',
+      size: 13,
+      lineHeight: 16,
+      color: 'text-muted',
       truncate: true,
       shrink: true,
       dir: 'auto'
     })
-  );
+  ];
   if (input.project !== undefined && inWorktree(input.project.root, entry.directory)) {
     place.push(
       ui.icon('outline-worktree', {
         key: 'worktree',
-        size: 12,
+        size: 16,
         color: 'icon-weak',
         help: entry.directory
       })
@@ -288,43 +352,67 @@ export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
     hours: (count) => win.t('side.age.hours', { count }),
     days: (count) => win.t('side.age.days', { count })
   });
-  const row = ui.row(
+  const detail: UiNode[] = [];
+  if (input.machine !== undefined) {
+    detail.push(
+      ui.icon('server', {
+        key: 'machine',
+        size: 16,
+        color: 'icon-weak',
+        role: 'img',
+        label: input.machine,
+        help: input.machine,
+        pin: { left: 0, top: 0 }
+      })
+    );
+  }
+  detail.push(
+    ui.row({ key: 'where', grow: 1, shrink: true, minW: 0, gap: 8, align: 'center' }, place),
+    ui.row({ key: 'end', gap: 6, align: 'center' }, [
+      marker(win, entry),
+      ui.text(age, {
+        key: 'age',
+        size: 12,
+        lineHeight: 16,
+        color: 'text-faint',
+        tabular: true,
+        noWrap: true
+      })
+    ])
+  );
+  const row = ui.col(
     {
       key: 'row',
       role: 'button',
       label: title,
       selected: input.current,
       w: 'full',
-      minH: ROW,
-      px: 8,
-      py: 6,
+      h: ROW,
+      pad: 8,
+      gap: 6,
       radius: 6,
-      hover: input.current ? 'surface-press' : 'surface-hover',
+      // The old current row took the pressed overlay, which `surface-selected` is not in light.
+      ...(input.current ? { fill: 'surface-press' } : { hover: 'surface-hover' }),
       hoverTransition: 'instant',
       onPress: view.Handler(input.open)
     },
     [
-      ui.col({ key: 'lines', grow: 1, shrink: true, minW: 0, gap: 3 }, [
-        ui.row({ key: 'line1', w: 'full', h: 16, gap: 6, align: 'center' }, [
-          ui.text(title, {
-            key: 'title',
-            size: 13,
-            weight: 'medium',
-            lineHeight: 16,
-            color: input.current ? 'text-base' : 'text-chrome',
-            truncate: true,
-            grow: 1,
-            shrink: true,
-            dir: 'auto'
-          }),
-          input.hint ?? null,
-          marker(win, entry)
-        ]),
-        ui.row({ key: 'line2', w: 'full', h: 16, gap: 8, align: 'center' }, [
-          ui.row({ key: 'where', grow: 1, shrink: true, minW: 0, gap: 5, align: 'center' }, place),
-          ui.text(age, { ...meta, key: 'age', tabular: true, noWrap: true })
-        ])
-      ])
+      ui.row({ key: 'line1', w: 'full', h: 16, gap: 8, align: 'center' }, [
+        rowAvatar(look),
+        ui.text(title, {
+          key: 'title',
+          size: 13,
+          weight: 500,
+          lineHeight: 16,
+          color: 'text-chrome',
+          truncate: true,
+          grow: 1,
+          shrink: true,
+          dir: 'auto'
+        }),
+        input.hint ?? null
+      ]),
+      ui.row({ key: 'line2', w: 'full', h: 16, gap: 8, pl: 24, align: 'center' }, detail)
     ]
   );
   const action = ui.row(
@@ -336,17 +424,68 @@ export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
       revealOnHover: true
     },
     [
-      ui.iconButton({
-        key: 'action',
-        icon: input.action.icon,
-        size: 'small',
-        label: input.action.label,
-        help: input.action.label,
-        onPress: view.Handler(input.action.run)
-      })
+      // The old 20-point button with a faint glyph; the app's smallest icon button is 24 points.
+      ui.row(
+        {
+          key: 'action',
+          role: 'button',
+          label: input.action.label,
+          help: input.action.label,
+          w: BUTTON,
+          h: BUTTON,
+          center: true,
+          radius: 4,
+          hover: 'surface-hover',
+          press: 'surface-press',
+          hoverTransition: 'instant',
+          onPress: view.Handler(input.action.run)
+        },
+        [ui.icon(input.action.icon, { size: BUTTON_GLYPH, color: 'icon-weak' })]
+      )
     ]
   );
   return ui.box({ key: entry.key, w: 'full', hoverGroup: true }, [row, action]);
+}
+
+/** How the key chips name each modifier, on macOS and elsewhere. */
+const MODIFIERS: Record<'mac' | 'other', Record<string, string>> = {
+  mac: { mod: '⌘', cmd: '⌘', meta: '⌘', super: '⌘', ctrl: '⌃', alt: '⌥', option: '⌥', shift: '⇧' },
+  other: {
+    mod: 'Ctrl',
+    cmd: 'Ctrl',
+    meta: 'Meta',
+    super: 'Super',
+    ctrl: 'Ctrl',
+    alt: 'Alt',
+    option: 'Alt',
+    shift: 'Shift'
+  }
+};
+
+/**
+ * A key binding such as `alt+1` as the old key chips drew it: one 14-point chip per key on the
+ * third layer, in muted text, macOS modifiers as their symbols. The app's `ui.keybind` draws
+ * larger, lighter chips and takes no style.
+ */
+export function keyChips(binding: string, mac: boolean): UiNode {
+  const names = MODIFIERS[mac ? 'mac' : 'other'];
+  // The app answers macOS bindings as their symbols run together (`⌥1`), others as names
+  // joined by `+`.
+  const parts = /^[⌘⌃⌥⇧]+./u.test(binding)
+    ? (binding.match(/[⌘⌃⌥⇧]|[^⌘⌃⌥⇧]+$/gu) ?? [binding])
+    : binding.split('+').filter((part) => part !== '');
+  const keys = parts.map(
+    (part) => names[part.toLowerCase()] ?? part.charAt(0).toUpperCase() + part.slice(1)
+  );
+  return ui.row(
+    { key: 'hint', gap: 2, align: 'center', role: 'img', label: keys.join(' ') },
+    keys.map((name, index) =>
+      ui.row(
+        { key: `key:${index}`, h: 14, minW: 18, px: 4, radius: 2, fill: 'surface-3', center: true },
+        [ui.text(name, { size: 12, lineHeight: 14, color: 'text-muted', noWrap: true })]
+      )
+    )
+  );
 }
 
 /** The machine name a row shows: none while one server is listed, nor for this machine's. */
