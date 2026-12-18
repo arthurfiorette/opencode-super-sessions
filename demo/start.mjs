@@ -429,8 +429,8 @@ async function runDesktop(model) {
       path.join(root, 'dist', 'gui'),
       '--directory',
       directory('storefront'),
-      '--session',
-      RUNNING,
+      // The app opens the first `--session` it is given, so one passed through replaces it.
+      ...(passthrough.includes('--session') ? [] : ['--session', RUNNING]),
       ...passthrough
     ],
     {
