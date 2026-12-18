@@ -3,7 +3,7 @@ import { SuperSessions } from '../rpc.js';
 
 // How the TUI reaches the server plugin's RPC, and how its errors come back. The rejection is
 // `unknown` in the client types; test/fixtures/configured-host.mjs reads real `link` errors
-// through this accessor. Line numbers refer to the OpenCode repository at v2.4.0.
+// through this accessor. Line numbers refer to the OpenCode repository at v2.6.4.
 
 /** The parts of a client {@link pluginRpc} uses: the TUI's, or the SDK host's in tests. */
 export interface RpcHost {
@@ -14,7 +14,7 @@ export interface RpcHost {
 export type SuperSessionsClient = RpcClient<typeof SuperSessions>;
 
 // How long a call waits for a cold Location to load its plugins, and how often it looks. The
-// host's own one-shot commands use the same numbers (packages/cli/src/services/plugin-startup.ts:9).
+// host's own one-shot commands use the same numbers (packages/cli/src/services/plugin-startup.ts:10).
 const LOAD_WAIT = 5000;
 const LOAD_POLL = 25;
 
@@ -27,7 +27,7 @@ const loaded = new WeakMap<RpcHost, Map<string, Promise<void>>>();
  * 2.2.7 the host answers a call on a cold Location with `rpc.unavailable` instead of waiting
  * (packages/server/src/handlers/rpc.ts:8), and a Location starts cold the first time anything
  * asks it, such as the sidebar of a session in another project. A Location lists no plugins until
- * its first activation is done (packages/core/src/plugin.ts:50), so a non-empty list means the
+ * its first activation is done (packages/core/src/plugin.ts:48), so a non-empty list means the
  * server plugin, when installed, has registered its handlers. Without the server plugin the call
  * still fails once the list is in, so the TUI degrades as before.
  */
@@ -105,7 +105,7 @@ export function serverPluginMissing(error: unknown): boolean {
 /**
  * Whether a call failed because the server plugin there has no such method: the host answers
  * `rpc.method_not_found` for a method the registered definition lacks
- * (packages/core/src/rpc.ts:114 at v2.4.2), as an older plugin version on another machine does
+ * (packages/core/src/rpc.ts:114), as an older plugin version on another machine does
  * for a method added since.
  */
 export function rpcMethodMissing(error: unknown): boolean {

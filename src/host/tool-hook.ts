@@ -3,9 +3,9 @@ import type { Plugin } from '@opencode/plugin';
 // The agent's shell tool as the `execute.after` hook reports it. Its input and output are
 // `unknown` in the plugin types, so a change there would pass the typecheck and only stop ref
 // detection. test/contract runs a real agent shell call through this reader. Line numbers refer
-// to the OpenCode repository at v2.4.0.
+// to the OpenCode repository at v2.6.4.
 
-/** Name of the host's shell tool (packages/core/src/tool/plugin/shell.ts:28). */
+/** Name of the host's shell tool (packages/core/src/tool/plugin/shell.ts:35). */
 export const SHELL_TOOL = 'shell';
 
 // `hook` is generic over every tool hook; `execute.after` is the payload with a status.
@@ -17,10 +17,11 @@ type AfterEvent = Extract<
 /**
  * The command and output of a finished agent shell call, or undefined for other tools, failed
  * calls and background commands. The input is `{ command }` (`Input` and `CodeModeInput` in
- * packages/core/src/tool/plugin/shell.ts:63) and the output `{ output, exitCode, shellID? }`
- * (`toolResult`, shell.ts:121). A command still running in the background reports
- * `metadata.status: 'running'` (shell.ts:132) and a notice as its output, whose URLs are not
- * final. The same reader serves Code Mode calls, which fire the hook under the tool's own name.
+ * packages/core/src/tool/plugin/shell.ts:107) and the output `{ output, exitCode, shellID? }`
+ * (`toolResult`, shell.ts:188). A command still running in the background reports
+ * `metadata.status: 'running'` (shell.ts:199) and a notice as its output, whose URLs are not
+ * final. The same reader serves Code Mode calls, which fire the hook under the tool's own name
+ * and are never moved to the background.
  */
 export function shellCall(
   event: AfterEvent
