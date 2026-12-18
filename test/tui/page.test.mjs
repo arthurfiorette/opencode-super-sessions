@@ -4,11 +4,13 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { migrateV1, resolveThemeDocument } from '@opencode/theme/tui';
+import { setRendererCapabilities } from '@opentui/core/testing';
 import { testRender } from '@opentui/solid';
 import { jsx } from '@opentui/solid/jsx-runtime';
 import { createSignal, onCleanup } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import themeSource from '../fixtures/theme-opencode.json';
+import { withBrowserEnv } from './env.mjs';
 
 // The host's defaults, whatever the developer's own cli.json says.
 process.env.OPENCODE_CONFIG_DIR = mkdtempSync(path.join(tmpdir(), 'super-sessions-cli-'));
@@ -775,6 +777,69 @@ test('ctrl+n starts a new session with the search in its prompt, where the host 
   });
 });
 
+/** Opens the browser in a remote session; `copied` records its OSC 52 copies. */
+async function openBrowserOverSsh(terminal, width) {
+  const rendered = await openBrowser(terminal, width);
+  // The test renderer detects a remote session from the developer's shell.
+  setRendererCapabilities(rendered.renderer, { remote: true });
+  const copied = [];
+  rendered.renderer.copyToClipboardOSC52 = (text) => {
+    copied.push(text);
+    return true;
+  };
+  return { rendered, copied };
+}
+
+/** Runs the browser's own binding for `bind`. */
+function press(terminal, bind) {
+  return terminal.layers
+    .filter((layer) => layer.mode === 'super-sessions')
+    .flatMap((layer) => layer.commands)
+    .find((command) => command.bind === bind)
+    .run();
+}
+
+const COPIED_OVER_SSH = {
+  message: 'Copied link. This SSH session has no browser.',
+  variant: 'success'
+};
+
+test('ctrl+g copies the pull request link over SSH without a display', async () => {
+  const terminal = await host();
+  const { rendered, copied } = await openBrowserOverSsh(terminal);
+  await eventually(rendered, (frame) => frame.includes('Mastra build') && frame.includes('#4930'));
+  await rendered.mockInput.typeText('Mastra build');
+  await eventually(rendered, (frame) => !frame.includes('Rspack issue 1'));
+  await withBrowserEnv({}, () => press(terminal, 'ctrl+g'));
+  assert.deepEqual(copied, ['https://github.com/mastra-ai/mastra/pull/4930']);
+  assert.deepEqual(terminal.toasts.at(-1), COPIED_OVER_SSH);
+});
+
+test('enter on a Work row copies its link over SSH without a display', async () => {
+  const terminal = await host();
+  const { rendered, copied } = await openBrowserOverSsh(terminal, 140);
+  await eventually(rendered, (frame) => frame.includes('Rspack issue 1'));
+  // Leaves the session with six issues alone in the list, selected.
+  await rendered.mockInput.typeText('worktrees');
+  await eventually(rendered, (frame) => !frame.includes('Mastra build'));
+  press(terminal, 'right');
+  press(terminal, 'down');
+  await withBrowserEnv({}, () => press(terminal, 'return'));
+  assert.deepEqual(copied, ['https://github.com/mastra-ai/mastra/issues/2']);
+  assert.deepEqual(terminal.toasts.at(-1), COPIED_OVER_SSH);
+});
+
+test('ctrl+g in the Pull requests view copies the pull request link over SSH without a display', async () => {
+  const terminal = await host();
+  const { rendered, copied } = await openBrowserOverSsh(terminal);
+  await eventually(rendered, (frame) => frame.includes('#4930'));
+  press(terminal, 'shift+tab');
+  await eventually(rendered, (frame) => /#4930 .*Migrate build to Rspack/.test(frame));
+  await withBrowserEnv({}, () => press(terminal, 'ctrl+g'));
+  assert.deepEqual(copied, ['https://github.com/mastra-ai/mastra/pull/4930']);
+  assert.deepEqual(terminal.toasts.at(-1), COPIED_OVER_SSH);
+});
+
 // Unlinking asks for no confirmation, so the key must act only on the Work links; on the list `d`
 // is a letter of the search.
 test('d and delete in the Work links unlink the selected ref, and the next ref takes the selection', async () => {
@@ -884,9 +949,9 @@ test('server message hits go under "In messages" and leave the local rows in pla
   );
 });
 
-/** Renders the overlay alone and opens the browser cold. */
-async function openBrowser(terminal) {
-  const rendered = await testRender(() => terminal.overlay.render({}), { width: 100, height: 30 });
+/** Renders the overlay alone and opens the browser cold. A narrow panel has no preview. */
+async function openBrowser(terminal, width = 100) {
+  const rendered = await testRender(() => terminal.overlay.render({}), { width, height: 30 });
   active = rendered;
   terminal.attach(rendered.renderer);
   terminal.dispatch('session.list');

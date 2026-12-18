@@ -76,7 +76,7 @@ The footer shows the common keys, and `ctrl+/` (or `?` while the search is empty
 | `ctrl+d`            | Delete, press twice                                                             |
 | `ctrl+b`            | Fork the whole session, or from before one of your prompts                      |
 | `ctrl+l`            | Link a pull request, issue or any web page by URL, `owner/repo#N` or `#N`       |
-| `ctrl+g`            | Open the session's pull request, issue or link in the web browser               |
+| `ctrl+g`            | Open the session's pull request, issue or link, or copy it over SSH             |
 | `right`             | Move to the preview's Work rows. `enter` opens, `c` copies, `d` unlinks         |
 | `f5`                | Reload the selected row from GitHub or GitLab, skipping the cache               |
 | `ctrl+y`            | Archive every Done session, in the Done view                                    |
@@ -88,7 +88,7 @@ Rename, pin and delete follow your own keybinds for `session.rename`, `session.p
 
 `ctrl+n` starts the new session where `<leader>n` would, in the current project, whatever the browser's scope.
 
-With the mouse, a click selects a row and a double click opens it. A click on a pull request, issue or check opens it in the web browser, and a ctrl+click copies its link. Copying needs a terminal that passes ctrl+click to apps and accepts OSC 52 clipboard writes, such as Ghostty, kitty or WezTerm.
+With the mouse, a click selects a row and a double click opens it. A click on a pull request, issue or check opens it in the web browser, and a ctrl+click copies its link in terminals that pass ctrl+click to apps. Over SSH without a display, a click on a link, `ctrl+g`, and `enter` on a Work row copy the link instead of opening a browser on the remote machine. On Linux and BSD a `BROWSER` helper, such as the one VS Code Remote-SSH sets, is tried instead. Copying needs a terminal (and multiplexer) that accepts OSC 52 clipboard writes, such as Ghostty, kitty or WezTerm.
 
 ### Search
 
