@@ -1,12 +1,6 @@
 import type { SessionRefView } from '../rpc.js';
-import {
-  type Ref,
-  type RefLink,
-  type RefSource,
-  refKey,
-  TRACKED_SOURCES,
-  type WorkLink
-} from './ref.js';
+import { refKey, TRACKED_SOURCES } from './keys.js';
+import type { Ref, RefLink, RefSource, WorkLink } from './ref.js';
 import { cleanTitle, type LinkInfo, recognizeLink, titleWithoutId } from './work-link.js';
 
 /**

@@ -1,64 +1,99 @@
-import { afterEach, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { createClient, createServer, startGui, until } from './harness.mjs';
+import { afterEach, test } from 'node:test';
+import { createApp, LOCAL, rpcUnavailable, settle } from './harness.mjs';
 
-// Cleanup keeps the worktrees of open sessions and removal has no undo, so a session open in a
-// Desktop tab must reach the server as open, like a TUI's.
+// Auto-archive and worktree cleanup skip sessions a client reports as open or pinned, and
+// removal has no undo, so each server must hear of the window's tabs and pins on it, and only
+// of those, each server knowing only its own session ids.
 
-let gui;
-afterEach(() => gui?.dispose());
+const REMOTE = 'remote';
 
-test('the window reports its open session tabs, and again when they change', async () => {
+let app;
+afterEach(() => app?.dispose());
+
+test('each server gets its open tabs and its pins once a burst settles, and again after a change', async () => {
   const reports = [];
-  const client = createClient({
-    'rpc.presence': (input) => {
-      reports.push(input);
-      return {};
+  app = createApp({
+    fakeTimers: true,
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Remote', state: 'ready', isLocal: false }
+    ],
+    sessions: [
+      { id: 'ses_a', directory: '/work/a', title: 'A' },
+      { id: 'ses_b', directory: '/work/b', title: 'B' },
+      { id: 'ses_x', directory: '/srv/x', title: 'X', serverId: REMOTE }
+    ],
+    tabs: ['ses_a'],
+    stores: {
+      pins: {
+        pins: [
+          { server: LOCAL, sessionID: 'ses_b' },
+          { server: REMOTE, sessionID: 'ses_x' },
+          { server: LOCAL, sessionID: 'ses_a' }
+        ]
+      }
+    },
+    http: { 'GET /api/session/:id': () => ({ data: {} }) },
+    rpc: {
+      presence: (input, request) => {
+        reports.push({ server: request.server, ...input });
+      }
     }
+  }).start();
+  /** The latest report each server got. */
+  const latest = () =>
+    Object.fromEntries(reports.map(({ server, open, pinned }) => [server, { open, pinned }]));
+
+  app.openTab('ses_x', REMOTE);
+  app.advance(999);
+  await settle();
+  assert.deepEqual(reports, [], 'nothing before the burst settled');
+
+  app.advance(1);
+  await settle(20);
+  assert.deepEqual(latest(), {
+    [LOCAL]: { open: ['ses_a'], pinned: ['ses_b', 'ses_a'] },
+    [REMOTE]: { open: ['ses_x'], pinned: ['ses_x'] }
   });
-  const server = createServer({ client });
-  const tab = (key, id) => ({ key, session: id && { server, id, key: `${server.id}\n${id}` } });
-  gui = await startGui({ servers: [server], tabs: [tab('a', 'ses_a'), tab('draft')] });
 
-  await until(() => reports.length > 0, 'the first report');
-  assert.deepEqual(reports.at(-1).open, ['ses_a']);
-  assert.deepEqual(reports.at(-1).pinned, []);
-
-  gui.setTabs([tab('a', 'ses_a'), tab('b', 'ses_b')]);
-  await until(() => reports.at(-1).open.length === 2, 'the report after the change');
-  assert.deepEqual(reports.at(-1).open, ['ses_a', 'ses_b']);
-  // One window, one client id, across its reports.
+  reports.length = 0;
+  app.openTab('ses_b');
+  app.services.Store.Value('pins', {}).Set({ pins: [{ server: LOCAL, sessionID: 'ses_a' }] });
+  app.advance(1000);
+  await settle(20);
+  assert.deepEqual(latest(), {
+    [LOCAL]: { open: ['ses_a', 'ses_b'], pinned: ['ses_a'] },
+    [REMOTE]: { open: ['ses_x'], pinned: [] }
+  });
+  // One window, one client id, across its reports and servers.
   assert.equal(new Set(reports.map((report) => report.clientID)).size, 1);
 });
 
-// Auto-archive and cleanup skip pinned sessions only as far as a client reports them, and each
-// server knows only its own session ids.
-test('each server gets the pins on it, in pin order, and again when they change', async () => {
-  const reports = { here: [], there: [] };
-  const serverOf = (id, builtin) =>
-    createServer({
-      id,
-      builtin,
-      client: createClient({
-        'rpc.presence': (input) => {
-          reports[id].push(input);
-          return {};
-        }
-      })
-    });
-  const pin = (server, sessionID) => ({ server, sessionID });
-  gui = await startGui({
-    servers: [serverOf('here', true), serverOf('there', false)],
-    stores: { pins: { pins: [pin('here', 'ses_b'), pin('there', 'ses_x'), pin('here', 'ses_a')] } }
-  });
+test('a server without the server half is not asked again', async () => {
+  const asked = [];
+  app = createApp({
+    fakeTimers: true,
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Remote', state: 'ready', isLocal: false }
+    ],
+    sessions: [{ id: 'ses_a', directory: '/work/a', title: 'A' }],
+    rpc: {
+      presence: (_input, request) => {
+        asked.push(request.server);
+        if (request.server === REMOTE) throw rpcUnavailable();
+      }
+    }
+  }).start();
 
-  await until(() => reports.here.length > 0 && reports.there.length > 0, 'the first reports');
-  assert.deepEqual(reports.here.at(-1).pinned, ['ses_b', 'ses_a']);
-  assert.deepEqual(reports.there.at(-1).pinned, ['ses_x']);
+  app.advance(1000);
+  await settle(20);
+  assert.deepEqual(asked.toSorted(), [LOCAL, REMOTE]);
 
-  gui.ctx.stores.pins.update((draft) => {
-    draft.pins = draft.pins.filter((item) => item.sessionID !== 'ses_b');
-  });
-  await until(() => reports.here.at(-1).pinned.length === 1, 'the report after the unpin');
-  assert.deepEqual(reports.here.at(-1).pinned, ['ses_a']);
+  asked.length = 0;
+  app.openTab('ses_a');
+  app.advance(1000);
+  await settle(20);
+  assert.deepEqual(asked, [LOCAL]);
 });

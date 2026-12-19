@@ -1,26 +1,16 @@
 import type { SessionInfo } from '@opencode/client';
-import type { ServerRef } from '@opencode/plugin/gui';
-import {
-  type Accessor,
-  createEffect,
-  createMemo,
-  getOwner,
-  type Owner,
-  runWithOwner,
-  untrack
-} from 'solid-js';
-import { activityTime, isBusy, isUnread } from '../../host/session-info.js';
-import { waitingFor } from '../browser/list.js';
-import type { Machines } from '../browser/machines.js';
-import type { BrowserModel } from '../browser/model.js';
+import { activityTime, isUnread } from '../../host/session-info.js';
 
-// The sessions the side tab's Working section lists: every connected machine's root sessions that
-// wait on the user, run, or finished unread in the last day. The lists come from the browser
-// models' every-project list, asked once per machine, and the app's synced data keeps them
-// current from session events; nothing here polls.
+// The rules of the side tab's Working section: which sessions need the user, why, and in which
+// order. A session lists when it waits on the user, runs, or finished unread in the last day, on
+// every connected machine; waiting ones first, then running, then unread, each kind newest
+// first. The state these read lives in ./activity.ts.
 
-/** Why a session needs attention, in the order the section lists them. */
-export type Attention = 'waiting' | 'running' | 'unread';
+/** Why a session needs the user, in the order the section lists them. */
+type Attention = 'waiting' | 'running' | 'unread';
+
+/** What a waiting session waits for. */
+export type Waiting = 'permission' | 'question' | undefined;
 
 /** How long a finished, unread session stays listed after its run ended. */
 const UNREAD_FOR = 24 * 3_600_000;
@@ -28,158 +18,155 @@ const UNREAD_FOR = 24 * 3_600_000;
 /** The place of each {@link Attention} in the list. */
 const RANK: Readonly<Record<Attention, number>> = { waiting: 0, running: 1, unread: 2 };
 
-/** A listed session. */
-export interface WorkingEntry {
-  /** `${server id}\n${session id}`, unique across machines. */
+/** The app's live copy of a session, as far as a row reads it. */
+export type LiveFacts = Pick<
+  Session,
+  'title' | 'directory' | 'projectId' | 'parentId' | 'created' | 'updated'
+>;
+
+/** A session as the Working and Pinned rows draw it. */
+export interface ShelfEntry {
+  /** `${server key}\n${session id}`, unique across machines, as a pin's. */
   readonly key: string;
-  readonly server: ServerRef;
-  /** The app's live copy once it synced the session, else the copy the list loaded. */
-  readonly session: SessionInfo;
-  readonly attention: Attention;
-  /** What a waiting session waits for. */
-  readonly waiting: 'permission' | 'question' | undefined;
+  readonly server: string;
+  readonly id: string;
+  /** Its title; undefined when it has none yet. */
+  readonly title: string | undefined;
+  readonly directory: string;
+  readonly projectID: string | undefined;
+  /** Why it needs the user, if it does. */
+  readonly attention: Attention | undefined;
+  readonly waiting: Waiting;
   /** When it last ran or finished, for its age and its place within its kind. */
   readonly at: number;
 }
 
-/** Whether two lists hold the same strings in the same order. */
-export function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((item, index) => item === b[index]);
+/** A listed {@link ShelfEntry}, which always needs the user. */
+export interface WorkingEntry extends ShelfEntry {
+  readonly attention: Attention;
 }
 
 /**
- * One machine's listed sessions. The candidates are the machine's every-project active list and
- * every session seen running or waiting since the window opened, so a session created after that
- * list loaded, or older than its 200 rows, still lists while it runs and once it finished. Each
- * reads the app's live copy when the app synced it, since only those follow `session.viewed`
- * and a run's end (packages/client/src/solid/data.ts:1320-1364 at v2.4.2).
+ * Why a session needs the user: it waits, else it runs, else it finished a run the user has not
+ * looked at since. `since`, when given, leaves out a run that ended before it.
  */
-function machineEntries(model: BrowserModel, now: Accessor<number>) {
-  const server = model.server;
-  // Only grows: a session that ran keeps its place among the candidates once it stops, to list
-  // as unread. The memo below rereads it whenever one of the event-driven lists changes.
-  const seen = new Set<string>();
-  /**
-   * Sessions running or waiting now, as the app's data knows them from events: a running
-   * subagent counts for its root, as the app's sidebar counts it
-   * (packages/app/src/shell/titlebar/inbox-model.ts:171-176 at v2.4.2).
-   */
-  const flagged = createMemo(
-    () => {
-      const sessions = server.data.session;
-      for (const id of sessions.active()) seen.add(sessions.root(id));
-      for (const id of sessions.permission.sessions()) seen.add(id);
-      for (const id of sessions.form.sessions()) seen.add(id);
-      return [...seen];
-    },
-    [],
-    { equals: sameList }
-  );
-  const listed = createMemo(
-    () => new Map((model.everyActive() ?? []).map((session) => [session.id, session]))
-  );
+export function attentionOf(
+  waiting: Waiting,
+  running: boolean,
+  copy: SessionInfo | undefined,
+  since?: number
+): Attention | undefined {
+  if (waiting !== undefined) return 'waiting';
+  if (running) return 'running';
+  if (copy === undefined || !isUnread(copy)) return undefined;
+  return since === undefined || (copy.time.idle ?? 0) >= since ? 'unread' : undefined;
+}
 
-  // The app keeps a session's `time.idle` and `time.viewed` current only once it synced the
-  // session, so a running or waiting one it has not is read once, as the app's sidebar reads
-  // every working one (packages/app/src/shell/titlebar/inbox.tsx:257-263 at v2.4.2).
-  const asked = new Set<string>();
-  createEffect(() => {
-    const sessions = server.data.session;
-    for (const id of flagged()) {
-      if (asked.has(id) || sessions.get(id) !== undefined) continue;
-      asked.add(id);
-      untrack(() => void sessions.sync(id).catch(() => {}));
-    }
-  });
-
-  return createMemo((): WorkingEntry[] => {
-    const sessions = server.data.session;
-    const snapshot = listed();
-    const since = now() - UNREAD_FOR;
-    const entries: WorkingEntry[] = [];
-    for (const id of new Set([...snapshot.keys(), ...flagged()])) {
-      const loaded = sessions.get(id);
-      const session = loaded ?? snapshot.get(id);
-      // Subagents list under their root in the browser and the app's sidebar, never alone.
-      if (session === undefined || session.parentID !== undefined) continue;
-      if (session.time.archived !== undefined) continue;
-      const waiting = waitingFor(sessions, id);
-      // A loaded copy says when its run started; the list's copy may predate the run's end, so
-      // only the live status counts for it.
-      const running = model.isRunning(id) || (loaded !== undefined && isBusy(loaded));
-      const attention: Attention | undefined =
-        waiting !== undefined
-          ? 'waiting'
-          : running
-            ? 'running'
-            : isUnread(session) && (session.time.idle ?? 0) >= since
-              ? 'unread'
-              : undefined;
-      if (attention === undefined) continue;
-      entries.push({
-        key: `${server.id}\n${id}`,
-        server,
-        session,
-        attention,
-        waiting,
-        at: activityTime(session)
-      });
-    }
-    return entries;
-  });
+/** One machine's sessions and what the app and the server say of them. */
+interface MachineFacts {
+  /** The server's key. */
+  readonly server: string;
+  /** Every project's active root sessions as the server listed them, once it did. */
+  readonly listed: readonly SessionInfo[] | undefined;
+  /** Server copies newer than the list's, by session id. */
+  readonly copies: ReadonlyMap<string, SessionInfo>;
+  /** Sessions seen running or waiting since the window opened. */
+  readonly seen: Iterable<string>;
+  /** The app's live copy of a session, if it holds one. */
+  live(id: string): LiveFacts | undefined;
+  /** Whether the session or one of its subagents runs, by the app. */
+  running(id: string): boolean;
+  waiting(id: string): Waiting;
+  /** The time the 24-hour cut counts back from. */
+  readonly now: number;
 }
 
 /**
- * The Working section's sessions on every connected machine: waiting on the user first, then
- * running, then finished and unread in the last day, each kind newest first. `shown` is whether
- * the section is on screen: the first time it shows, each connected machine whose browser model
- * holds no every-project list yet is asked for one, once per window. `now` moves the 24-hour
- * cut. Call it under the section's owner.
+ * One machine's listed sessions, in no order. The candidates are the server's every-project list
+ * and every session seen running or waiting since the window opened, so one created after the
+ * list loaded, or older than its 200 rows, still lists while it runs and once it finished.
+ * Subagents and archived sessions never list.
  */
-export function createWorking(
-  machines: Machines,
-  input: { readonly shown: Accessor<boolean>; readonly now: Accessor<number> }
-) {
-  const owner: Owner | null = getOwner();
-  const warmed = new Set<string>();
-  createEffect(() => {
-    if (!input.shown()) return;
-    for (const model of machines.models()) {
-      if (!model.server.connected || warmed.has(model.server.id)) continue;
-      warmed.add(model.server.id);
-      untrack(() => {
-        if (model.everyActive() === undefined) model.wantEveryActive();
-      });
-    }
-  });
+export function machineEntries(facts: MachineFacts): WorkingEntry[] {
+  const listed = new Map((facts.listed ?? []).map((session) => [session.id, session]));
+  const since = facts.now - UNREAD_FOR;
+  const entries: WorkingEntry[] = [];
+  for (const id of new Set([...listed.keys(), ...facts.seen])) {
+    const copy = facts.copies.get(id) ?? listed.get(id);
+    const live = facts.live(id);
+    if (copy === undefined && live === undefined) continue;
+    // Subagents list under their root in the browser and the app's sidebar, never alone.
+    if ((copy?.parentID ?? live?.parentId) !== undefined) continue;
+    if (copy?.time.archived !== undefined) continue;
+    const waiting = facts.waiting(id);
+    // Only the app's live state says a session runs: a server copy may predate its run's end.
+    const attention = attentionOf(waiting, facts.running(id), copy, since);
+    if (attention === undefined) continue;
+    entries.push({ ...shelfFacts(facts.server, id, copy, live, facts.now), attention, waiting });
+  }
+  return entries;
+}
 
-  // One memo per machine, made on first read under the section's owner.
-  const perMachine = new Map<BrowserModel, Accessor<WorkingEntry[]>>();
-  /** A machine's entries, from its memo. */
-  const entriesOf = (model: BrowserModel) => {
-    let found = perMachine.get(model);
-    if (found === undefined) {
-      found = runWithOwner(owner, () => machineEntries(model, input.now)) as Accessor<
-        WorkingEntry[]
-      >;
-      perMachine.set(model, found);
-    }
-    return found();
+/**
+ * What a row shows of a session besides its state: the server's copy, else the app's live one
+ * until the copy is read.
+ */
+export function shelfFacts(
+  server: string,
+  id: string,
+  copy: SessionInfo | undefined,
+  live: LiveFacts | undefined,
+  now: number
+): Omit<ShelfEntry, 'attention' | 'waiting'> {
+  return {
+    key: `${server}\n${id}`,
+    server,
+    id,
+    title: (live?.title || copy?.title) ?? undefined,
+    directory: copy?.location.directory ?? live?.directory ?? '',
+    projectID: copy?.projectID ?? live?.projectId,
+    at: copy !== undefined ? activityTime(copy) : (live?.updated ?? live?.created ?? now)
   };
+}
 
-  return createMemo((): WorkingEntry[] => {
-    // The same server reached twice, such as the app's own and a loopback connection to its
-    // port, lists each session once: the first machine's, as the browser merges them.
-    const ids = new Set<string>();
-    const entries: WorkingEntry[] = [];
-    for (const model of machines.models()) {
-      if (!model.server.connected) continue;
-      for (const entry of entriesOf(model)) {
-        if (ids.has(entry.session.id)) continue;
-        ids.add(entry.session.id);
-        entries.push(entry);
-      }
+/**
+ * The Working list: every machine's entries in the machines' order, each session once (the same
+ * server reached twice, such as the app's own and a loopback connection to its port, lists it
+ * under the first, as the browser merges them), without the pinned ones, which list under Pinned
+ * only, sorted by kind and then newest first.
+ */
+export function workingList(
+  machines: readonly (readonly WorkingEntry[])[],
+  pinned: ReadonlySet<string>
+): WorkingEntry[] {
+  const ids = new Set<string>();
+  const entries: WorkingEntry[] = [];
+  for (const machine of machines) {
+    for (const entry of machine) {
+      if (ids.has(entry.id)) continue;
+      ids.add(entry.id);
+      if (!pinned.has(entry.key)) entries.push(entry);
     }
-    return entries.sort((a, b) => RANK[a.attention] - RANK[b.attention] || b.at - a.at);
-  });
+  }
+  return entries.sort((a, b) => RANK[a.attention] - RANK[b.attention] || b.at - a.at);
+}
+
+/** The words of a row's age. */
+interface AgeCopy {
+  readonly now: string;
+  minutes(count: number): string;
+  hours(count: number): string;
+  days(count: number): string;
+}
+
+/**
+ * A row's age as the app's sidebar writes it: "now" under a minute, then `5m`, `3h` and `2d`.
+ * The tab redraws its ages by the minute.
+ */
+export function shelfAge(then: number, now: number, copy: AgeCopy): string {
+  const seconds = Math.max(0, Math.floor((now - then) / 1000));
+  if (seconds < 60) return copy.now;
+  if (seconds < 3600) return copy.minutes(Math.floor(seconds / 60));
+  if (seconds < 86_400) return copy.hours(Math.floor(seconds / 3600));
+  return copy.days(Math.floor(seconds / 86_400));
 }

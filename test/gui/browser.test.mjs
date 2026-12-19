@@ -1,21 +1,28 @@
-import { afterEach, jest, test } from 'bun:test';
 import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
 import {
-  createClient,
-  createData,
-  createServer,
+  all,
+  byKey,
+  createApp,
+  describe,
+  failure,
+  find,
+  LOCAL,
+  line,
+  press,
   rpcUnavailable,
-  startGui,
+  settle,
   until
 } from './harness.mjs';
 
-const { sessionRefViewSchema } = await import('../../dist/rpc.js');
+// The session browser dialog in the built window half, against a fake app and its servers: what
+// the list shows, and what the keys and buttons ask of each server and of the app.
 
-// The session browser dialog in the built bundle, against a fake server: what the user sees in
-// the list, and what the keys and buttons ask of the server and the app.
+const { sessionRefViewSchema } = await import('../../dist/rpc.js');
 
 const NOW = Date.now();
 const HOUR = 3_600_000;
+const REMOTE = 'remote';
 const pr = (number) => ({
   provider: 'github',
   host: 'github.com',
@@ -24,7 +31,7 @@ const pr = (number) => ({
   number
 });
 const issue = (number) => ({ ...pr(number), kind: 'issue' });
-const key = (ref) => `${ref.provider}:${ref.host}/${ref.repo}/${ref.kind}/${ref.number}`;
+const refKey = (ref) => `${ref.provider}:${ref.host}/${ref.repo}/${ref.kind}/${ref.number}`;
 const state = (ref, extra = {}) => ({
   status: 'open',
   title: `Title of ${ref.number}`,
@@ -32,1091 +39,771 @@ const state = (ref, extra = {}) => ({
   ...extra
 });
 
-const session = (id, title, time = {}) => ({
+/** A session as the server lists it. */
+const session = (id, title, time = {}, directory = '/work/widgets') => ({
   id,
   title,
   projectID: 'proj',
-  location: { directory: '/work/widgets' },
+  location: { directory },
   time: { created: NOW - 2 * HOUR, updated: NOW - HOUR, ...time }
 });
 
-// Four open pull requests, one a stack's second layer, and an issue: the row shows three pull
-// requests, folds the fourth into `+1`, and lists the issue under them.
-const stackPrs = [pr(4930), pr(4931), pr(4932), pr(4933)];
+// Four open pull requests and an issue; one merged pull request after the user's last message,
+// which is Done; and a session that tracks nothing.
+const stack = [pr(4930), pr(4931), pr(4932), pr(4933)];
 const busy = sessionRefViewSchema.parse({
   links: [
-    ...stackPrs.map((ref, index) => ({ ref, source: 'agent', linkedAt: 10 - index })),
+    ...stack.map((ref, index) => ({ ref, source: 'agent', linkedAt: 10 - index })),
     { ref: issue(77), source: 'prompt', linkedAt: 1 }
   ],
   branchRefs: [],
   states: {
-    ...Object.fromEntries(stackPrs.map((ref) => [key(ref), state(ref)])),
-    [key(pr(4930))]: state(pr(4930), { stack: { number: 9, position: 2, size: 4 } }),
-    [key(issue(77))]: state(issue(77))
+    ...Object.fromEntries(stack.map((ref) => [refKey(ref), state(ref)])),
+    [refKey(issue(77))]: state(issue(77))
   }
 });
-// Its only pull request merged after the user's last message: Done.
 const merged = sessionRefViewSchema.parse({
   links: [{ ref: pr(4800), source: 'agent', linkedAt: 1 }],
   branchRefs: [],
-  states: { [key(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR }) }
+  states: { [refKey(pr(4800))]: state(pr(4800), { status: 'merged', mergedAt: NOW - HOUR }) }
 });
+const plain = sessionRefViewSchema.parse({ links: [], branchRefs: [], states: {} });
+const VIEWS = { ses_busy: busy, ses_merged: merged, ses_plain: plain };
 
-const SESSIONS = [
+const ACTIVE = [
   session('ses_busy', 'Split the build'),
   session('ses_merged', 'Rollup plugin order', { created: NOW - 5 * HOUR }),
   session('ses_plain', 'Read the logs', { created: NOW - 3 * HOUR })
 ];
 const ARCHIVED = [session('ses_old', 'Old spike', { archived: NOW - HOUR })];
-// A session of another project, older than every session of the routed one.
-const OTHER = {
-  ...session('ses_other', 'Other repo work', { created: NOW - 10 * HOUR, updated: NOW - 9 * HOUR }),
-  projectID: 'other',
-  location: { directory: '/work/other' }
-};
-// It tracks nothing: the server answers an empty view.
-const plain = sessionRefViewSchema.parse({ links: [], branchRefs: [], states: {} });
-const VIEWS = { ses_busy: busy, ses_merged: merged, ses_plain: plain };
+// Newer than every local session, so it lists first.
+const WIN = session(
+  'ses_win',
+  'Sign the installer',
+  { updated: NOW - HOUR / 2 },
+  'C:/work/installer'
+);
 
-/** The fixture views of the given sessions, as the `refs` and `refresh` RPCs answer. */
+/** Copies of the fixture views of the given sessions, as `refs` and `refresh` answer. */
 const viewsOf = (ids) =>
-  Object.fromEntries(ids.flatMap((id) => (VIEWS[id] ? [[id, VIEWS[id]]] : [])));
+  structuredClone(Object.fromEntries(ids.flatMap((id) => (VIEWS[id] ? [[id, VIEWS[id]]] : []))));
 
-/** A server with the fixtures and the server plugin, unless `handlers` replace its RPCs. */
-function fixtureServer(handlers = {}, data = {}) {
-  const client = createClient({
-    'session.get': ({ sessionID }) =>
-      [...SESSIONS, ...ARCHIVED, OTHER].find((item) => item.id === sessionID),
-    // The host's project filter; a list without one has every project's sessions.
-    'session.list': ({ archived, project }) => ({
-      data: (archived ? ARCHIVED : [...SESSIONS, OTHER]).filter(
-        (item) => project === undefined || item.projectID === project
-      )
-    }),
-    'session.update': () => undefined,
-    // The preview's page: nothing to draw.
-    'message.list': () => ({ data: [], cursor: {} }),
-    // Nothing waits on the user, who last wrote before the pull request merged.
-    'rpc.done.facts': ({ sessionIDs }) =>
-      Object.fromEntries(
-        sessionIDs.map((id) => [id, { pending: false, lastUserMessageAt: NOW - 2 * HOUR }])
-      ),
-    'rpc.refs': ({ sessionIDs }) => viewsOf(sessionIDs),
-    'rpc.refresh': ({ sessionIDs }) => viewsOf(sessionIDs),
-    'rpc.search': () => [],
-    ...handlers
-  });
-  return createServer({ client, data: createData(data) });
+/**
+ * A server's routes over its sessions: `GET /api/session` filters by `archived` and by a title
+ * search, as the host does.
+ */
+function sessionRoutes(byServer) {
+  const lists = (server) => byServer[server] ?? { active: [], archived: [] };
+  return {
+    'GET /api/session': ({ server, query }) => {
+      const { active, archived } = lists(server);
+      const search = query.search?.toLowerCase();
+      return {
+        data: (query.archived === 'true' ? archived : active).filter(
+          (item) => search === undefined || item.title.toLowerCase().includes(search)
+        )
+      };
+    },
+    'GET /api/session/:id': ({ server, params }) => {
+      const { active, archived } = lists(server);
+      return { data: [...active, ...archived].find((item) => item.id === params.id) };
+    },
+    'PATCH /api/session/:id': () => undefined
+  };
 }
 
-let gui;
-afterEach(() => {
-  jest.useRealTimers();
-  gui?.dispose();
+/** The server plugin's RPC over the fixtures, with `rpc` replacing some methods. */
+const fixtureRpc = (rpc = {}) => ({
+  refs: ({ sessionIDs }) => viewsOf(sessionIDs),
+  refresh: ({ sessionIDs }) => viewsOf(sessionIDs),
+  // Nothing waits on the user, who last wrote before the pull request merged.
+  'done.facts': ({ sessionIDs }) =>
+    Object.fromEntries(
+      sessionIDs.map((id) => [id, { pending: false, lastUserMessageAt: NOW - 2 * HOUR }])
+    ),
+  search: () => [],
+  'activity.keep': () => undefined,
+  'archive.exclude': () => undefined,
+  ...rpc
 });
 
-/** Starts the GUI with `ses_busy` routed, opens the browser and waits for its first row. */
-async function openBrowser(handlers, data) {
-  const server = fixtureServer(handlers, data);
-  gui = await startGui({
-    session: { server, id: 'ses_busy', key: `${server.id}\nses_busy`, directory: '/work/widgets' },
-    servers: [server]
-  });
-  await gui.command('browse').run();
-  await until(() => row('ses_busy'), 'the first row');
-  return server.client;
+let app;
+afterEach(() => app?.dispose());
+
+/** Starts the window with `ses_busy` routed on the app's own server. */
+function start({ rpc, options, ...given } = {}) {
+  app = createApp({
+    sessions: ACTIVE.map((item) => ({
+      id: item.id,
+      directory: item.location.directory,
+      title: item.title
+    })),
+    routed: 'ses_busy',
+    http: sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+    rpc: fixtureRpc(rpc),
+    options,
+    ...given
+  }).start();
+  return app;
 }
 
-const row = (id) => document.querySelector(`[data-session="${id}"]`);
+/** What the open dialog draws now. A render also starts the work it calls for. */
+const dialog = () => app.dialog()?.node;
+/** The session rows the list draws, by id, in order. */
 const listed = () =>
-  [...document.querySelectorAll('[role="listbox"] [data-session]')].map(
-    (node) => node.dataset.session
+  all(dialog(), (node) => node.props.key?.startsWith('s:') && node.kind === 'option').map((node) =>
+    node.props.key.split('\n').at(-1)
   );
-const tab = (view) => document.querySelector(`[data-view="${view}"]`);
-const count = (view) => tab(view).querySelector('.ss-tab-count').textContent;
-const search = () => document.querySelector('[role="dialog"] input');
-const press = (init) =>
-  search().dispatchEvent(
-    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
-  );
+/** A session's row. */
+const row = (id) =>
+  find(dialog(), (node) => node.props.role === 'button' && node.props.key?.endsWith(`\n${id}`));
+/** The count on a view's tab. */
+const count = (view) => byKey(byKey(dialog(), `tab:${view}`), 'count').value;
+/** The browser's search field's editor. */
+const search = () => byKey(dialog(), 'search-field').props.editor;
+/** A key the search field hands to the browser, by its name in the field's `keys`. */
+const key = (name) => search().KeyPressed.Fire(name);
+/** The title of the group a row is listed under: the nearest header before it. */
+const groupOf = (id) => {
+  const items = byKey(dialog(), 'list').children;
+  const at = items.findIndex((node) => node.props.key?.endsWith(`\n${id}`));
+  return items
+    .slice(0, at)
+    .findLast((node) => node.props.key?.startsWith('h:'))
+    ?.props.key.split(':')
+    .slice(2)
+    .join(':');
+};
+/** The requests that changed a session or stamped it, in order. */
+const writes = () =>
+  app.requests
+    .filter(
+      (request) =>
+        request.method === 'PATCH' ||
+        ['activity.keep', 'archive.exclude', 'done.set'].includes(request.method)
+    )
+    .map((request) =>
+      request.kind === 'rpc'
+        ? [request.server, request.method, request.input]
+        : [request.server, request.method, request.path, request.body]
+    );
 
-// OpenCode Desktop 2.4 binds the same keys to "Archive session", and its keymap runs first in the
-// capture phase on the document root. A user pressing the browser's keys archived the session on
-// screen instead, once per press.
-test('the browser keys open one browser and never reach the app command under them', async () => {
-  const server = fixtureServer();
-  gui = await startGui({
-    session: { server, id: 'ses_busy', key: `${server.id}\nses_busy`, directory: '/work/widgets' },
-    servers: [server]
+/** Opens the browser and waits until the list shows `ids` and the Done count is in. */
+async function openBrowser(ids = ['ses_busy', 'ses_plain']) {
+  app.run('browse');
+  await until(() => listed().join() === ids.join(), `the rows ${ids}`).catch((error) => {
+    throw new Error(`${error.message}; the list shows ${listed()}:\n${describe(dialog())}`);
   });
-  const app = [];
-  const archive = (event) => app.push(event.key);
-  document.documentElement.addEventListener('keydown', archive, { capture: true });
-  try {
-    const keys = { key: 's', metaKey: true, shiftKey: true, bubbles: true, cancelable: true };
-    document.body.dispatchEvent(new KeyboardEvent('keydown', keys));
-    await until(() => row('ses_busy'), 'the first row');
-    // Pressed again over the open browser, from its search field.
-    search().dispatchEvent(new KeyboardEvent('keydown', keys));
-    assert.deepEqual(app, []);
-    assert.equal(document.querySelectorAll('[role="dialog"]').length, 1);
-    assert.equal(gui.dialogs.length, 1);
-    assert.equal(server.client.calls.filter((call) => call.name === 'session.update').length, 0);
-  } finally {
-    document.documentElement.removeEventListener('keydown', archive, { capture: true });
-  }
-});
+}
 
 test('sessions sort into the views by their refs, and tab moves between the views', async () => {
-  const client = await openBrowser();
+  start();
+  await openBrowser();
 
   // The merged session waits in Done, not in Active; the archived one in Archived. Every
   // tracked pull request counts in Pull requests, the merged one too.
   await until(() => count('done') === '1', 'the Done count');
   assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
-  // A session without refs is its title line alone, with no empty block under it.
-  assert.ok(row('ses_busy').querySelector('.ss-row-lines .ss-ref'));
-  assert.equal(row('ses_plain').querySelector('.ss-row-lines'), null);
   assert.deepEqual(['active', 'done', 'archived', 'pulls'].map(count), ['2', '1', '1', '5']);
-  // Done came from the server's facts in one call: asking the host per session booted every
-  // evicted Location on the way, for up to 1.4 s each.
-  assert.deepEqual(
-    client.calls.filter((call) => call.name === 'rpc.done.facts').map((call) => call.input),
-    [{ sessionIDs: ['ses_merged'] }]
-  );
-  assert.deepEqual(gui.ctx.servers.get('sidecar').data.synced, []);
-  assert.equal(
-    client.calls.some((call) => call.name === 'message.list' && call.input.type === 'user'),
-    false
-  );
-  tab('done').click();
-  await until(() => listed().join() === 'ses_merged', 'the Done view');
-  press({ key: 'Tab' });
-  await until(() => listed().join() === 'ses_old', 'the Archived view');
 
-  // The routed session's own Location answers for its project, for the list and the preview.
-  const locations = client.calls
-    .filter((call) => call.name === 'rpc.refs')
-    .map((call) => call.options.location);
-  assert.ok(locations.length > 0);
-  for (const location of locations) {
-    assert.deepEqual(location, { directory: '/work/widgets' });
-  }
+  key('Tab');
+  await until(() => listed().join() === 'ses_merged', 'the Done view');
+  key('Tab');
+  await until(() => listed().join() === 'ses_old', 'the Archived view');
+  key('Shift+Tab');
+  await until(() => listed().join() === 'ses_merged', 'Done again');
+});
+
+test('archiving keeps the date on the row server and closes its tab, restoring keeps auto-archive off it', async () => {
+  start({ tabs: ['ses_plain'] });
+  await openBrowser();
+
+  key('ArrowDown');
+  await until(() => row('ses_plain').props.selected, 'the selection');
+  key('alt+s');
+  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
+  // The server stamps the session's activity before the archive moves `time.updated`.
+  assert.deepEqual(writes(), [
+    [LOCAL, 'activity.keep', { sessionIDs: ['ses_plain'] }],
+    [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]
+  ]);
+  assert.deepEqual(app.closed, [`tab-${LOCAL}-ses_plain`]);
+
+  app.requests.length = 0;
+  key('Tab');
+  key('Tab');
+  // The session archived last tops Archived.
+  await until(() => listed().join() === 'ses_plain,ses_old', 'the Archived view');
+  key('alt+s');
+  await until(() => !listed().includes('ses_plain'), 'the restored row to leave');
+  await until(() => writes().length === 3, 'the exclusion');
+  assert.deepEqual(writes(), [
+    [LOCAL, 'activity.keep', { sessionIDs: ['ses_plain'] }],
+    [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: false }],
+    [LOCAL, 'archive.exclude', { sessionIDs: ['ses_plain'] }]
+  ]);
+});
+
+test('with closeTabOnArchive off, an archive keeps the tab', async () => {
+  start({ tabs: ['ses_plain'], options: { closeTabOnArchive: false } });
+  await openBrowser();
+
+  press(byKey(row('ses_plain'), `s:${LOCAL}\nses_plain:archive`));
+  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
+  assert.deepEqual(writes().at(-1), [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]);
+  assert.deepEqual(app.closed, []);
 });
 
 // Marking a session Done dated its row from the mark, so it read "just now" in Done.
 test('marking a session Done keeps the date its row showed in Active', async () => {
   let marked = false;
-  // After the mark the server answers the user's Done, marked now. Copies, since the browser's
-  // store merges a newer view into the object it holds, which would mark the shared fixture.
-  const views = (ids) =>
-    structuredClone({
-      ...viewsOf(ids),
-      ...(marked && ids.includes('ses_plain')
-        ? { ses_plain: { ...plain, done: true, doneAt: Date.now() } }
-        : {})
-    });
-  await openBrowser({
-    'rpc.done.set': () => {
-      marked = true;
-      return {};
-    },
-    'rpc.refs': ({ sessionIDs }) => views(sessionIDs),
-    'rpc.refresh': ({ sessionIDs }) => views(sessionIDs)
+  const views = (ids) => ({
+    ...viewsOf(ids),
+    ...(marked && ids.includes('ses_plain')
+      ? { ses_plain: { ...plain, done: true, doneAt: Date.now() } }
+      : {})
   });
-  const age = () => row('ses_plain').querySelector('.ss-row-meta').textContent;
-  press({ key: 'ArrowDown' });
-  await until(() => row('ses_plain')?.getAttribute('aria-selected') === 'true', 'the selection');
+  start({
+    rpc: {
+      'done.set': () => {
+        marked = true;
+      },
+      refs: ({ sessionIDs }) => views(sessionIDs),
+      refresh: ({ sessionIDs }) => views(sessionIDs)
+    }
+  });
+  await openBrowser();
+  await until(() => count('done') === '1', 'the Done count');
+  const age = () => line(byKey(row('ses_plain'), 'age'));
   const before = age();
   assert.equal(before, '1h ago');
 
-  press({ key: 'œ', code: 'KeyQ', altKey: true });
+  key('ArrowDown');
+  key('alt+q');
   await until(() => count('done') === '2', 'the Done mark');
-  tab('done').click();
+  assert.deepEqual(writes(), [[LOCAL, 'done.set', { sessionID: 'ses_plain', done: true }]]);
+  key('Tab');
   await until(() => listed().includes('ses_plain'), 'the Done view');
   assert.equal(age(), before);
 });
 
-// A machine running an older plugin has no `done.facts`, and its merged sessions stayed in
-// Active, asked about again on every reclassify.
-test('a server whose plugin lacks done.facts still sorts a merged session into Done', async () => {
-  const client = await openBrowser({
-    'rpc.done.facts': () =>
-      Promise.reject(
-        Object.assign(new Error('Unknown RPC method'), { type: 'rpc.method_not_found' })
-      ),
-    'message.list': ({ type }) => ({
-      data:
-        type === 'user'
-          ? [{ id: 'msg_user', type: 'user', time: { created: NOW - 2 * HOUR } }]
-          : [],
-      cursor: {}
-    })
-  });
-  await until(() => count('done') === '1', 'the Done count');
-  const userReads = () =>
-    client.calls.filter((call) => call.name === 'message.list' && call.input.type === 'user')
-      .length;
-  assert.equal(userReads(), 1);
-  // A metadata event looks the session up again, without the RPC this server lacks.
-  gui.ctx.servers.get('sidecar').data.emit({
-    type: 'session.metadata.updated',
-    data: { sessionID: 'ses_merged' }
-  });
-  await until(() => userReads() === 2, 'the second lookup');
-  await until(() => count('done') === '1', 'Done after the lookup');
-  assert.equal(client.calls.filter((call) => call.name === 'rpc.done.facts').length, 1);
-});
-
-/** Closes the open browser with its `esc` button. */
-const closeBrowser = () => document.querySelector('[role="dialog"] .ss-esc').click();
-/** The model's loads of the routed project; the rail lists every project on its own. */
-const listLoads = (client) =>
-  client.calls.filter((call) => call.name === 'session.list' && call.input.project === 'proj')
-    .length;
-
-// Each open loaded the lists afresh, so cmd+shift+s showed a spinner for 0.65 s to 2 s.
 test('a reopen draws the cached rows at once, before asking the server again', async () => {
-  const client = await openBrowser();
+  start();
+  await openBrowser();
   await until(() => count('done') === '1', 'the first open to settle');
-  closeBrowser();
-  const loads = listLoads(client);
+  press(byKey(dialog(), 'close'));
+  assert.equal(app.dialog(), undefined);
+  await settle();
+  const asked = app.requests.length;
 
-  await gui.command('browse').run();
-  // Synchronously, in the render the command started: no list load came before the rows.
+  app.run('browse');
+  // In the render the command started: no request came before the rows and their refs.
   assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
-  assert.ok(row('ses_busy').querySelector('.ss-ref'));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(listLoads(client), loads);
-});
-
-// The window's `t` answers undefined for a key no catalog has, so a header named by its date
-// string came out empty and the older days ran together under Today.
-test('every day group has a header: Today, Yesterday, the weekday, then the date', async () => {
-  /** Local noon `days` days back, well inside its day. */
-  const noon = (days) => {
-    const date = new Date(NOW);
-    date.setDate(date.getDate() - days);
-    date.setHours(12, 0, 0, 0);
-    return date.getTime();
-  };
-  const days = [0, 1, 3, 40];
-  const dated = days.map((back) =>
-    session(`ses_day${back}`, `Back ${back}`, { created: noon(back), updated: noon(back) })
-  );
-  const server = fixtureServer({
-    'session.get': ({ sessionID }) => dated.find((item) => item.id === sessionID),
-    'session.list': ({ archived }) => ({ data: archived ? [] : dated })
-  });
-  gui = await startGui({
-    session: { server, id: 'ses_day0', key: `${server.id}\nses_day0`, directory: '/work/widgets' },
-    servers: [server]
-  });
-  await gui.command('browse').run();
-  await until(() => listed().length === days.length, 'every row');
-
-  const headers = [...document.querySelectorAll('[role="listbox"] .ss-group')].map(
-    (group) => group.querySelector('.ss-group-title')?.textContent ?? ''
-  );
-  assert.equal(headers.length, days.length);
-  assert.deepEqual(headers.slice(0, 2), ['Today', 'Yesterday']);
-  assert.match(headers[2], /^(Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day$/);
-  assert.match(headers[3], /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
-});
-
-// Every other test lists a handful of rows, all inside the first window.
-test('a long list draws its first rows at open and every session once scrolled toward', async () => {
-  // happy-dom's IntersectionObserver never reports, so this one reports when the test says the
-  // spacer under the mounted rows came near the visible list.
-  const observers = [];
-  const original = globalThis.IntersectionObserver;
-  globalThis.IntersectionObserver = class {
-    constructor(callback) {
-      this.callback = callback;
-      this.targets = [];
-      observers.push(this);
-    }
-    observe(target) {
-      this.targets.push(target);
-    }
-    disconnect() {
-      this.targets = [];
-    }
-  };
-  try {
-    const many = Array.from({ length: 100 }, (_, index) =>
-      session(`ses_${String(index).padStart(3, '0')}`, `Session ${index}`, {
-        created: NOW - (index + 2) * HOUR,
-        updated: NOW - (index + 2) * HOUR
-      })
-    );
-    const server = fixtureServer({
-      'session.get': ({ sessionID }) => many.find((item) => item.id === sessionID),
-      'session.list': ({ archived }) => ({ data: archived ? [] : many })
-    });
-    gui = await startGui({
-      session: { server, id: 'ses_000', key: `${server.id}\nses_000`, directory: '/work/widgets' },
-      servers: [server]
-    });
-    await gui.command('browse').run();
-    await until(() => row('ses_000'), 'the first row');
-    const first = listed().length;
-    assert.ok(first > 0 && first < many.length, `${first} rows at open`);
-    assert.equal(count('active'), String(many.length));
-
-    // The keys reach a row below the mounted ones.
-    for (let index = 0; index < first + 2; index++) press({ key: 'ArrowDown' });
-    const below = many[first + 2].id;
-    await until(() => row(below)?.getAttribute('aria-selected') === 'true', 'the selection');
-
-    const near = () => observers.find((observer) => observer.targets.length > 0);
-    await until(near, 'the spacer to be watched');
-    near().callback([{ isIntersecting: true, target: near().targets[0] }]);
-    await until(() => listed().length === many.length, 'every session');
-    assert.deepEqual(
-      listed(),
-      many.map((item) => item.id)
-    );
-  } finally {
-    globalThis.IntersectionObserver = original;
-  }
-});
-
-test('a cold open draws the titles before the refs answer', async () => {
-  let listsAsked = () => {};
-  const asked = new Promise((resolve) => {
-    listsAsked = resolve;
-  });
-  let answerLists = () => {};
-  const lists = new Promise((resolve) => {
-    answerLists = resolve;
-  });
-  let answer = () => {};
-  const refs = new Promise((resolve) => {
-    answer = resolve;
-  });
-  const server = fixtureServer({
-    'session.list': (input) => {
-      if (input.project === undefined) return { data: [...SESSIONS, OTHER] };
-      listsAsked();
-      return lists.then(() => ({ data: input.archived ? ARCHIVED : SESSIONS }));
-    },
-    'rpc.refs': ({ sessionIDs }) => refs.then(() => viewsOf(sessionIDs))
-  });
-  gui = await startGui({
-    session: { server, id: 'ses_busy', key: `${server.id}\nses_busy`, directory: '/work/widgets' },
-    servers: [server]
-  });
-  await gui.command('browse').run();
-  await asked;
-  answerLists();
-  // One timer turn: the rows are on screen without waiting for the refs or for a hold timer.
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(listed(), ['ses_busy', 'ses_merged', 'ses_plain']);
-  assert.equal(row('ses_busy').querySelector('.ss-ref'), null);
-  answer();
-  await until(() => row('ses_busy').querySelector('.ss-ref'), 'the ref lines');
-  await until(() => count('done') === '1', 'the merged session to move to Done');
-});
-
-// A forge refresh can take seconds, and the app runs four requests per server at once: one left
-// running after the dialog closed held a slot every other read of the window waited for.
-test('closing the browser aborts its forge refreshes', async () => {
-  // The rows' refresh; the routed session's own, for its header and pill, outlives the browser.
-  let signal;
-  await openBrowser({
-    'rpc.refresh': ({ sessionIDs }, options) => {
-      if (sessionIDs.includes('ses_plain')) signal = options.signal;
-      return new Promise(() => {});
-    }
-  });
-  await until(() => signal, 'the rows to be refreshed');
-  assert.equal(signal.aborted, false);
-  closeBrowser();
-  assert.equal(signal.aborted, true);
+  assert.ok(line(row('ses_busy')).includes('#4930'));
+  assert.equal(app.requests.length, asked);
 });
 
 test('search narrows the list and adds message hits under In messages', async () => {
-  await openBrowser({
-    'rpc.search': ({ query }) =>
-      query === 'logs' ? [{ sessionID: 'ses_merged', match: 'body', score: 1 }] : []
+  start({
+    rpc: {
+      search: ({ query }) =>
+        query === 'logs' ? [{ sessionID: 'ses_merged', match: 'body', score: 1 }] : []
+    }
   });
+  await openBrowser();
 
-  const input = search();
-  input.value = 'logs';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-
+  search().SetText('logs');
   await until(() => listed().join() === 'ses_plain,ses_merged', 'the search results');
   assert.equal(groupOf('ses_merged'), 'In messages');
   assert.notEqual(groupOf('ses_plain'), 'In messages');
 });
 
-/** The title of the group a row is listed under: the nearest header before it. */
-function groupOf(id) {
-  let node = row(id)?.previousElementSibling;
-  while (node && !node.classList.contains('ss-group-title')) node = node.previousElementSibling;
-  return node?.textContent;
-}
-
-test('the keys archive the selected session and open one in a focused tab', async () => {
-  // A server plugin from before `activity.keep`: the archive goes ahead without the stamp.
-  const client = await openBrowser({
-    'rpc.activity.keep': () =>
-      Promise.reject(
-        Object.assign(new Error('Unknown RPC method'), { type: 'rpc.method_not_found' })
-      )
-  });
-
-  press({ key: 'ArrowDown' });
-  await until(() => row('ses_plain')?.getAttribute('aria-selected') === 'true', 'the selection');
-  // alt+s types `ß` on macOS, so the browser matches the key by its code.
-  press({ key: 'ß', code: 'KeyS', altKey: true });
-  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
-  assert.deepEqual(
-    client.calls.filter((call) => call.name === 'session.update').map((call) => call.input),
-    [{ sessionID: 'ses_plain', archived: true }]
-  );
-
-  press({ key: 'ArrowUp' });
-  await until(() => row('ses_busy')?.getAttribute('aria-selected') === 'true', 'the selection');
-  // mod+enter opens in the background and keeps the browser open for the next one.
-  press({ key: 'Enter', ctrlKey: true });
-  assert.deepEqual(gui.tabs, [{ server: 'sidecar', id: 'ses_busy', focus: false }]);
-  assert.ok(document.querySelector('[role="dialog"]'));
-  press({ key: 'Enter' });
-  assert.deepEqual(gui.tabs.at(-1), { server: 'sidecar', id: 'ses_busy', focus: true });
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-});
-
-test('alt+f pins the selected session into Pinned at the top of Active, and again unpins it', async () => {
+// A reopen drew the last showing's search results first, and the selection stayed on their top
+// row once the full list came, below the first row.
+test('a reopen after a search lists and selects from the top of the full list', async () => {
+  start();
   await openBrowser();
-  press({ key: 'ArrowDown' });
-  await until(() => row('ses_plain')?.getAttribute('aria-selected') === 'true', 'the selection');
-  const day = groupOf('ses_plain');
+  search().SetText('logs');
+  await until(() => listed().join() === 'ses_plain', 'the search results');
+  press(byKey(dialog(), 'close'));
 
-  // alt+f types `ƒ` on macOS, so the browser matches the key by its code.
-  press({ key: 'ƒ', code: 'KeyF', altKey: true });
-  await until(() => groupOf('ses_plain') === 'Pinned', 'the Pinned group');
-  assert.deepEqual(listed(), ['ses_plain', 'ses_busy']);
-  assert.equal(groupOf('ses_busy'), day);
-  assert.equal(document.querySelectorAll('[data-session="ses_plain"]').length, 1);
-  assert.ok(row('ses_plain').querySelector('[data-marker="pinned"]'));
-  assert.equal(row('ses_busy').querySelector('[data-marker="pinned"]'), null);
-
-  press({ key: 'ƒ', code: 'KeyF', altKey: true });
-  await until(() => groupOf('ses_plain') === day, 'the day group again');
+  app.run('browse');
   assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
-  assert.equal(document.querySelector('[data-marker="pinned"]'), null);
+  await settle();
+  assert.ok(row('ses_busy').props.selected);
+  assert.ok(!row('ses_plain').props.selected);
 });
 
-/** Moves the pointer onto an element, as the window reports it: pointerenter does not bubble. */
-const enter = (element) => element.dispatchEvent(new PointerEvent('pointerenter'));
-/** Moves the pointer off an element. */
-const leave = (element) => element.dispatchEvent(new PointerEvent('pointerleave'));
-/** The first pull request line of a row. */
-const prLine = (id) => row(id).querySelector('.ss-ref');
-
-test('a click on a row opens its session, on its pull request line too until the pointer rested there', async () => {
-  await openBrowser();
-  await until(() => prLine('ses_busy'), 'the ref lines');
-
-  prLine('ses_busy').click();
-  assert.deepEqual(gui.tabs, [{ server: 'sidecar', id: 'ses_busy', focus: true }]);
-  assert.deepEqual(gui.linked, []);
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-
-  await gui.command('browse').run();
-  const line = prLine('ses_busy');
-  jest.useFakeTimers();
-  enter(line);
-  jest.advanceTimersByTime(399);
-  line.click();
-  assert.equal(gui.tabs.length, 2);
-  assert.deepEqual(gui.linked, []);
-
-  await gui.command('browse').run();
-  const rested = prLine('ses_busy');
-  enter(rested);
-  jest.advanceTimersByTime(400);
-  rested.click();
-  assert.deepEqual(
-    gui.linked.map((link) => link.href),
-    ['https://github.com/acme/widgets/pull/4930']
-  );
-  assert.equal(gui.tabs.length, 2);
-  assert.ok(document.querySelector('[role="dialog"]'));
-});
-
-test('resting the pointer on a row selects and previews it, passing over one does not', async () => {
-  const client = await openBrowser();
-  const title = () => document.querySelector('.ss-preview-title')?.textContent;
-  const previewed = () =>
-    client.calls.filter((call) => call.name === 'message.list').map((call) => call.input.sessionID);
-  await until(() => previewed().includes('ses_busy'), 'the first preview');
-  jest.useFakeTimers();
-
-  enter(row('ses_plain'));
-  jest.advanceTimersByTime(200);
-  leave(row('ses_plain'));
-  jest.advanceTimersByTime(1000);
-  enter(row('ses_plain'));
-  jest.advanceTimersByTime(299);
-  assert.equal(title(), 'Split the build');
-  assert.equal(row('ses_plain').getAttribute('aria-selected'), 'false');
-
-  jest.advanceTimersByTime(1);
-  assert.equal(row('ses_plain').getAttribute('aria-selected'), 'true');
-  assert.equal(title(), 'Read the logs');
-  // The messages load once the selection settled, as after a key.
-  jest.advanceTimersByTime(150);
-  jest.useRealTimers();
-  await until(() => previewed().includes('ses_plain'), 'the preview of the rested row');
-});
-
-test('restoring a session also keeps auto-archive from taking it again', async () => {
-  const client = await openBrowser({
-    'rpc.archive.exclude': () => ({}),
-    'rpc.activity.keep': () => ({})
-  });
-
-  tab('archived').click();
-  await until(() => row('ses_old')?.getAttribute('aria-selected') === 'true', 'the Archived view');
-  press({ key: 'å', code: 'KeyS', altKey: true });
-
-  await until(() => !listed().includes('ses_old'), 'the restored row to leave');
-  // The server stamps the session's activity time before the restore moves `time.updated`.
-  assert.deepEqual(
-    client.calls
-      .filter((call) => call.name === 'session.update' || call.name === 'rpc.activity.keep')
-      .map((call) => [call.name, call.input]),
-    [
-      ['rpc.activity.keep', { sessionIDs: ['ses_old'] }],
-      ['session.update', { sessionID: 'ses_old', archived: false }]
-    ]
-  );
-  await until(
-    () => client.calls.some((call) => call.name === 'rpc.archive.exclude'),
-    'the exclusion'
-  );
-  assert.deepEqual(
-    client.calls.filter((call) => call.name === 'rpc.archive.exclude').map((call) => call.input),
-    [{ sessionIDs: ['ses_old'] }]
-  );
-});
-
-test('without the server plugin, sessions still list, with a note', async () => {
-  await openBrowser({
-    'rpc.refs': () => Promise.reject(rpcUnavailable()),
-    'rpc.refresh': () => Promise.reject(rpcUnavailable())
-  });
-
-  await until(
-    () =>
-      [...document.querySelectorAll('.ss-note')].some((note) =>
-        note.textContent.includes('server plugin is not installed')
-      ),
-    'the note'
-  );
-  assert.deepEqual(listed(), ['ses_busy', 'ses_merged', 'ses_plain']);
-  assert.equal(row('ses_busy').querySelector('.ss-ref'), null);
-  // Archiving needs no server plugin; Done is its mark, so there is no Done button to fail.
-  assert.ok(row('ses_busy').querySelector('[aria-label="Archive"]'));
-  assert.equal(row('ses_busy').querySelector('[aria-label="Mark Done"]'), null);
-});
-
-/** The picker's row of a project, by its key on its server (`project:<id>`), or All. */
-const option = (key) =>
-  [...document.querySelectorAll('[data-option]')].find(
-    (node) => node.dataset.option === key || node.dataset.option.endsWith(`\n${key}`)
-  );
-/** Opens the project picker from its trigger, if it is closed. */
-const openPicker = () => {
-  const trigger = document.querySelector('.ss-picker-trigger');
-  if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
-};
-/** Picks a project, or All, through the picker. */
-const pickProject = (key) => {
-  openPicker();
-  option(key).click();
-};
-const runningBadge = (key) => option(key)?.querySelector('.ss-picker-running')?.textContent;
-
-test('a picked project shows at once from memory, then its whole list merges in', async () => {
-  // An older session of the other project, past what the rail's list of every project holds.
-  const older = { ...OTHER, id: 'ses_other_old', title: 'Older other work' };
+test('a row draws its project as the project list names it, once the list answers', async () => {
   let release;
   const held = new Promise((resolve) => {
     release = resolve;
   });
-  const client = await openBrowser(
-    {
-      'session.list': async ({ archived, project }) => {
-        if (archived) return { data: project === undefined ? ARCHIVED : [] };
-        if (project === 'other') return held.then(() => ({ data: [OTHER, older] }));
-        return {
-          data: [...SESSIONS, OTHER].filter(
-            (item) => project === undefined || item.projectID === project
-          )
-        };
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/project': async () => {
+        await held;
+        return [
+          { id: 'proj', canonical: '/work/widgets', name: 'Gadgets', time: {}, sandboxes: [] }
+        ];
       }
-    },
-    { running: ['ses_other'] }
-  );
-  const filters = () =>
-    client.calls
-      .filter((call) => call.name === 'session.list')
-      .map((call) => [call.input.archived, call.input.project, call.input.subpath]);
-
-  // The routed session's project, with every worktree and subfolder: no subpath. `alt+p` opens
-  // the picker; on macOS it types `π`, so the browser matches the key by its code.
-  press({ key: 'π', code: 'KeyP', altKey: true });
-  await until(() => option('project:other'), 'the other project');
-  assert.deepEqual(listed(), ['ses_busy', 'ses_plain']);
-  assert.equal(option('project:proj').getAttribute('aria-selected'), 'true');
-  assert.ok(filters().some((item) => item.join() === [false, 'proj', undefined].join()));
-
-  // Records every list loader drawn from the click on; the list must never fall back to it.
-  const loaders = [];
-  const observer = new MutationObserver(() => {
-    if (document.querySelector('[role="listbox"] [role="progressbar"]')) loaders.push(true);
+    }
   });
-  observer.observe(document.body, { childList: true, subtree: true });
-  try {
-    pickProject('project:other');
-    // On screen before the project's own list answers.
-    await until(() => listed().join() === 'ses_other', 'the other project from memory');
-    await until(
-      () => filters().some((item) => item.join() === [false, 'other', undefined].join()),
-      "the project's own list"
-    );
-    const kept = row('ses_other');
-    release();
-    await until(() => listed().join() === 'ses_other,ses_other_old', 'the whole project');
-    // The row that stayed is the same element, not drawn again.
-    assert.equal(row('ses_other'), kept);
-    assert.deepEqual(loaders, []);
-  } finally {
-    observer.disconnect();
-  }
-
-  pickProject('all');
-  await until(() => listed().length >= 3, 'every project');
-  assert.deepEqual(listed().sort(), ['ses_busy', 'ses_other', 'ses_plain']);
-  await until(
-    () => filters().at(-1)?.join() === [true, undefined, undefined].join(),
-    'the All list'
-  );
-  assert.deepEqual(filters().slice(-2), [
-    [false, undefined, undefined],
-    [true, undefined, undefined]
-  ]);
-
-  // A project visited a moment ago comes back from its cache, without a request.
-  const asked = filters().length;
-  pickProject('project:other');
-  await until(() => listed().join() === 'ses_other,ses_other_old', 'the cached project');
-  assert.equal(filters().length, asked);
-});
-
-test("the picker counts each project's running sessions", async () => {
-  await openBrowser(undefined, { running: ['ses_other', 'ses_plain', 'ses_busy'] });
-
-  openPicker();
-  await until(() => runningBadge('project:other'), 'the counts');
-  assert.equal(runningBadge('project:other'), '1');
-  assert.equal(runningBadge('project:proj'), '2');
-});
-
-const MODEL = { providerID: 'acme', id: 'large' };
-/** A session's exchange, oldest first: a prompt, then a reply that read a file and ran a test. */
-const exchange = (id, prompt) => [
-  { id: `${id}_u`, type: 'user', text: prompt, time: { created: NOW - HOUR } },
-  {
-    id: `${id}_a`,
-    type: 'assistant',
-    model: MODEL,
-    time: { created: NOW - HOUR, completed: NOW - HOUR },
-    tokens: { input: 12_000, output: 345, reasoning: 0, cache: { read: 0, write: 0 } },
-    content: [
-      { type: 'text', text: `Answer to ${prompt}` },
-      {
-        type: 'tool',
-        id: 't1',
-        name: 'read',
-        time: { created: NOW - HOUR },
-        state: { status: 'completed', input: { path: '/work/widgets/src/build.ts' } }
-      },
-      {
-        type: 'tool',
-        id: 't2',
-        name: 'bash',
-        time: { created: NOW - HOUR },
-        state: { status: 'completed', input: { command: 'pnpm test\npnpm lint' } }
-      }
-    ]
-  }
-];
-/**
- * `message.list` with the browser's Done lookup (`type: 'user'`) and the preview's page, which the
- * server answers newest first.
- */
-const messages = (pages) => (input) =>
-  input.type === 'user'
-    ? { data: [{ time: { created: NOW - 2 * HOUR } }], cursor: {} }
-    : Promise.resolve(pages(input.sessionID)).then((page) => ({
-        data: [...page].reverse(),
-        cursor: {}
-      }));
-const chat = () =>
-  [...document.querySelectorAll('.ss-preview [data-chat]')].map((node) => [
-    node.dataset.chat,
-    node.textContent
-  ]);
-
-test('the preview shows the context usage and the latest messages, tools in one line', async () => {
-  await openBrowser(
-    { 'message.list': messages((id) => exchange(id, 'Split the build')) },
-    { models: [{ ...MODEL, limit: { context: 100_000 } }] }
-  );
-
-  await until(() => chat().length > 0, 'the transcript');
-  assert.deepEqual(chat(), [
-    ['user', 'Split the build'],
-    ['text', 'Answer to Split the build'],
-    ['tool', 'Read src/build.ts'],
-    ['tool', '$ pnpm test…']
-  ]);
-  // 12,000 input and 345 output tokens of a 100,000 token window.
-  const context = [...document.querySelectorAll('.ss-context-item')].map(
-    (node) => node.textContent
-  );
-  assert.deepEqual(context, ['12,345 tokens', '12% used', 'idle']);
-});
-
-test('moving the selection on never shows a slower answer for the row passed', async () => {
-  let release;
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
-  let answered = false;
-  await openBrowser({
-    'message.list': messages((id) =>
-      id === 'ses_busy'
-        ? gate.then(() => {
-            answered = true;
-            return exchange(id, 'Busy prompt');
-          })
-        : exchange(id, 'Plain prompt')
-    )
-  });
-
-  press({ key: 'ArrowDown' });
-  await until(() => chat()[0]?.[1] === 'Plain prompt', 'the second session in the preview');
+  await openBrowser();
+  await until(() => count('done') === '1', 'the lists to settle');
+  await settle();
+  const tile = () => byKey(row('ses_busy'), 'project').props.label;
+  assert.equal(tile(), 'widgets');
   release();
-  await until(() => answered, 'the first answer');
-  // Its reply settles in the tasks queued before this one.
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(chat()[0]?.[1], 'Plain prompt');
-  assert.ok(!document.querySelector('.ss-preview').textContent.includes('Busy prompt'));
+  await until(() => tile() === 'Gadgets', 'the project name from the list');
 });
 
-// A second machine the app is connected to: its session, in a project of its own, tracks a pull
-// request of its own.
-const WINDOWS_ID = 'http://192.168.1.20:4096';
-const WIN = {
-  ...session('ses_win', 'Port the installer', {
-    created: NOW - 6 * HOUR,
-    updated: NOW - 6 * HOUR
-  }),
-  projectID: 'winproj',
-  location: { directory: 'C:\\Users\\me\\installer' }
-};
-const winView = sessionRefViewSchema.parse({
-  links: [{ ref: pr(5100), source: 'agent', linkedAt: 1 }],
-  branchRefs: [],
-  states: { [key(pr(5100))]: state(pr(5100)) }
-});
-
-/** The Windows machine: another server than the app's own, with its sessions and the plugin. */
-function windowsServer(handlers = {}) {
-  const client = createClient({
-    'session.get': () => WIN,
-    'session.list': ({ archived }) => ({ data: archived ? [] : [WIN] }),
-    'session.update': () => undefined,
-    'message.list': () => ({ data: [], cursor: {} }),
-    'rpc.done.facts': () => ({}),
-    'rpc.refs': ({ sessionIDs }) => (sessionIDs.includes('ses_win') ? { ses_win: winView } : {}),
-    'rpc.refresh': ({ sessionIDs }) => (sessionIDs.includes('ses_win') ? { ses_win: winView } : {}),
-    'rpc.search': () => [],
-    ...handlers
+// The app refuses an image in a list row and draws its error where the row was.
+test('a row of a project with an image draws its letter, and the picker draws the image', async () => {
+  const opencode = '4b0ea68d7af9a6031a7ffda7ad66e0cb83315750';
+  start({
+    http: {
+      ...sessionRoutes({
+        [LOCAL]: { active: ACTIVE.map((item) => ({ ...item, projectID: opencode })), archived: [] }
+      }),
+      'GET /api/project': () => [
+        { id: opencode, canonical: '/work/widgets', name: 'opencode', time: {}, sandboxes: [] }
+      ]
+    }
   });
-  return {
-    ...createServer({ id: WINDOWS_ID, client, builtin: false }),
-    name: 'Windows',
-    url: WINDOWS_ID,
-    local: false
-  };
-}
+  await openBrowser();
+  const image = (root) =>
+    root === undefined ? undefined : all(root, (node) => node.kind === 'image')[0]?.props.src;
+  const tile = () => byKey(row('ses_busy'), 'project');
+  await until(() => tile().props.label === 'opencode', 'the project name from the list');
+  assert.equal(image(tile()), undefined);
 
-/**
- * Starts the GUI on Home with both machines and opens the browser on every project. `options`
- * go to the fake window context (see `createContext` in harness.mjs).
- */
-async function openOnBoth(windowsHandlers, options = {}) {
-  const local = fixtureServer();
-  const windows = windowsServer(windowsHandlers);
-  gui = await startGui({ servers: [local, windows], ...options });
-  await gui.command('browse').run();
-  await until(() => row('ses_win') && row('ses_busy'), 'both machines');
-  return { local, windows };
+  key('alt+p');
+  await until(() => image(app.popover()?.node) !== undefined, 'the picker with the project');
+  assert.match(image(app.popover().node), /^data:image\/svg\+xml;utf8,<svg /);
+});
+
+test('with no server connected the list says so, and fills once one connects', async () => {
+  const server = { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true };
+  // Home: no routed session, so the browser lists every connected server.
+  start({ routed: undefined, servers: [{ ...server, health: { healthy: false } }] });
+  app.run('browse');
+  await settle();
+  assert.ok(line(dialog()).includes('No server is connected yet.'));
+  assert.deepEqual(
+    all(dialog(), (node) => node.kind === 'loader'),
+    []
+  );
+
+  app.setServers([{ ...server, health: { healthy: true } }]);
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
+});
+
+// Every busy flip of any live session redrew every row, so a subagent's steps rebuilt the list.
+test('a live change that leaves every row running or waiting as it was rebuilds no row', async () => {
+  start({
+    sessions: [
+      { id: 'ses_busy', directory: '/work/widgets', title: 'Split the build', busy: true },
+      { id: 'ses_plain', directory: '/work/widgets', title: 'Read the logs' },
+      { id: 'ses_sub', directory: '/work/widgets', title: 'Sub', parentId: 'ses_busy', busy: true }
+    ]
+  });
+  await openBrowser();
+  await until(() => count('done') === '1', 'the lists to settle');
+  await settle();
+  const drawn = row('ses_busy');
+  assert.equal(row('ses_busy'), drawn);
+
+  // The subagent stops and starts again, and the session takes its next step: still running.
+  app.setSession({ id: 'ses_sub', busy: false });
+  app.setSession({ id: 'ses_sub', busy: true });
+  app.setSession({ id: 'ses_busy', busy: true, status: 'busy' });
+  await settle();
+  assert.equal(row('ses_busy'), drawn);
+
+  // It waits on a question: its row changes.
+  app.setSession({ id: 'ses_busy', status: 'waiting-question' });
+  await settle();
+  assert.notEqual(row('ses_busy'), drawn);
+});
+
+// A forge refresh can take seconds, and the app runs a few requests per server at once: one
+// still asked for after the dialog closed held a slot every other read of the window waited for.
+test('closing the browser ends its forge refreshes', async () => {
+  start({ fakeTimers: true });
+  await openBrowser();
+  await settle(20);
+  // The preview's Work list reads the routed session through the window's refs store, which
+  // keeps it fresh for the side tab too; that read is the window's, not the browser's.
+  const refreshes = () =>
+    app.requests.filter(
+      (request) => request.method === 'refresh' && request.input.sessionIDs.join() !== 'ses_busy'
+    ).length;
+
+  let before = refreshes();
+  app.advance(60_000);
+  await settle(20);
+  assert.ok(refreshes() > before, 'the open browser asks again each minute');
+
+  press(byKey(dialog(), 'close'));
+  before = refreshes();
+  app.advance(5 * 60_000);
+  await settle(20);
+  assert.equal(refreshes(), before);
+});
+
+/** Starts the window on Home, where the browser lists every machine. */
+function startOnBoth(remoteRpc) {
+  app = createApp({
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Windows', state: 'ready', isLocal: false }
+    ],
+    sessions: [
+      { id: 'ses_win', directory: 'C:/work/installer', title: WIN.title, serverId: REMOTE }
+    ],
+    http: sessionRoutes({
+      [LOCAL]: { active: ACTIVE, archived: ARCHIVED },
+      [REMOTE]: { active: [WIN], archived: [] }
+    }),
+    rpc: Object.fromEntries(
+      Object.entries(fixtureRpc()).map(([method, local]) => [
+        method,
+        (input, request) =>
+          request.server === REMOTE ? (remoteRpc?.[method] ?? local)(input, request) : local(input)
+      ])
+    )
+  }).start();
+  return app;
 }
 
 test('All lists every machine, and a remote row opens and archives on its own server', async () => {
-  const { local, windows } = await openOnBoth();
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  assert.equal(line(byKey(row('ses_win'), 'description')), 'installer · Windows');
+  assert.equal(line(byKey(row('ses_busy'), 'description')), 'widgets');
 
-  // The picker lists both machines' projects in one list by latest activity, after All and
-  // before Add project, and marks only the remote one with its machine; the remote session row
-  // names its machine and the local one does not, as the app's sidebar labels them.
-  openPicker();
-  await until(() => option('project:winproj'), 'the Windows project');
-  assert.deepEqual(
-    [...document.querySelectorAll('[data-option]')].map((node) => [
-      node.dataset.option.split('\n').at(-1),
-      node.querySelector('[data-machine-mark]')?.textContent
-    ]),
-    [
-      ['all', undefined],
-      ['project:proj', undefined],
-      ['project:winproj', 'Windows'],
-      ['project:other', undefined],
-      ['add', undefined]
-    ]
-  );
-  document.querySelector('.ss-picker-trigger').click();
-  assert.equal(
-    row('ses_win').querySelector('.ss-row-description').textContent,
-    'installer · Windows'
-  );
-  assert.equal(row('ses_busy').querySelector('.ss-row-description').textContent, 'widgets');
-  await until(() => row('ses_win').querySelector('.ss-ref'), 'the remote ref line');
+  // A click with cmd or ctrl opens it in the background and keeps the browser open.
+  press(row('ses_win'), { mod: true });
+  assert.deepEqual(app.opened, [{ server: REMOTE, sessionId: 'ses_win', focus: false }]);
+  assert.ok(app.dialog());
 
-  // ctrl+click opens in the background and keeps the browser open on that row.
-  row('ses_win').dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
-  assert.deepEqual(gui.tabs, [{ server: WINDOWS_ID, id: 'ses_win', focus: false }]);
-  assert.equal(row('ses_win').getAttribute('aria-selected'), 'true');
-
-  row('ses_win').querySelector('[aria-label="Archive"]').click();
+  press(byKey(row('ses_win'), `s:${REMOTE}\nses_win:archive`));
   await until(() => !listed().includes('ses_win'), 'the archived row to leave');
-  const updates = (server) =>
-    server.client.calls.filter((call) => call.name === 'session.update').map((call) => call.input);
-  assert.deepEqual(updates(windows), [{ sessionID: 'ses_win', archived: true }]);
-  assert.deepEqual(updates(local), []);
-});
-
-test("the Projects view lists every machine's projects, and enter lists one in Active", async () => {
-  const { windows } = await openOnBoth();
-
-  tab('projects').click();
-  await until(() => document.querySelector('[data-project$="project:winproj"]'), 'the projects');
-  // One list, newest activity first, the remote project marked with its machine.
-  assert.deepEqual(
-    [...document.querySelectorAll('[data-project]')].map((node) => [
-      node.dataset.project.split('\n').at(-1),
-      node.querySelector('[data-machine-mark]')?.textContent
-    ]),
-    [
-      ['project:proj', undefined],
-      ['project:winproj', 'Windows'],
-      ['project:other', undefined]
-    ]
-  );
-
-  // The search matches the machine's name too.
-  const input = search();
-  input.value = 'windows';
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  await until(() => document.querySelectorAll('[data-project]').length === 1, 'the match');
-  press({ key: 'Enter' });
-
-  await until(() => tab('active').getAttribute('aria-selected') === 'true', 'the Active view');
-  await until(() => listed().join() === 'ses_win', "the project's sessions");
-  assert.equal(search().value, '');
-  await until(
-    () =>
-      windows.client.calls.some(
-        (call) => call.name === 'session.list' && call.input.project === 'winproj'
-      ),
-    "the project's own list"
-  );
-});
-
-/** The picker's search field, while the picker is open. */
-const pickerField = () => document.querySelector('.ss-project-search input');
-/** The picker's rows, by their key on their server, `all`, `other` or `add`. */
-const pickerRows = () =>
-  [...document.querySelectorAll('.ss-project-search [data-option]')].map((node) =>
-    node.dataset.option.split('\n').at(-1)
-  );
-/** Types `text` into the picker's field. */
-const typeInPicker = (text) => {
-  pickerField().value = text;
-  pickerField().dispatchEvent(new Event('input', { bubbles: true }));
-};
-const pressInPicker = (init) =>
-  pickerField().dispatchEvent(
-    new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
-  );
-/** Whether `server` was asked for the sessions of project `id`. */
-const listedProject = (server, id) =>
-  server.client.calls.some((call) => call.name === 'session.list' && call.input.project === id);
-
-test('typing in the picker filters by name and by machine, and enter picks the first match', async () => {
-  const { local, windows } = await openOnBoth();
-
-  press({ key: 'π', code: 'KeyP', altKey: true });
-  await until(() => pickerField(), 'the picker');
-  assert.equal(document.activeElement, pickerField());
-
-  // `/work/other` holds "oth" too; the widgets project holds it nowhere.
-  typeInPicker('oth');
-  assert.deepEqual(pickerRows(), ['project:other', 'add']);
-  pressInPicker({ key: 'Enter' });
-  await until(() => pickerField() === null, 'the picker to close');
-  await until(() => listedProject(local, 'other'), "the other project's list");
-  await until(() => listed().join() === 'ses_other', "the other project's sessions");
-
-  // The Windows project is named "installer"; only its machine's name holds the query.
-  press({ key: 'π', code: 'KeyP', altKey: true });
-  await until(() => pickerField(), 'the picker again');
-  typeInPicker('windows');
-  assert.deepEqual(pickerRows(), ['project:winproj', 'add']);
-  pressInPicker({ key: 'Enter' });
-  await until(() => listedProject(windows, 'winproj'), "the Windows project's list");
-  await until(() => listed().join() === 'ses_win', "the Windows project's sessions");
-  assert.equal(listedProject(local, 'winproj'), false);
-});
-
-/** Starts the GUI on Home with one session in each of fifteen projects, and opens the browser. */
-async function openOnManyProjects() {
-  // Newest first: twelve recent ones, then three older ones out of name order.
-  const names = [
-    ...Array.from({ length: 12 }, (_, index) => `p${String(index + 1).padStart(2, '0')}`),
-    'zeta',
-    'alpha',
-    'mid'
-  ];
-  const sessions = names.map((name, index) => ({
-    ...session(`ses_${name}`, `Work in ${name}`, { created: NOW - (index + 1) * HOUR }),
-    projectID: name,
-    location: { directory: `/work/${name}` }
-  }));
-  const server = createServer({
-    client: createClient({
-      'session.get': ({ sessionID }) => sessions.find((item) => item.id === sessionID),
-      'session.list': ({ archived, project }) => ({
-        data: archived
-          ? []
-          : sessions.filter((item) => project === undefined || item.projectID === project)
-      }),
-      'message.list': () => ({ data: [], cursor: {} }),
-      'rpc.done.facts': () => ({}),
-      'rpc.refs': () => ({}),
-      'rpc.refresh': () => ({}),
-      'rpc.search': () => []
-    })
-  });
-  gui = await startGui({ servers: [server] });
-  await gui.command('browse').run();
-  await until(() => row('ses_p01'), 'the first row');
-  return { server, names };
-}
-
-test('without a query the picker lists the recent projects, then Other projects reveals the rest by name', async () => {
-  const { names } = await openOnManyProjects();
-
-  openPicker();
-  await until(() => pickerRows().includes('other'), 'the Other projects row');
-  assert.deepEqual(pickerRows(), [
-    'all',
-    ...names.slice(0, 12).map((name) => `project:${name}`),
-    'other',
-    'add'
+  assert.deepEqual(writes(), [
+    [REMOTE, 'activity.keep', { sessionIDs: ['ses_win'] }],
+    [REMOTE, 'PATCH', '/api/session/ses_win', { archived: true }]
   ]);
-  assert.equal(option('other').querySelector('.ss-picker-count').textContent, '3');
-
-  option('other').click();
-  assert.deepEqual(pickerRows().slice(13), ['project:alpha', 'project:mid', 'project:zeta', 'add']);
-  // The keys go on from the first of them.
-  pressInPicker({ key: 'Enter' });
-  await until(() => listed().join() === 'ses_alpha', "alpha's sessions");
-});
-
-test("Add project closes the browser and opens the app's folder picker on the machine", async () => {
-  const { server } = await openOnManyProjects();
-
-  openPicker();
-  await until(() => option('add'), 'the Add project row');
-  // `mod+o`, as in the app's own dialog.
-  pressInPicker({ key: 'o', metaKey: true });
-  assert.deepEqual(gui.projects, [{ server: server.id, title: 'Open project' }]);
-  assert.ok(gui.dialogs.every((dialog) => !dialog.container.isConnected));
-});
-
-test("+ opens a new session with the search in the picked project's draft, on its machine", async () => {
-  // `tab.new` is the app's own "New session" command (NEW_TAB_COMMAND in src/host/gui.ts).
-  await openOnBoth(undefined, { commands: ['tab.new'] });
-  const type = (text) => {
-    search().value = text;
-    search().dispatchEvent(new Event('input', { bubbles: true }));
-  };
-  const closed = () => gui.dialogs.every((dialog) => !dialog.container.isConnected);
-
-  pickProject('project:winproj');
-  await until(() => listed().join() === 'ses_win', "the Windows project's sessions");
-  type('fix the cache');
-  document.querySelector('[aria-label="New session from the search"]').click();
-  assert.deepEqual(gui.drafts, [
-    { server: WINDOWS_ID, directory: 'C:\\Users\\me\\installer', prompt: 'fix the cache' }
-  ]);
-  assert.deepEqual(gui.ran, []);
-  assert.ok(closed());
-
-  // On Home with All only the app knows where its next session goes: its own command opens the
-  // draft, which no plugin API can type into, so the search waits on the clipboard.
-  await gui.command('browse').run();
-  await until(() => row('ses_busy'), 'the browser again');
-  type('fix the cache');
-  // `alt+n` is a dead key on macOS, so the browser matches it by its code.
-  press({ key: 'Dead', code: 'KeyN', altKey: true });
-  assert.deepEqual(gui.ran, ['tab.new']);
-  assert.equal(gui.drafts.length, 1);
-  assert.ok(closed());
-  await until(() => gui.copied.length > 0, 'the copied search');
-  assert.deepEqual(gui.copied, ['fix the cache']);
-  await until(
-    () => gui.toasts.at(-1)?.title === 'Search copied. Paste it in the new session.',
-    'the paste hint'
-  );
 });
 
 test('a machine without the server plugin lists its sessions bare, the others keep theirs', async () => {
-  await openOnBoth({
-    'rpc.refs': () => Promise.reject(rpcUnavailable()),
-    'rpc.refresh': () => Promise.reject(rpcUnavailable()),
-    'rpc.done.facts': () => Promise.reject(rpcUnavailable()),
-    'rpc.search': () => Promise.reject(rpcUnavailable())
-  });
+  const missing = () => {
+    throw rpcUnavailable();
+  };
+  startOnBoth({ refs: missing, refresh: missing, 'done.facts': missing, search: missing });
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
 
-  const note = await until(
-    () => document.querySelector('[data-note="plugin-missing"]'),
-    'the missing plugin note'
-  );
-  assert.ok(note.textContent.includes('not installed on Windows'));
-  assert.equal(document.querySelectorAll('[data-note="plugin-missing"]').length, 1);
-  await until(() => row('ses_busy').querySelector('.ss-ref'), 'the local ref lines');
+  await until(() => line(dialog()).includes('Windows'), 'the missing plugin note');
+  assert.ok(line(byKey(dialog(), 'note:plugin')).includes('Windows'));
+  await until(() => line(row('ses_busy')).includes('#4930'), 'the local ref lines');
   await until(() => count('done') === '1', 'the local Done session');
-  assert.equal(row('ses_win').querySelector('.ss-ref'), null);
+  assert.ok(!line(row('ses_win')).includes('#'));
   // Done is the server plugin's mark, so only the local row offers it.
-  assert.ok(row('ses_busy').querySelector('[aria-label="Mark Done"]'));
-  assert.equal(row('ses_win').querySelector('[aria-label="Mark Done"]'), null);
+  assert.ok(line(row('ses_busy')).includes('Mark Done'));
+  assert.ok(!line(row('ses_win')).includes('Mark Done'));
+});
+
+/** What the project picker's card draws now. */
+const card = () => app.popover()?.node;
+/** A row of the picker's card by its key. */
+const pickerRow = (id) => byKey(card(), `picker:${id}`);
+
+test('a project pick narrows the list on its machine, survives a reopen, and starts sessions there', async () => {
+  app = createApp({
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Windows', state: 'ready', isLocal: false }
+    ],
+    sessions: [
+      ...ACTIVE.map((item) => ({
+        id: item.id,
+        directory: item.location.directory,
+        title: item.title
+      })),
+      { id: 'ses_win', directory: 'C:/work/installer', title: WIN.title, serverId: REMOTE }
+    ],
+    routed: 'ses_busy',
+    http: sessionRoutes({
+      [LOCAL]: { active: ACTIVE, archived: ARCHIVED },
+      [REMOTE]: { active: [WIN], archived: [] }
+    }),
+    rpc: fixtureRpc()
+  }).start();
+  // The routed session's project first.
+  await openBrowser(['ses_busy', 'ses_plain']);
+
+  key('alt+p');
+  await until(() => pickerRow(`${REMOTE}\nproject:proj`) !== undefined, 'the remote project');
+  press(pickerRow('all'));
+  await until(() => listed().join() === 'ses_win,ses_busy,ses_plain', 'every machine');
+  assert.deepEqual(app.stored('browser'), { pick: 'all' });
+  press(byKey(dialog(), 'close'));
+  app.run('browse');
+  await until(() => listed().join() === 'ses_win,ses_busy,ses_plain', 'All after a reopen');
+
+  key('alt+p');
+  press(pickerRow(`${REMOTE}\nproject:proj`));
+  await until(() => listed().join() === 'ses_win', 'the remote project');
+  assert.deepEqual(app.stored('browser'), { pick: 'project' });
+
+  // The search goes to a draft in the picked project, on its machine.
+  search().SetText('sign the driver');
+  key('alt+n');
+  assert.equal(app.dialog(), undefined);
+  assert.deepEqual(app.layout.at(-1), {
+    call: 'draft',
+    serverKey: REMOTE,
+    directory: 'C:/work/installer',
+    prompt: 'sign the driver'
+  });
+});
+
+test('enter on a project in Projects narrows the list to it and goes back to Active', async () => {
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  press(byKey(dialog(), 'tab:projects'));
+  const projectRow = (server) => all(dialog(), { key: `${server}\nproject:proj` })[0];
+  await until(() => projectRow(LOCAL) !== undefined, 'the local project');
+  // The remote project lists first, its session the newest; the local one is picked.
+  key('ArrowDown');
+  await until(() => projectRow(LOCAL).props.selected, 'the local project selected');
+  // Enter, which the search field takes.
+  byKey(dialog(), 'search-field').props.onSubmit();
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the local project sessions');
+  assert.equal(byKey(dialog(), 'tab:active').props.selected, true);
+  assert.deepEqual(app.stored('browser'), { pick: 'project' });
+});
+
+test('the pin and page keys act on the selected row with control on macOS and alt on Linux', async () => {
+  for (const [platform, pin, web] of [
+    ['linux', 'alt+f', 'alt+g'],
+    ['macos', 'ctrl+f', 'ctrl+g']
+  ]) {
+    start({ platform });
+    await openBrowser();
+    await until(() => line(row('ses_busy')).includes('#4930'), 'the ref lines');
+    key(pin);
+    await until(() => app.stored('pins')?.pins.length === 1, `the pin on ${platform}`);
+    assert.deepEqual(app.stored('pins').pins, [{ server: LOCAL, sessionID: 'ses_busy' }]);
+    // The session's main pull request, the bottom of its stack.
+    key(web);
+    assert.deepEqual(app.external, [state(pr(4930)).url], platform);
+    app.dispose();
+  }
+});
+
+test('the title row keeps clear of the window buttons', async () => {
+  // The app draws the window's buttons over the dialog, which sits 16 points from the window's
+  // edges: macOS's traffic lights, 14 points on a 23-point pitch, close at (20, 25) with side
+  // tabs, and Windows' three 46-point caption buttons at the right. A control keeps 4 points
+  // clear of them, as the app's engine checks.
+  const clear = 4;
+  for (const [platform, room] of [
+    ['macos', { left: 20 + 2 * 23 + 14 + clear, right: 0 }],
+    ['windows', { left: 0, right: 3 * 46 + clear }]
+  ]) {
+    start({ platform });
+    await openBrowser();
+    const frame = byKey(dialog(), 'browser').props;
+    const bar = byKey(dialog(), 'bar').props;
+    const left = 16 + frame.px + (bar.pl ?? 0);
+    const right = 16 + frame.px + (bar.pr ?? 0);
+    assert.ok(left >= room.left && right >= room.right, `${platform}: ${left}, ${right}`);
+    // No more room than the buttons take: the row starts within its own gap of them.
+    assert.ok(
+      left <= Math.max(room.left, 32) + 16 && right <= Math.max(room.right, 32) + 16,
+      platform
+    );
+    app.dispose();
+  }
+});
+
+test('a list that failed to load says so, and Retry asks the server again', async () => {
+  let fail = true;
+  const routes = sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } });
+  start({
+    http: {
+      ...routes,
+      'GET /api/session': (request) => {
+        if (fail) throw failure('internal', 'down', {}, 500);
+        return routes['GET /api/session'](request);
+      }
+    }
+  });
+  app.run('browse');
+  const lists = () =>
+    app.requests.filter((request) => request.kind === 'http' && request.path === '/api/session')
+      .length;
+  await until(() => all(dialog(), { key: 'retry' }).length === 1, 'the Retry button');
+  assert.ok(line(dialog()).includes('Could not load the sessions.'));
+  const before = lists();
+
+  fail = false;
+  press(byKey(dialog(), 'retry'));
+  await until(() => listed().join() === 'ses_busy,ses_plain', 'the rows');
+  assert.ok(lists() > before);
+});
+
+test('Add project asks for the machine, then closes the browser for the folder picker', async () => {
+  startOnBoth();
+  await openBrowser(['ses_win', 'ses_busy', 'ses_plain']);
+  key('alt+p');
+  await until(() => card() !== undefined, 'the picker');
+  byKey(card(), 'picker:field').props.editor.KeyPressed.Fire('mod+o');
+  await until(() => pickerRow(`server:${REMOTE}`) !== undefined, 'the machines');
+  assert.ok(app.dialog(), 'the browser waits for the machine');
+
+  press(pickerRow(`server:${REMOTE}`));
+  assert.equal(app.dialog(), undefined);
+  assert.deepEqual(app.layout.at(-1), {
+    call: 'project',
+    serverKey: REMOTE,
+    title: 'Open project'
+  });
+});
+
+test('the preview never shows the work or messages of the row the selection left', async () => {
+  // The routed session's messages answer only once the test lets them.
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const message = (id, text) => ({ data: [{ id, type: 'user', text, time: { created: NOW } }] });
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/session/:id/message': async ({ params }) => {
+        if (params.id !== 'ses_busy') return message('msg_plain', 'Read the build log');
+        await held;
+        return message('msg_busy', 'Split the build in two');
+      }
+    }
+  });
+  await openBrowser();
+  const preview = () => line(byKey(dialog(), 'preview-pane'));
+  await until(() => preview().includes('#4930'), 'the routed session work');
+
+  key('ArrowDown');
+  assert.ok(!preview().includes('#4930'));
+  await until(() => preview().includes('Read the build log'), 'the second row messages');
+  release();
+  await settle(10);
+  assert.ok(preview().includes('Read the build log'));
+  assert.ok(!preview().includes('Split the build in two'));
+  assert.ok(!preview().includes('#4930'));
+});
+
+test('the preview folds each run of tool calls into one line worded as the app words it', async () => {
+  const at = { created: NOW };
+  const tool = (id, name, input, state = {}) => ({
+    type: 'tool',
+    id,
+    name,
+    time: at,
+    state: { status: 'completed', input, content: [{ type: 'text', text: 'ok' }], ...state }
+  });
+  const assistant = (id, content) => ({
+    id,
+    type: 'assistant',
+    agent: 'build',
+    model: { providerID: 'demo', id: 'demo' },
+    time: { created: NOW, completed: NOW },
+    content
+  });
+  const messages = [
+    { id: 'msg_u1', type: 'user', text: 'Rebuild the summary step', time: at },
+    // A thought, the same file read twice, a search, a command, two edited files and an MCP
+    // tool, across two steps: one run, which the reply's text ends.
+    assistant('msg_a1', [
+      { type: 'reasoning', text: 'Look at the totals first.', time: { created: NOW } },
+      tool('t1', 'read', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t2', 'read', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t3', 'grep', { pattern: 'Totals' })
+    ]),
+    assistant('msg_a2', [
+      tool('t4', 'bash', { command: 'pnpm test' }),
+      tool('t5', 'edit', { filePath: '/work/widgets/src/SummaryStep.tsx' }),
+      tool('t6', 'write', { filePath: '/work/widgets/src/totals.ts' }),
+      tool('t7', 'github_get_issue', { number: 4 }),
+      { type: 'text', text: 'The summary step now uses the new totals.' },
+      // A command that has not started yet counts for nothing, a fetched page does.
+      tool(
+        't8',
+        'shell',
+        { command: 'pnpm lint' },
+        {
+          status: 'running',
+          metadata: {},
+          content: undefined
+        }
+      ),
+      tool('t9', 'webfetch', { url: 'https://example.com' })
+    ])
+  ];
+  start({
+    http: {
+      ...sessionRoutes({ [LOCAL]: { active: ACTIVE, archived: ARCHIVED } }),
+      'GET /api/session/:id/message': () => ({ data: messages.toReversed() })
+    }
+  });
+  await openBrowser();
+  const summary = (key) => line(byKey(dialog(), key));
+  await until(() => all(dialog(), { key: 'msg_a1:0' }).length === 1, 'the transcript');
+  assert.equal(
+    summary('msg_a1:0'),
+    'Edited SummaryStep.tsx, totals.ts · Ran 1 command · Used github_get_issue · Read 1 file, 1 search'
+  );
+  assert.equal(summary('msg_a2:5'), 'Explored 1 page');
+});
+
+test('the first row shows from the top of a new list, its group header above it', async () => {
+  start();
+  await openBrowser();
+  /** The box of the session list, whose key the app keeps the list's scroll under. */
+  const box = () => find(dialog(), (node) => node.props.key?.startsWith('list-box:'));
+  const opened = box().props.key;
+  key('ArrowDown');
+  await until(() => row('ses_plain').props.selected, 'the second row');
+  assert.ok(byKey(dialog(), 'list').props.scrollToIndex > 0);
+  const scrolled = box().props.key;
+  assert.notEqual(scrolled, opened);
+  key('ArrowUp');
+  await until(() => row('ses_busy').props.selected, 'the first row');
+  // The host would align the row itself with the top, under its header: a new list starts at 0.
+  assert.notEqual(box().props.key, scrolled);
+  assert.equal(byKey(dialog(), 'list').props.scrollToIndex, undefined);
+});
+
+test('on macOS the row keys take control, which alt only types over', async () => {
+  start({ platform: 'macos' });
+  await openBrowser();
+  key('ArrowDown');
+  await until(() => row('ses_plain').props.selected, 'the selection');
+
+  key('alt+s');
+  key('ctrl+r');
+  await until(
+    () =>
+      app.requests.some(
+        (request) => request.method === 'refresh' && request.input.sessionIDs.join() === 'ses_plain'
+      ),
+    'the refresh of the selected session'
+  );
+  assert.deepEqual(writes(), []);
+  key('ctrl+s');
+  await until(() => !listed().includes('ses_plain'), 'the archived row to leave');
+  assert.deepEqual(writes().at(-1), [LOCAL, 'PATCH', '/api/session/ses_plain', { archived: true }]);
+  // The footer names the keys that act here, in the chips of the mac's key names.
+  assert.ok(all(byKey(dialog(), 'hints'), (node) => node.props.label === '⌃ S').length > 0);
 });

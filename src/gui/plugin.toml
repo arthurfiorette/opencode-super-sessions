@@ -1,0 +1,25 @@
+#:schema ../../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "opencode-super-sessions"
+name = "Super Sessions"
+version = "{{version}}"
+contract = "1.22"
+description = "A session browser with archiving, and each session's pull requests, issues and links in its header, above its composer and in a side tab"
+entry = "init.js"
+homepage = "https://github.com/arthurfiorette/opencode-super-sessions"
+license = "MIT"
+authors = ["Arthur Fiorette"]
+# server-write covers both things the window asks of a server beyond reading: the server plugin's
+# RPC (Server.RpcAsync) and archiving or restoring a session (PATCH /api/session/<id>).
+capabilities = ["server-write"]
+
+[[stores]]
+name = "browser"
+scope = "global"
+
+[[stores]]
+name = "side"
+scope = "global"
+
+[[stores]]
+name = "pins"
+scope = "global"

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 // Paths of files OpenCode owns or would own. The plugin reads the host's files and never writes
 // them; a host that moves one leaves the plugin on its defaults instead of failing. Line numbers
-// refer to the OpenCode repository at v2.4.0.
+// refer to the OpenCode repository at v2.6.4.
 
 /**
  * `cli.json` in the host's config directory: `OPENCODE_CONFIG_DIR`, else
@@ -19,7 +19,7 @@ export function cliConfigPath(env: NodeJS.ProcessEnv = process.env): string {
 
 /**
  * The host TUI's `session.json`, which holds its pins, under the XDG state home
- * (packages/tui/src/context/local.tsx:517).
+ * (packages/tui/src/context/local.tsx:533).
  */
 export function hostSessionStatePath(env: NodeJS.ProcessEnv = process.env): string {
   const state = env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
