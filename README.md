@@ -92,6 +92,8 @@ Rename, pin and delete follow your own keybinds for `session.rename`, `session.p
 
 With the mouse, a click selects a row and a double click opens it. A click on a pull request, issue or check opens it in the web browser, and a ctrl+click copies its link in terminals that pass ctrl+click to apps. Over SSH without a display, a click on a link, `ctrl+g`, and `enter` on a Work row copy the link instead of opening a browser on the remote machine. On Linux and BSD a `BROWSER` helper, such as the one VS Code Remote-SSH sets, is tried instead. Copying needs a terminal (and multiplexer) that accepts OSC 52 clipboard writes, such as Ghostty, kitty or WezTerm.
 
+In terminals that support hyperlinks (OSC 8), Work rows and check lines are also links, so the terminal's own link shortcut opens them on your machine, even over SSH. Hold the key that bypasses mouse reporting, for example ctrl+shift+click in Ghostty on Linux or shift+click in WezTerm. Some terminals, such as Windows Terminal, open a hyperlink on ctrl+click themselves. Links longer than 512 bytes stay plain text.
+
 ### Search
 
 Typing filters the list by session title and by pull request or issue number and title. `123`, `#123`, `pr 123` and `!12` find sessions tracking that number in any repository. `owner/repo#123` and full URLs find that exact ref. Work links match by id, such as `COR-1466`, by title, and by their full URL. A link to a page outside the trackers also matches any part of its URL.

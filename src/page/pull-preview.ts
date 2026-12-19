@@ -22,7 +22,7 @@ import { createStore } from 'solid-js/store';
 import { useCliSettings } from '../cli-settings.js';
 import type { Options } from '../config.js';
 import { activityTime } from '../host/session-api.js';
-import { clickLink } from '../link.js';
+import { clickLink, linked } from '../link.js';
 import { createMarquee } from '../marquee.js';
 import { type PullCheck, type PullDetails, type Ref, refKey, refNumber } from '../refs/ref.js';
 import { trackedRefs } from '../refs/summary.js';
@@ -154,26 +154,29 @@ export function PullPreview(props: PullPreviewProps): JSX.Element {
         return fitText(text(), width());
       }
     });
-  /** Colored segments on one line, cut to the pane and hidden while empty. */
-  const segments = (parts: () => Segment[]) =>
-    jsx('text', {
+  /**
+   * Colored segments on one line, cut to the pane and hidden while empty. With `url`, the line is
+   * a terminal hyperlink to it.
+   */
+  const segments = (parts: () => Segment[], url?: () => string | undefined) => {
+    const spans = () => {
+      let left = width();
+      return parts().flatMap((part) => {
+        if (left <= 0) return [];
+        const text = fitText(part.text, left);
+        left -= cells(text);
+        return [jsx('span', { style: { fg: part.fg, bold: part.bold ?? false }, children: text })];
+      });
+    };
+    return jsx('text', {
       flexShrink: 0,
       wrapMode: 'none',
       get visible() {
         return parts().length > 0;
       },
-      get children() {
-        let left = width();
-        return parts().flatMap((part) => {
-          if (left <= 0) return [];
-          const text = fitText(part.text, left);
-          left -= cells(text);
-          return [
-            jsx('span', { style: { fg: part.fg, bold: part.bold ?? false }, children: text })
-          ];
-        });
-      }
+      children: url === undefined ? spans : linked(url, spans)
     });
+  };
   /** A bold heading over `children`, a blank line above it, hidden while `visible()` is false. */
   const section = (title: () => string, visible: () => boolean, children: JSX.Element[]) =>
     jsx('box', {
@@ -312,7 +315,7 @@ export function PullPreview(props: PullPreviewProps): JSX.Element {
       onMouseUp: (event: MouseEvent) => {
         clickLink(context, url(), event);
       },
-      children: segments(() => parts(hovered()))
+      children: segments(() => parts(hovered()), url)
     });
   };
 
