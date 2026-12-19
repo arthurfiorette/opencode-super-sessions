@@ -196,7 +196,7 @@ importers:
         version: 0.9.18(solid-js@1.9.20)(typescript@7.0.2)(web-tree-sitter@0.25.10)
       '@types/node':
         specifier: ^24.19.2
-        version: 24.19.2
+        version: 24.19.5
       effect:
         specifier: 4.1.0
         version: 4.1.0
@@ -211,7 +211,7 @@ importers:
         version: 7.0.2
       vite:
         specifier: ^8.4.0
-        version: 8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)
+        version: 8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.15)
 
 packages:
 
@@ -1488,8 +1488,8 @@ packages:
     resolution: {integrity: sha512-Y8cK9aggNRsqJVaKUlEYs4s7CvQ1b1ta2DVPyAimb0I2qhzjNk+A+mxvll/klL0RlfuIUei8BF7YWiua4kQqww==}
     engines: {node: ^20.17.0 || >=22.9.0}
 
-  '@types/node@24.19.2':
-    resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
+  '@types/node@24.19.5':
+    resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
 
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
@@ -4746,7 +4746,7 @@ snapshots:
       '@tufjs/canonical-json': 2.0.0
       minimatch: 10.2.5
 
-  '@types/node@24.19.2':
+  '@types/node@24.19.5':
     dependencies:
       undici-types: 7.24.6
 
@@ -5926,7 +5926,7 @@ snapshots:
 
   validate-npm-package-name@7.0.2: {}
 
-  vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15):
+  vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.15):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -5934,7 +5934,7 @@ snapshots:
       rolldown: 1.3.4
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 24.19.2
+      '@types/node': 24.19.5
       esbuild: 0.28.2
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
