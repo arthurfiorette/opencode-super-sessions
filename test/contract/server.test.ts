@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { OpenCodeEvent, PluginInfo, SessionInfo, SessionMessageInfo } from '@opencode/client';
 import { Plugin } from '@opencode/plugin';
 import { Rpc } from '@opencode/plugin/rpc';
@@ -15,7 +16,7 @@ import {
   storedTexts,
   userPrompt
 } from '../../src/host/events.js';
-import { shipsGui } from '../../src/host/gui.js';
+import { guiFolder, guiOptions, RPC_ID, shipsGui } from '../../src/host/gui.js';
 import { createPendingPermissions, isPermissionEvent } from '../../src/host/permissions.js';
 import { pluginRpc, rpcMethodMissing, serverPluginMissing } from '../../src/host/rpc.js';
 import {
@@ -310,9 +311,9 @@ test('server plugin session.update replaces metadata and session.get returns it 
   await event('session.metadata.updated', (item) => item.data.sessionID === session.id);
 });
 
-// The desktop app loads the GUI of every plugin the server lists with `features.gui`, from the
-// code `plugin.gui` serves, and hands it the server plugin's options as `ctx.options`.
-test('the host lists the plugin with its Desktop GUI and serves the built bundle', async () => {
+// The desktop app loads the window half of every plugin the server lists with `features.gui`,
+// from the folder `plugin.gui` names, and hands it the plugin's options as `ctx.options`.
+test('the host lists the plugin with its Desktop GUI and names the built plugin folder', async () => {
   const location = { directory: directory('gui') };
   const listed = await until(
     () => host.plugin.list({ location }),
@@ -322,10 +323,11 @@ test('the host lists the plugin with its Desktop GUI and serves the built bundle
   assert.ok(plugin && shipsGui(plugin));
   const bundle = await host.plugin.gui({ id: SuperSessions.id, location });
   assert.equal(
-    bundle.data.code,
-    readFileSync(new URL('../../dist/gui-experimental.cjs', import.meta.url), 'utf8')
+    guiFolder(bundle.data),
+    realpathSync(fileURLToPath(new URL('../../dist/gui', import.meta.url)))
   );
-  assert.equal(bundle.data.options.ghPath, 'gh-contract-missing');
+  assert.equal(guiOptions(bundle.data).ghPath, 'gh-contract-missing');
+  assert.equal(RPC_ID, SuperSessions.id);
 });
 
 // The GUI reads this failure as a server without the server plugin and shows sessions without
@@ -384,6 +386,11 @@ test('a plugin metadata write leaves activityTime alone, and a prompt moves it',
   /** Writes the history scan marker through the plugin's queue and returns the session before and after. */
   const scan = async (sessionID: string) => {
     const before = await read(sessionID);
+    // A session created in this millisecond would take the same `time.updated` from the write.
+    await until(
+      () => Date.now(),
+      (now) => now > before.time.updated
+    );
     await queue.update(context.session, sessionID, (refs) =>
       markScanned(refs, Date.now(), undefined)
     );

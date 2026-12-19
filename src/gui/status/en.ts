@@ -34,6 +34,5 @@ export const statusEn = {
   'refresh.missing':
     'Could not refresh. The opencode-super-sessions server plugin is not installed on this server.',
   'refresh.error': 'Could not refresh.',
-  'pill.open': 'Open pull request',
-  'pill.more': '{{count}} more checks'
+  'pill.open': 'Open pull request'
 } as const;

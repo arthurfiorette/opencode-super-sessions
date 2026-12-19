@@ -11,7 +11,7 @@ export const TESTED_UP_TO: string = pinnedVersion();
 /**
  * Whether a host version is newer than {@link TESTED_UP_TO} by minor or major. Patch releases
  * count as tested. A version that is not `major.minor.patch` also counts as tested: builds from
- * source report `local` (packages/cli/src/version.ts:8 in the OpenCode repository), and the
+ * source report `local` (packages/cli/src/version.ts:8 in the OpenCode repository at v2.6.4), and the
  * people running them are developing against the host anyway.
  */
 export function isUntested(version: string): boolean {

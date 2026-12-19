@@ -1,10 +1,12 @@
-import { z } from 'zod';
+import type { StateColors } from './colors.js';
 import type { PullCheck, Ref, RefKind, RefReview, RefState, RefStatus } from './ref.js';
+
+export type { StateColors } from './colors.js';
 
 // How a ref looks, decided once for every surface: the TUI draws these decisions with Nerd Font
 // glyphs and theme colors (`src/page/icons.ts`, `src/page/checks.ts`, `src/page/row.ts`), and the
-// Desktop GUI with octicons and CSS (`src/gui/ref-view.tsx`). No UI or Node.js import, so the GUI
-// bundle can load it.
+// Desktop GUI with octicons and node colors (`src/gui/ref-view.ts`). No UI or Node.js import, so
+// the GUI bundle can load it.
 
 /** A glyph a ref, its review or its checks draw, named after what it stands for. */
 export type LookIcon =
@@ -53,30 +55,6 @@ export const GITHUB_COLORS: Record<RefStatus, { dark: string; light: string }> =
   completed: { dark: '#ab7df8', light: '#8250df' },
   not_planned: { dark: '#9198a1', light: '#59636e' }
 };
-
-const hex = z.string().regex(/^#[0-9a-f]{6}$/i, { message: 'Use a #rrggbb color.' });
-const color = z.union([hex, z.strictObject({ dark: hex, light: hex })]);
-
-/** The `colors` option: a color per ref state, one for both modes or one per mode. */
-export const colorsSchema = z.strictObject({
-  open: color.optional(),
-  draft: color.optional(),
-  merged: color.optional(),
-  closed: color.optional(),
-  completed: color.optional(),
-  not_planned: color.optional()
-});
-
-export type StateColors = z.output<typeof colorsSchema>;
-
-/**
- * The `colors` option as the Desktop GUI gets it, unparsed from the plugin's options. A value
- * that does not parse counts as no override: the server plugin already warns about it.
- */
-export function parseColors(value: unknown): StateColors {
-  const parsed = colorsSchema.safeParse(value ?? {});
-  return parsed.success ? parsed.data : {};
-}
 
 /** The hex color of a ref state in the current mode: the user's override, else GitHub's. */
 export function stateColor(colors: StateColors, status: RefStatus, mode: 'dark' | 'light'): string {

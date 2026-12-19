@@ -4,7 +4,8 @@ allowBuilds:
   tree-sitter-bash: true
   tree-sitter-powershell: true
 # The plugin tracks the host it runs in, which users update as soon as it ships; the release age
-# check would hold every OpenCode release back by a day.
+# check would hold every OpenCode release back by a day. psychoscript ships together with the
+# `@opencode/codemode` version it pins, so it gets the same treatment, one exact version at a time.
 minimumReleaseAgeExclude:
   - '@opencode/*'
-  - psychoscript@0.9.0
+  - psychoscript@0.20.0

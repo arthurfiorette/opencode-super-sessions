@@ -1,29 +1,22 @@
-// The window's calls that wait on a forge (`refresh`, `pull.details`) outside the browser. The
-// app lets four requests per server run at once (packages/app/src/runtime/server/request-queue-
-// machine.ts:4 at v2.4.2), and a `pull.details` can take 15 s, so the Work lists, headers and the
-// pill of every open tab together held all four slots and the browser's own reads waited behind
-// them. They run one at a time per server here instead, which leaves the other slots to
-// everything else. Servers do not share slots, so each has its own line.
+// The window's calls that wait on a forge (`refresh`, `pull.details`) outside the browser. A
+// `pull.details` can take 15 s, and the Work lists, headers and the pill of every open tab ask at
+// once, so together they would keep a server busy while the browser's own reads wait. They run
+// one at a time per server here instead. Servers do not share a line.
 
 /**
- * How long one call may hold its server's line. The server's `gh` and `glab` calls time out at
- * 20 s, so a call past this is hung, and the calls behind it must not wait for it.
+ * How long one call may hold its server's line, in seconds. The server's `gh` and `glab` calls
+ * time out at 20 s, so a call past this is hung, and the calls behind it must not wait for it.
+ * It is also the timeout the task passes to its request: the app cannot abort one under way.
  */
-const CALL_TIMEOUT = 30_000;
+export const CALL_TIMEOUT = 30;
 
 /** Runs forge-bound calls one at a time per server, in call order. */
 export interface ForgeQueue {
   /**
-   * Runs `task` once the calls before it on `server` (a `ServerRef.id`) finished. A `signal` that
-   * aborts while the task waits takes it out of the line at once and rejects with the signal's
-   * reason. The task gets a signal that also aborts after {@link CALL_TIMEOUT}, to pass on to its
-   * request; once that signal aborts, the next call starts whether or not the task settled.
+   * Runs `task` once the calls before it on `server` (a server's key) finished. Once
+   * {@link CALL_TIMEOUT} passed, the next call starts whether or not the task settled.
    */
-  run<T>(
-    server: string,
-    task: (signal: AbortSignal) => Promise<T>,
-    signal?: AbortSignal
-  ): Promise<T>;
+  run<T>(server: string, task: () => Promise<T>): Promise<T>;
 }
 
 /** One server's line: whether a call holds it, and the calls waiting, oldest first. */
@@ -46,7 +39,7 @@ export function createForgeQueue(): ForgeQueue {
   };
 
   return {
-    run(server, task, signal) {
+    run(server, task) {
       let line = lines.get(server);
       if (line === undefined) {
         line = { busy: false, waiting: [] };
@@ -54,31 +47,20 @@ export function createForgeQueue(): ForgeQueue {
       }
       const own = line;
       return new Promise((resolve, reject) => {
-        if (signal?.aborted) {
-          reject(signal.reason);
-          return;
-        }
-        const leave = () => {
-          const index = own.waiting.indexOf(start);
-          if (index === -1) return;
-          own.waiting.splice(index, 1);
-          reject(signal?.reason);
-        };
+        /** Runs the task while it holds the line. */
         const start = () => {
-          signal?.removeEventListener('abort', leave);
-          const timeout = AbortSignal.timeout(CALL_TIMEOUT);
-          const limit = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
-          const released = new Promise<never>((_, rejectReleased) => {
-            limit.addEventListener('abort', () => rejectReleased(limit.reason), { once: true });
-          });
-          Promise.race([task(limit), released])
-            .then(resolve, reject)
-            .finally(() => {
-              own.busy = false;
-              advance(own);
-            });
+          let held = true;
+          /** Hands the line on, once. */
+          const release = () => {
+            if (!held) return;
+            held = false;
+            clearTimeout(timer);
+            own.busy = false;
+            advance(own);
+          };
+          const timer = setTimeout(release, CALL_TIMEOUT * 1000);
+          task().then(resolve, reject).finally(release);
         };
-        signal?.addEventListener('abort', leave, { once: true });
         own.waiting.push(start);
         advance(own);
       });

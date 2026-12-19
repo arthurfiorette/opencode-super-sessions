@@ -1,27 +1,93 @@
-import { Store } from '@opencode/plugin/gui';
-import { Schema } from 'effect';
+import type { Win } from '../kit/window.js';
 
-// The side tab's lasting choices, one value for the app. Older versions stored `workFolded` and
-// `scope` here too; nothing reads them any more.
+// The side tab's lasting choices, one value for the app (`side` in plugin.toml). A write spreads
+// the stored value, so fields other versions of the plugin keep there (`workFolded`, `scope`,
+// `width`) survive it.
 
-const SidePrefs = Schema.Struct({
+/** How many sessions the store remembers sizing; the oldest go first. */
+const SIZED_LIMIT = 500;
+
+/** What the `side` store holds. */
+interface SidePrefs {
   /** Whether the Working section is collapsed to its header. Absent expands it, as the app's does. */
-  workingCollapsed: Schema.optional(Schema.Boolean),
+  workingCollapsed?: boolean;
   /** Whether the Pinned section is collapsed to its header. Absent expands it. */
-  pinnedCollapsed: Schema.optional(Schema.Boolean)
-});
-
-export type SidePrefs = typeof SidePrefs.Type;
-
-/** The `Store.global` declaration, under `stores.side` in `Plugin.define`. */
-export const sidePrefs = Store.global(SidePrefs, {});
-
-/** Whether the Working section shows collapsed. */
-export function workingCollapsed(prefs: SidePrefs): boolean {
-  return prefs.workingCollapsed === true;
+  pinnedCollapsed?: boolean;
+  /**
+   * The sessions the tab set the side region's width in, oldest first, so a reload or another
+   * window never sets it again over the user's drag.
+   */
+  sized?: string[];
+  /**
+   * The height of the shelves' pane under Work, in points, as the user dragged the divider.
+   * Absent until a drag.
+   */
+  shelves?: number;
 }
 
-/** Whether the Pinned section shows collapsed. */
-export function pinnedCollapsed(prefs: SidePrefs): boolean {
-  return prefs.pinnedCollapsed === true;
+/** A section whose collapsed state the store keeps. */
+type ShelfName = 'working' | 'pinned';
+
+/** The side tab's stored choices; see {@link sidePrefs}. */
+export interface SidePrefsStore {
+  /** Whether a section shows collapsed. */
+  collapsed(shelf: ShelfName): boolean;
+  /** Collapses or expands a section in every session and window, and keeps the choice. */
+  setCollapsed(shelf: ShelfName, collapsed: boolean): void;
+  /** Whether the tab already set the side region's width in a session. */
+  sized(sessionID: string): boolean;
+  /** Remembers that the tab set the side region's width in a session. */
+  markSized(sessionID: string): void;
+  /** The height of the shelves' pane, in points; undefined until the user drags the divider. */
+  shelves(): number | undefined;
+  /** Keeps the height of the shelves' pane, for every session and window. */
+  setShelves(points: number): void;
+  /** Moves whenever the stored value changed. */
+  version(): number;
+}
+
+/** The field of each section's choice. */
+const FIELDS = { working: 'workingCollapsed', pinned: 'pinnedCollapsed' } as const;
+
+/** The stored sized sessions, or none when the value is not a list of ids. */
+function sizedOf(prefs: SidePrefs): string[] {
+  const sized: unknown = prefs.sized;
+  return Array.isArray(sized) ? sized.filter((id): id is string => typeof id === 'string') : [];
+}
+
+/** The side tab's stored choices, over the app's `side` store. Call it once in setup. */
+export function sidePrefs(win: Win): SidePrefsStore {
+  const store = win.services.Store.Value<SidePrefs>('side', {});
+  // A store write fires no redraw by itself.
+  const changed = win.ctx.CreateSignal<[]>();
+  store.Changed.Connect(() => changed.Fire());
+  return {
+    collapsed: (shelf) => store.Get()[FIELDS[shelf]] === true,
+    setCollapsed(shelf, collapsed) {
+      // Read fresh, so another window's choice for the other section stays.
+      const next = { ...store.Get() };
+      if (collapsed) next[FIELDS[shelf]] = true;
+      else delete next[FIELDS[shelf]];
+      store.Set(next);
+    },
+    sized: (sessionID) => sizedOf(store.Get()).includes(sessionID),
+    markSized(sessionID) {
+      const current = store.Get();
+      const sized = sizedOf(current);
+      if (sized.includes(sessionID)) return;
+      store.Set({ ...current, sized: [...sized, sessionID].slice(-SIZED_LIMIT) });
+    },
+    shelves() {
+      const points: unknown = store.Get().shelves;
+      return typeof points === 'number' && Number.isFinite(points) && points >= 0
+        ? points
+        : undefined;
+    },
+    setShelves(points) {
+      const current = store.Get();
+      if (current.shelves === points) return;
+      store.Set({ ...current, shelves: points });
+    },
+    version: () => store.Version()
+  };
 }

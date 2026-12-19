@@ -5,6 +5,14 @@
 //
 // Usage: node demo/start.mjs [--keep] [--no-running] [opencode arguments...]
 // OPENCODE_BIN names the opencode binary; it defaults to `opencode` on PATH.
+//
+// With --desktop it starts OpenCode Desktop on the same data instead: an `opencode serve` of the
+// demo's own, and the app pointed at it with the built window half (dist/gui) loaded from its
+// folder. The arguments after the flags go to the app, so `--at 3 --snap out.png --tree out.json`
+// draws it without a window.
+//
+// Usage: node demo/start.mjs --desktop [--keep] [--no-running] [OpenCode Desktop arguments...]
+// OPENCODE_DESKTOP_BIN names the app's binary; it defaults to the one in /Applications.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -14,7 +22,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { demoSessions, MODEL, RUNNING } from './sessions.mjs';
+import { demoSessions, MODEL, RUNNING, WAITING, WAITING_PROMPT } from './sessions.mjs';
 
 const demo = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(demo);
@@ -27,9 +35,11 @@ const config = path.join(home, '.config', 'opencode');
 const database = path.join(home, '.local', 'share', 'opencode', 'opencode.db');
 const seedFile = path.join(state, 'seed.json');
 const opencode = process.env.OPENCODE_BIN || 'opencode';
+const desktop =
+  process.env.OPENCODE_DESKTOP_BIN || '/Applications/OpenCode.app/Contents/MacOS/OpenCode';
 const windows = process.platform === 'win32';
 
-const own = new Set(['--keep', '--no-running']);
+const own = new Set(['--keep', '--no-running', '--desktop']);
 const flags = new Set(process.argv.slice(2).filter((arg) => own.has(arg)));
 const passthrough = process.argv.slice(2).filter((arg) => !own.has(arg));
 
@@ -363,6 +373,38 @@ function startModel() {
           choices: [{ index: 0, delta, finish_reason: finish }]
         })}\n\n`
       );
+    const asking = JSON.stringify(body.messages ?? []).includes(WAITING_PROMPT);
+    if (asking && body.tools?.some((tool) => tool.function?.name === 'question')) {
+      // The Desktop demo's waiting session: a question the user has not answered.
+      send({
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_demo_question',
+            type: 'function',
+            function: {
+              name: 'question',
+              arguments: JSON.stringify({
+                questions: [
+                  {
+                    question: 'Run it against the shared preview or a new one?',
+                    header: 'Preview',
+                    options: [
+                      { label: 'Shared preview', description: 'Runs now' },
+                      { label: 'New preview', description: 'Deploys first, about five minutes' }
+                    ]
+                  }
+                ]
+              })
+            }
+          }
+        ]
+      });
+      send({}, 'tool_calls');
+      response.end('data: [DONE]\n\n');
+      return;
+    }
     if (!body.tools?.length) {
       send({ role: 'assistant', content: 'Speed up search suggestions' });
       send({}, 'stop');
@@ -385,6 +427,80 @@ function startModel() {
   });
 }
 
+/**
+ * Runs OpenCode Desktop on the demo's own server until the app exits. The app gets the server's
+ * address and password, the window half from dist/gui, which it then runs without asking, and
+ * the demo's home, so its own data lands under `.state` too. It opens on the session the TUI
+ * demo runs, which gets the same prompt unless `--no-running` is set.
+ */
+async function runDesktop(model) {
+  const server = await startServer();
+  const env = { ...environment(), OPENCODE_PASSWORD: server.password };
+  if (!flags.has('--no-running')) {
+    await exec(
+      opencode,
+      [
+        'api',
+        '--server',
+        server.url,
+        'POST',
+        `/api/session/${RUNNING}/prompt`,
+        '-d',
+        JSON.stringify({ text: 'Do both and measure again.' })
+      ],
+      { env }
+    ).catch((error) => console.error(`Could not start the running session: ${error.message}`));
+  }
+  const child = spawn(
+    desktop,
+    [
+      '--server',
+      server.url,
+      '--live',
+      '--plugin-dir',
+      path.join(root, 'dist', 'gui'),
+      '--directory',
+      directory('storefront'),
+      // The app opens the first `--session` it is given, so one passed through replaces it.
+      ...(passthrough.includes('--session') ? [] : ['--session', RUNNING]),
+      ...passthrough
+    ],
+    {
+      cwd: directory('storefront'),
+      env: { ...environment(), OPENCODE_SERVER_PASSWORD: server.password },
+      stdio: 'inherit'
+    }
+  );
+  if (!flags.has('--no-running')) {
+    // Asked once the app starts: asked before, the question was cancelled as its Location shut
+    // down before the app connected.
+    setTimeout(() => {
+      exec(
+        opencode,
+        [
+          'api',
+          '--server',
+          server.url,
+          'POST',
+          `/api/session/${WAITING}/prompt`,
+          '-d',
+          JSON.stringify({ text: WAITING_PROMPT })
+        ],
+        { env }
+      ).catch((error) => console.error(`Could not start the waiting session: ${error.message}`));
+    }, 400);
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => child.kill(signal));
+  }
+  child.on('exit', (code, signal) => {
+    server.stop();
+    model.server.closeAllConnections();
+    model.server.close();
+    process.exitCode = code ?? (signal ? 1 : 0);
+  });
+}
+
 /** Seeds when needed, then runs the TUI in the storefront repository until it exits. */
 async function main() {
   if (flags.has('--keep') && existsSync(seedFile)) {
@@ -397,6 +513,10 @@ async function main() {
   writeShims(seededAt);
   const model = await startModel();
   writeConfig(model.url);
+  if (flags.has('--desktop')) {
+    await runDesktop(model);
+    return;
+  }
   const running = flags.has('--no-running')
     ? []
     : ['--session', RUNNING, '--prompt', 'Do both and measure again.'];

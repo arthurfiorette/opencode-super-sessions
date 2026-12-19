@@ -34,8 +34,8 @@ Changes must preserve these. `CONTRIBUTING.md` explains the reasoning.
 
 - Run `pnpm check` before committing.
 - TUI changes need a native render test that mounts the page through OpenTUI under Bun, including cold lazy-loading. Never insert raw text nodes into box renderables.
-- Desktop GUI changes need a test against the built bundle through `test/gui/harness.mjs`.
-- Window code (`src/gui` and every module it imports) never imports `node:*`: the app hands the window inert placeholders for Node.js built-ins.
+- Desktop GUI changes need a test against the built plugin folder (`dist/gui`) through `test/gui/harness.mjs`.
+- Window code (`src/gui` and every module it imports) loads no package at runtime but `@opencode/plugin` and `@opencode/ui`, through `require` in `src/gui/kit/host.ts`: no `node:*`, zod, effect or other `@opencode/*`. Type imports are fine. The app's engine runs no Node.js and lacks many globals: `tsconfig.gui.json` and `src/gui/globals.d.ts` say which exist.
 - Package tests must exercise the packed build.
 - Cleanup changes need a decision test for every rule and keep reason they touch; removal has no undo.
 - No skipped placeholder tests or tests that duplicate implementation logic.
