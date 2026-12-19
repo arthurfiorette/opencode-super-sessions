@@ -281,10 +281,10 @@ function reasoningHeading(source: string): string | undefined {
 /** A thought-only group as the app labels it: the last heading and the time it took. */
 function thoughtRow(key: string, steps: readonly Step[]): ChatRow {
   const parts = steps.flatMap((step) => (step.kind === 'thought' ? [step.part] : []));
+  // `findLast` is known to exist in the app's engine; `toReversed` was never seen to.
   const heading = parts
-    .toReversed()
     .map((part) => reasoningHeading(part.text))
-    .find((found) => found !== undefined);
+    .findLast((found) => found !== undefined);
   const settled = parts.every((part) => part.time?.completed !== undefined);
   const millis = parts.reduce(
     (sum, part) =>

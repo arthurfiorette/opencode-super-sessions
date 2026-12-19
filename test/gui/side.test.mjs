@@ -111,6 +111,9 @@ function rows(section) {
   ).map((node) => node.props.key.replace('\n', '/'));
 }
 
+/** Whether `node` is a list the app scrolls. */
+const isList = (node) => node.kind === 'virtualList';
+
 /** A row's node of a section by `server/id`. */
 function row(section, key) {
   const frame = all(app.panel(SIDE), { key: `side:${section}` })[0];
@@ -304,8 +307,7 @@ test('a shelf shorter than its rows shows whole rows at every tab height, so its
   await settle(10);
   const working = (height) => all(app.panel(SIDE, { height }), { key: 'side:working' })[0];
   const whole = working(4000);
-  const pitch =
-    all(whole, { key: 'row' })[0].props.h + all(whole, { key: 'side:working:rows' })[0].props.gap;
+  const pitch = all(whole, { key: 'row' })[0].props.h + all(whole, isList)[0].props.gap;
 
   for (let height = 260; height <= 900; height += 23) {
     const shown = working(height).props.h;
@@ -313,6 +315,52 @@ test('a shelf shorter than its rows shows whole rows at every tab height, so its
     assert.ok(Number.isInteger(hidden) && hidden >= 0 && hidden < 4, `${height}: ${shown}`);
   }
   assert.ok(working(400).props.h < whole.props.h);
+});
+
+// The app draws each session's tab with its lists at the top, so a session opened from a row far
+// down Pinned lost that row.
+test('a switch of session leaves Pinned where it was scrolled, moved only to show the row of the session opened', async () => {
+  const pins = ['ses_wait', 'ses_run', 'ses_parent', 'ses_unread', 'ses_old'];
+  start({ stores: { pins: { pins: pins.map((sessionID) => ({ server: LOCAL, sessionID })) } } });
+  show();
+  await until(() => rows('pinned').length === pins.length, 'the pins');
+  await settle(10);
+  const pinned = (height) => all(app.panel(SIDE, { height }), { key: 'side:pinned' })[0];
+  const list = () => all(pinned(520), isList)[0].props;
+  const pitch = all(pinned(4000), { key: 'row' })[0].props.h + list().gap;
+  const shown = pins.length - (pinned(4000).props.h - pinned(520).props.h) / pitch;
+  assert.ok(shown >= 2 && shown <= pins.length - 2, `${shown} rows shown`);
+
+  // Two rows down, the view starts at ses_parent, which the user opens from its row.
+  const before = list();
+  before.onScroll({ y: 2 * pitch });
+  app.route('ses_parent');
+  const kept = list();
+  assert.notEqual(kept.key, before.key);
+  assert.equal(kept.scrollToIndex, 2 + shown - 1);
+
+  // The first pin is above that view: the list moves up to it and no further.
+  app.route('ses_wait');
+  assert.equal(list().scrollToIndex, shown - 1);
+});
+
+// The shelves' height followed each session's linked work, so they moved on every switch.
+test('a drag of the divider under Work holds in every session', async () => {
+  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
+  show();
+  await until(() => rows('working').length === 4 && rows('pinned').length === 1, 'the rows');
+  await settle(10);
+  const height = 700;
+  const split = (sessionId) =>
+    all(app.panel(SIDE, { sessionId, height }), { key: 'side:split' })[0].props;
+  const before = split('ses_read').size;
+  assert.equal(split('ses_unread').size, before);
+
+  split('ses_read').onResize({ size: before + 60 });
+  assert.equal(split('ses_read').size, before + 60);
+  assert.equal(split('ses_unread').size, before + 60);
+  // What the shelves keep of the tab: its height less the app's 6-point divider and Work's pane.
+  assert.equal(app.stored('side').shelves, height - 6 - (before + 60));
 });
 
 test('viewing a session elsewhere takes its unread row out of Working without asking the server', async () => {

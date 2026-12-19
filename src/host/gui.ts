@@ -328,23 +328,47 @@ export function timelineGap(above: TimelineRowKind, below: TimelineRowKind): num
 export const ROW_IMAGES = false;
 
 /**
- * How the app draws an island, the chat's frame and the side region's card: `bg-base` with 10-point
- * corners and the `raised` elevation, a 0.5-point ring outside the box over two drops
- * (`surface` in packages/desktop/apps/desktop/src/shell/view/mod.rs:504-511 and `card_frame` with
- * `CARD_RADIUS` in packages/desktop/features/panels/src/view/region/frame.rs:58 and :584-589 at
- * v2.6.4; the drops and ring in `elevation`, packages/desktop/crates/opencode-ui/src/
- * palette.rs:592-614), 8 points apart (`ROW_GAP` in features/panels/src/width.rs:45) on the
- * window's `bg_deep`, which a plugin names `bg-weak` (`palette` in packages/desktop/crates/
- * opencode-plugin-runtime/src/theme.rs:24-25, beside the `raised` shadow at :217-225, both from
- * the active theme). Not checked against a host, since only the desktop app runs a window half.
+ * What `ui.splitPane` keeps between its two panes and how it sizes them, in points
+ * (packages/desktop/apps/desktop/src/plugin_host/ui/split_pane.rs at v2.6.4). The divider is a
+ * 6-point band (`HANDLE_THICKNESS`, :26) with a 1-point rule in its middle, as the app parts the
+ * side region's own split pane (packages/desktop/features/panels/src/view/region/frame.rs:
+ * 720-729): the pointer drags it and Shift+Arrow moves it. `size` is the first pane's and the
+ * second pane takes the rest. `minSize` holds for both panes: the first never grows past the
+ * whole less `minSize` and the divider (`effective_bounds`, :258-268), so it cannot cap the second
+ * pane alone. A dragged size holds until the `size` prop changes (`live_size`, :160-171), and
+ * `onResize` runs every 32 points of a drag and on its release (:28-29), so a caller that stores
+ * the size and hands it back owns it. A plugin cannot draw a second card in the region instead:
+ * the card clips the tab and draws its ring outside it. Seen in OpenCode Desktop 2.6.4 on demo
+ * data; not checked against a host in tests, since only the desktop app runs a window half.
  */
-export const ISLAND = {
-  fill: 'bg-base',
-  backdrop: 'bg-weak',
-  shadow: 'raised',
-  radius: 10,
-  gap: 8
-} as const;
+export const SPLIT_PANE = { divider: 6 } as const;
+
+/** A `ui.virtualList` of equal rows, as far as its scroll goes. */
+export interface ListScroll {
+  /** How far the list is scrolled, in points (`event.y` of its `onScroll`). */
+  readonly offset: number;
+  /** A row and the gap after it. */
+  readonly pitch: number;
+  /** The whole rows the list shows, with no padding of its own. */
+  readonly shown: number;
+}
+
+/**
+ * The row to hand `scrollToIndex` so a `ui.virtualList` at its top lands nearest to `list.offset`.
+ * A plugin sets no scroll offset; it names a row, and the list moves the least that shows it
+ * (`tx.scroll_into_view_in`, crates/rune-psychoscript/src/script.rs:728-736 of
+ * github.com/anomalyco/rune at 0762f07). From its top that puts the row's bottom on the list's,
+ * so the row that ends the view is `offset` in rows plus the rows shown; a row above the view
+ * lands on the list's top. The list moves only when the row differs from the one last named under
+ * its key (`should_scroll_to`, src/scroll.rs:231-233, called from src/ui/rows.rs:242-270), and
+ * each session's side tab keeps its own scroll, so a caller that wants the move on a switch of
+ * session draws the list under a new key. The list reports its moves, the app's and the user's
+ * alike, to `onScroll`. Seen in OpenCode Desktop 2.6.4 on demo data; not checked against a host
+ * in tests, since only the desktop app runs a window half.
+ */
+export function listEndRow(list: ListScroll): number {
+  return Math.round(list.offset / list.pitch) + list.shown - 1;
+}
 
 /** A project's icon as the server stores it (`ProjectIcon` of the HTTP API). */
 export interface ProjectIconInfo {

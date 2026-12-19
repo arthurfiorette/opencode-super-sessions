@@ -18,6 +18,11 @@ interface SidePrefs {
    * window never sets it again over the user's drag.
    */
   sized?: string[];
+  /**
+   * The height of the shelves' pane under Work, in points, as the user dragged the divider.
+   * Absent until a drag.
+   */
+  shelves?: number;
 }
 
 /** A section whose collapsed state the store keeps. */
@@ -33,6 +38,10 @@ export interface SidePrefsStore {
   sized(sessionID: string): boolean;
   /** Remembers that the tab set the side region's width in a session. */
   markSized(sessionID: string): void;
+  /** The height of the shelves' pane, in points; undefined until the user drags the divider. */
+  shelves(): number | undefined;
+  /** Keeps the height of the shelves' pane, for every session and window. */
+  setShelves(points: number): void;
   /** Moves whenever the stored value changed. */
   version(): number;
 }
@@ -67,6 +76,17 @@ export function sidePrefs(win: Win): SidePrefsStore {
       const sized = sizedOf(current);
       if (sized.includes(sessionID)) return;
       store.Set({ ...current, sized: [...sized, sessionID].slice(-SIZED_LIMIT) });
+    },
+    shelves() {
+      const points: unknown = store.Get().shelves;
+      return typeof points === 'number' && Number.isFinite(points) && points >= 0
+        ? points
+        : undefined;
+    },
+    setShelves(points) {
+      const current = store.Get();
+      if (current.shelves === points) return;
+      store.Set({ ...current, shelves: points });
     },
     version: () => store.Version()
   };

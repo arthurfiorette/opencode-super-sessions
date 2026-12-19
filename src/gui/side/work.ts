@@ -22,15 +22,6 @@ interface WorkSectionDeps {
 const HEAD = 28;
 const TOP = 4;
 
-/** The Work section, which also says how tall it is when that is known before layout. */
-export interface WorkSection extends Section {
-  /**
-   * The section's height while it lists nothing, its summary line alone, else undefined: the
-   * height of what it lists is known only once laid out.
-   */
-  height(props: PanelProps): number | undefined;
-}
-
 /**
  * Creates the Work section. Call it once in setup. It draws the tab's session's work under a
  * summary line that names what it tracks (`Work · 1 PR · 1 link`) with the main pull request's
@@ -39,19 +30,10 @@ export interface WorkSection extends Section {
  * same height, so the previous session's work never shows under the new one and "Nothing linked"
  * never flashes.
  */
-export function createWorkSection(win: Win, deps: WorkSectionDeps): WorkSection {
+export function createWorkSection(win: Win, deps: WorkSectionDeps): Section {
   const { refs } = deps;
   const list = createWorkList(win, refs);
   return {
-    height(props) {
-      const state = refs.read(targetOf(win, props));
-      const status = state?.status ?? 'loading';
-      if (status === 'loading') return TOP + HEAD;
-      if (status !== 'ready') return undefined;
-      return state?.view === undefined || workLines(state.view).length === 0
-        ? TOP + HEAD
-        : undefined;
-    },
     render(view, props) {
       const target = targetOf(win, props);
       // The same store entry as the session's header and composer pill, seeded from the
@@ -176,8 +158,8 @@ export function createWorkSection(win: Win, deps: WorkSectionDeps): WorkSection 
             role: 'group',
             label: win.t('side.work'),
             w: 'full',
-            // Its content's height, giving way to the shelves' heights (see the tab's render in
-            // index.ts).
+            // Its content's height, scrolling in the pane the tab gives it above the divider (see
+            // the tab's render in index.ts).
             shrink: true,
             minH: 0,
             pt: TOP,

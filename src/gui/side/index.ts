@@ -1,4 +1,4 @@
-import { ISLAND } from '../../host/gui.js';
+import { SPLIT_PANE } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
@@ -19,6 +19,12 @@ import { createWorkingSection } from './working-section.js';
 
 /** The panel's id, and its one tab's instance. */
 const SIDE = 'sessions';
+
+/**
+ * The least the divider leaves each pane of the tab, in points: Work's summary line and a few
+ * lines under it. The shelves ask for more once both list rows.
+ */
+const PANE_LEAST = 120;
 
 /** What the session header and the pin keys read and do with the side tab. */
 export interface SideControls {
@@ -180,48 +186,72 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
       width.fit(props);
-      // Two islands as the app draws the chat's and the region's: Work in the region's own card,
-      // the shelves in a second one under it, apart by the app's gap in the window's color. The
-      // region clips its body to its card's corners and draws the card's ring outside it, so the
-      // gap opens the card in two and the shadows draw the facing edges.
-      // Each shelf takes what it lists up to its share of the tab's height (`shelfCaps`), in
-      // whole rows, scrolling the rest; Work takes what is left and scrolls in its island.
-      const gap = Math.min(ISLAND.gap, props.height);
-      const [pinnedCap = 0, workingCap = 0] = shelfCaps(
-        props.height - gap,
-        [pinned.height(), working.height()],
-        work.height(props)
+      // Two panes parted by the app's divider, as the app parts the side region's own split pane:
+      // Work above, the shelves under it. The shelves' pane is as tall as the user dragged the
+      // divider to, in every session and window. Until a first drag it is as tall as what the
+      // shelves list, up to two thirds of the tab, their shares of the old grid. Neither depends
+      // on the session's work, so the divider stays where it is from session to session.
+      const needs = [pinned.height(), working.height()];
+      const natural = needs.reduce((sum, need) => sum + need, 0);
+      const workPane = ui.col({ key: 'side:work-pane', w: 'full', h: 'full', minH: 0 }, [
+        work.render(view, props)
+      ]);
+      const room = props.height - SPLIT_PANE.divider;
+      if (natural === 0 || room < 2 * PANE_LEAST) {
+        return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [workPane]);
+      }
+      const dragged = prefs.shelves();
+      // The app keeps one least height for both panes: what shows a row of each shelf, which
+      // also suits Work, or half the tab when the tab is too short for that twice.
+      const least = Math.min(
+        Math.max(PANE_LEAST, pinned.fit(0) + working.fit(0)),
+        Math.floor(room / 2)
       );
+      const within = (height: number) =>
+        Math.max(least, Math.min(room - least, Math.round(height)));
+      const wanted = within(dragged ?? Math.min(natural, (room * 2) / 3));
+      // Each shelf takes what it lists up to its share of the pane (`shelfCaps`), in whole rows,
+      // scrolling the rest.
+      const [pinnedCap = 0, workingCap = 0] = shelfCaps(wanted, needs);
+      const fits = [pinned.fit(pinnedCap), working.fit(workingCap)] as const;
+      // A dragged pane keeps its height, and what the whole rows leave of it stays empty at its
+      // bottom. A pane never dragged gives that to Work: a size handed back different from the
+      // one a drag reported replaces the dragged size (`SPLIT_PANE`), so only a height no drag
+      // is setting can follow the rows.
+      const shelvesPane = dragged === undefined ? within(fits[0] + fits[1]) : wanted;
       const shelves: UiNode[] = [];
-      const pinnedNode = pinned.render(view, props, pinned.fit(pinnedCap));
+      const pinnedNode = pinned.render(view, props, fits[0]);
       if (pinnedNode !== null) shelves.push(pinnedNode);
-      const workingNode = working.render(view, props, working.fit(workingCap));
+      const workingNode = working.render(view, props, fits[1]);
       if (workingNode !== null) shelves.push(workingNode);
-      const { radius } = ISLAND;
-      const island = { w: 'full', fill: ISLAND.fill, shadow: ISLAND.shadow } as const;
-      return ui.col({ key: 'side', w: 'full', h: 'full', gap, fill: ISLAND.backdrop }, [
-        ui.col(
+      return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
+        ui.splitPane(
           {
-            key: 'side:work-island',
-            ...island,
-            corners: [0, 0, radius, radius],
-            grow: 1,
-            shrink: true,
-            minH: 0
+            key: 'side:split',
+            dir: 'vertical',
+            // The first pane's, which the app sizes; the shelves' pane takes the rest, and the
+            // app keeps the least for it too.
+            size: room - shelvesPane,
+            minSize: least,
+            onResize: (event: { size?: number }) => {
+              if (typeof event.size === 'number') prefs.setShelves(Math.round(room - event.size));
+            }
           },
-          [work.render(view, props)]
-        ),
-        shelves.length === 0
-          ? null
-          : ui.col(
+          [
+            workPane,
+            ui.col(
               {
                 key: 'side:shelves',
-                ...island,
-                corners: [radius, radius, 0, 0],
-                shrink: false
+                w: 'full',
+                h: 'full',
+                minH: 0,
+                // Only a tab too short for a row of each shelf: the pane scrolls them.
+                scrollY: fits[0] + fits[1] > shelvesPane
               },
               shelves
             )
+          ]
+        )
       ]);
     }
   });

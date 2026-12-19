@@ -8,13 +8,16 @@ import type { Activity } from './activity.js';
 import type { SidePrefsStore } from './prefs.js';
 import type { OpenSession } from './section.js';
 import {
+  createShelfScroll,
   keyChips,
   machineTag,
   type Shelf,
+  type ShelfRows,
   shelf,
   shelfFit,
   shelfHeight,
-  shelfRow
+  shelfRow,
+  shelfShown
 } from './shelf.js';
 
 // The side tab's Pinned section, above Working: the window's pins in pin order, each with the
@@ -43,6 +46,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
   const { pins, machines, activity, prefs } = deps;
   const { App, Commands, Sessions } = win.services;
   const mac = App.Platform === 'macos';
+  const scroll = createShelfScroll();
 
   /**
    * The key that opens a pin, at the end of its title line: the user's binding of its slot's
@@ -78,7 +82,16 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
       const shown = pins.shown();
       if (shown.length === 0) return null;
       const collapsed = prefs.collapsed('pinned');
-      const routed = Sessions.Routed()?.serverId;
+      const at = Sessions.Routed();
+      const routed = at?.serverId;
+      const isCurrent = (pin: ShownPin) =>
+        pin.server === routed && pin.session.id === props.sessionId;
+      const place = scroll.place(
+        at === null ? undefined : `${at.serverId}\n${at.id}`,
+        shown.findIndex(isCurrent),
+        shown.length,
+        shelfShown(size ?? height())
+      );
       const minute = Math.floor(Date.now() / 60_000);
       // The user may rebind a slot's command at any time.
       const binds = shown.map((pin) =>
@@ -96,32 +109,39 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
         routed,
         minute,
         size ?? -1,
+        place.epoch,
+        place.reveal ?? -1,
         mac,
         view.dark
       ].join(':');
       return view.Memo('side:pinned', version, () => {
         const servers = machines.servers();
         const now = Date.now();
-        const rows = collapsed
-          ? []
-          : shown.map((pin, index) => {
-              const entry = activity.pinned(pin);
-              const machine = servers.find((item) => item.key === pin.server);
-              return shelfRow(win, view, {
-                entry,
-                current: pin.server === routed && pin.session.id === props.sessionId,
-                project: activity.project(pin.server, entry.projectID),
-                machine: machine === undefined ? undefined : machineTag(machine, servers.length),
-                now,
-                open: () => deps.open({ server: pin.server, id: pin.session.id }),
-                hint: hint(pin, binds[index]),
-                action: {
-                  icon: octicon('pin-slash'),
-                  label: win.t('browser.unpin'),
-                  run: () => pins.remove(pin.server, pin.session.id)
-                }
-              });
+        const rows: ShelfRows = {
+          count: shown.length,
+          version,
+          place,
+          scrolled: scroll.scrolled,
+          row: (index) => {
+            const pin = shown[index] as ShownPin;
+            const entry = activity.pinned(pin);
+            const machine = servers.find((item) => item.key === pin.server);
+            return shelfRow(win, view, {
+              entry,
+              current: isCurrent(pin),
+              project: activity.project(pin.server, entry.projectID),
+              machine: machine === undefined ? undefined : machineTag(machine, servers.length),
+              now,
+              open: () => deps.open({ server: pin.server, id: pin.session.id }),
+              hint: hint(pin, binds[index]),
+              action: {
+                icon: octicon('pin-slash'),
+                label: win.t('browser.unpin'),
+                run: () => pins.remove(pin.server, pin.session.id)
+              }
             });
+          }
+        };
         return shelf(
           view,
           {
@@ -130,7 +150,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
             count: shown.length,
             collapsed,
             toggle: () => prefs.setCollapsed('pinned', !collapsed),
-            // First in the tab's lower island, under its edge.
+            // First in the tab's lower pane, under the divider's rule.
             ruled: false
           },
           rows,

@@ -7,13 +7,16 @@ import type { Activity } from './activity.js';
 import type { SidePrefsStore } from './prefs.js';
 import type { OpenSession } from './section.js';
 import {
+  createShelfScroll,
   machineTag,
   type Shelf,
+  type ShelfRows,
   shelf,
   shelfFit,
   shelfHeight,
   shelfNote,
-  shelfRow
+  shelfRow,
+  shelfShown
 } from './shelf.js';
 import { type WorkingEntry, workingList } from './working.js';
 
@@ -39,6 +42,7 @@ interface WorkingSectionDeps {
 export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf {
   const { machines, pins, activity, prefs } = deps;
   const { Sessions } = win.services;
+  const scroll = createShelfScroll();
 
   // The list as last built, and what it was built from.
   let built: { at: string; entries: WorkingEntry[] } | undefined;
@@ -63,7 +67,16 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
       // The first show asks each machine for its sessions; later ones only what changed meanwhile.
       if (props.active) activity.wake();
       const collapsed = prefs.collapsed('working');
-      const routed = Sessions.Routed()?.serverId;
+      const at = Sessions.Routed();
+      const routed = at?.serverId;
+      const isCurrent = (entry: WorkingEntry) =>
+        entry.server === routed && entry.id === props.sessionId;
+      const place = scroll.place(
+        at === null ? undefined : `${at.serverId}\n${at.id}`,
+        list.findIndex(isCurrent),
+        list.length,
+        shelfShown(size ?? height())
+      );
       const version = [
         machines.version(),
         activity.version(),
@@ -73,33 +86,40 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
         routed,
         Math.floor(Date.now() / 60_000),
         size ?? -1,
+        place.epoch,
+        place.reveal ?? -1,
         view.dark
       ].join(':');
       return view.Memo('side:working', version, () => {
         const servers = machines.servers();
         const now = Date.now();
-        const rows = collapsed
-          ? []
-          : list.map((entry) => {
-              const machine = servers.find((item) => item.key === entry.server);
-              return shelfRow(win, view, {
-                entry,
-                current: entry.server === routed && entry.id === props.sessionId,
-                project: activity.project(entry.server, entry.projectID),
-                machine: machine === undefined ? undefined : machineTag(machine, servers.length),
-                now,
-                open: () => deps.open({ server: entry.server, id: entry.id }),
-                // A pin keeps a finished session in reach once opening it marks it read and it
-                // leaves Working. Working lists no pinned session, so the button always pins.
-                action: {
-                  icon: octicon('pin'),
-                  label: win.t('browser.pin'),
-                  run: () => {
-                    if (!pins.has(entry.server, entry.id)) pins.toggle(entry.server, entry.id);
-                  }
+        const rows: ShelfRows = {
+          count: list.length,
+          version,
+          place,
+          scrolled: scroll.scrolled,
+          row: (index) => {
+            const entry = list[index] as WorkingEntry;
+            const machine = servers.find((item) => item.key === entry.server);
+            return shelfRow(win, view, {
+              entry,
+              current: isCurrent(entry),
+              project: activity.project(entry.server, entry.projectID),
+              machine: machine === undefined ? undefined : machineTag(machine, servers.length),
+              now,
+              open: () => deps.open({ server: entry.server, id: entry.id }),
+              // A pin keeps a finished session in reach once opening it marks it read and it
+              // leaves Working. Working lists no pinned session, so the button always pins.
+              action: {
+                icon: octicon('pin'),
+                label: win.t('browser.pin'),
+                run: () => {
+                  if (!pins.has(entry.server, entry.id)) pins.toggle(entry.server, entry.id);
                 }
-              });
+              }
             });
+          }
+        };
         return shelf(
           view,
           {
@@ -108,7 +128,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
             count: list.length,
             collapsed,
             toggle: () => prefs.setCollapsed('working', !collapsed),
-            // Apart from Pinned above it in the same island; first in it without a pin.
+            // Apart from Pinned above it in the same pane; first in it without a pin.
             ruled: pins.shown().length > 0,
             end: ui.button({
               key: 'side:working:all',
@@ -118,11 +138,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
               onPress: view.Handler(deps.browse)
             })
           },
-          collapsed
-            ? []
-            : rows.length > 0
-              ? rows
-              : [shelfNote('side:working:none', win.t('side.working.none'))],
+          list.length > 0 ? rows : shelfNote('side:working:none', win.t('side.working.none')),
           { height: size, natural: height() }
         );
       });
