@@ -123,6 +123,8 @@ Avatars: `avatar-<color>`, `avatar-ring`, `avatar-text`. The gray avatar (`avata
 
 Rebuild this table for your version: draw each token in a probe plugin and read the colors from the `--tree` dump, or read the app's `theme.json`.
 
+A plugin ships a color theme with `ctx.AddTheme({ id, name, light, dark })`, with no capability. Each scheme resolves from `palette` (or `seeds`), then `overrides`, then `v2Overrides`, each over the last (`resolve_theme_variant`, `crates/opencode-plugin-runtime/src/theme.rs:88-209`). `v2Overrides` takes the token names of the app's `theme.json`, such as `background-bg-layer-01` and `text-text-muted`. `overrides` takes the older names its palette still reads, such as `syntax-keyword` and `background-stronger`. The app drops a value that is not a hex color and ignores an unknown token name, both silently, so write transparent as `#00000000` and check each name against `theme.json` and `crates/opencode-ui/src/palette.rs`. The theme lists in Settings > Appearance under `<plugin id>:<theme id>`, and a headless run paints with it through `--color-theme <that id>`.
+
 ## Stores
 
 - Declare each store in `plugin.toml`. `Store.Value(name, default)` gives `Get`, `Set`, `Version`, `Changed`.

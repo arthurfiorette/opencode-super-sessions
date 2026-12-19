@@ -343,6 +343,21 @@ export const ROW_IMAGES = false;
  */
 export const SPLIT_PANE = { divider: 6 } as const;
 
+/**
+ * A fully transparent color as a plugin's color theme writes it. The app resolves a scheme of a
+ * theme from its `palette`, then its `overrides`, then its `v2Overrides`, each over the last
+ * (`resolve_theme_variant` in packages/desktop/crates/opencode-plugin-runtime/src/theme.rs:
+ * 88-209 at v2.6.4), and drops a value that is not a hex color without a word (:95), so the word
+ * `transparent` would leave the token on the color under it. The names in `v2Overrides` are the
+ * tokens of the app's theme file (packages/desktop/apps/desktop/assets/theme.json) and those in
+ * `overrides` the older ones its palette still reads (packages/desktop/crates/opencode-ui/src/
+ * palette.rs). A name the app does not know changes nothing. The app lists a theme under
+ * `<plugin id>:<theme id>` (apps/desktop/src/plugin_host/bridge/contrib.rs:167), the id its
+ * `--color-theme` flag takes. Seen in OpenCode Desktop 2.6.4 on demo data; not checked against a
+ * host in tests, since only the desktop app runs a window half.
+ */
+export const THEME_TRANSPARENT = '#00000000';
+
 /** A `ui.virtualList` of equal rows, as far as its scroll goes. */
 export interface ListScroll {
   /** How far the list is scrolled, in points (`event.y` of its `onScroll`). */

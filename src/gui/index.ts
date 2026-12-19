@@ -10,6 +10,7 @@ import { reportPresence } from './presence.js';
 import { createRefsStore } from './refs-store.js';
 import { addSidePanel } from './side/index.js';
 import { addStatus } from './status/index.js';
+import { addTheme } from './theme.js';
 
 // The OpenCode Desktop window half, the entry of the plugin folder the package's
 // `./gui-experimental` export points at. The app runs the setup once per window and again after
@@ -33,4 +34,5 @@ export default plugin.defineWindow((ctx) => {
   const side = addSidePanel(win, { refs, machines, pins, browse: browser.open });
   addStatus(win, refs, side);
   addCommands(win, { browse: browser.open, pins, side });
+  addTheme(win);
 });

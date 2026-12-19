@@ -1003,6 +1003,23 @@ export function createApp(options = {}) {
     AddDialog: add('dialog'),
     AddPopover: add('popover'),
     AddSetting: add('setting'),
+    // The app drops a theme value that is not a hex color without a word (`resolve_theme_variant`
+    // in packages/desktop/crates/opencode-plugin-runtime/src/theme.rs:95 at v2.6.4), so the token
+    // keeps the color under it. Refused here, where it would otherwise show nowhere.
+    AddTheme(spec) {
+      for (const scheme of ['light', 'dark']) {
+        for (const group of ['seeds', 'palette', 'overrides', 'v2Overrides']) {
+          for (const [token, value] of Object.entries(spec[scheme]?.[group] ?? {})) {
+            if (!/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)) {
+              throw new Error(
+                `The theme ${spec.id} gives ${scheme} ${token} the value ${value}, which the app drops`
+              );
+            }
+          }
+        }
+      }
+      return add('theme')(spec);
+    },
     Disposing: appSignal()
   });
 

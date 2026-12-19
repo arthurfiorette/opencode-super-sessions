@@ -112,6 +112,7 @@ The same plugin adds to OpenCode Desktop:
 - pins. Pin a session with the pin key or the pin button on its row in the browser, or run "Super Sessions: Pin or unpin this session" for the open one. Active lists the pins first under Pinned, in the order you pinned them, numbered 1 to 9. `alt+1` to `alt+9` open the first nine from anywhere in Desktop. While the message box shows and you saved at least N model favorites, Desktop's own "Switch to favorite N" takes `alt+N` first. Rebind them in Settings > Shortcuts under "Super Sessions: Open pinned session". An archived pin is hidden until you restore the session, and a deleted session leaves the pins. These are Super Sessions pins, separate from the pins in Desktop's sidebar and in the terminal, since plugins cannot read or change Desktop's own. Desktop keeps them for all its windows. Auto-archive and worktree cleanup treat them as pinned. Pins made in OpenCode Desktop before 2.6 are not carried over, since Desktop 2.6 moves only its built-in plugins' saved data from the old app. Pin those sessions again.
 - the session's pull requests and issues in the session header, with their state, review and CI. A merged or closed pull request moves into `+N` once another one is open. `+N` opens the Super Sessions side tab with the session's work, and hides it again.
 - a Super Sessions tab in the side panel of every session, described below
+- a color theme, [Gruvbox Glass](#gruvbox-glass-color-theme)
 - the session's open pull request above the message box, colored by its checks and review, with a menu that opens it and lists its checks, failed ones first
 
 ### Super Sessions side tab
@@ -129,6 +130,10 @@ A pull request, issue, check or link opens in your default browser. Hold `shift`
 Rename, delete, fork and peek are only in the terminal browser, and pins do not move between Desktop and the terminal. Reordering pins is not supported yet: unpin and pin again to move one to the end. Auto-archive and worktree cleanup run only while a terminal TUI is open, and they treat sessions open in Desktop tabs as open. `closeTabOnArchive`, `scope` and `colors` apply in Desktop too.
 
 Desktop support uses OpenCode's experimental plugin API for the app, so an OpenCode Desktop update can break it until the plugin catches up. The terminal is not affected.
+
+### Gruvbox Glass color theme
+
+The plugin ships its own color theme for Desktop, Gruvbox Glass. It is the theme Super Sessions looks best with: Gruvbox colors on a dark slate, with a light scheme too. Pick "Gruvbox Glass" in Settings > Appearance. Desktop keeps your current theme until you do.
 
 ### Keys in the Desktop browser
 
