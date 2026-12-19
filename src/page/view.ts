@@ -24,7 +24,7 @@ import {
   untrack
 } from 'solid-js';
 import { archiveKeepingDate, type KeepActivity, keepActivity } from '../archive.js';
-import { openUrl, refUrl } from '../browser.js';
+import { refUrl } from '../browser.js';
 import { useCliSettings } from '../cli-settings.js';
 import { COMMAND_PALETTE, HOST_COMMANDS, NEW_SESSION, OVER_HOST } from '../host/keymap.js';
 import {
@@ -38,7 +38,7 @@ import {
 } from '../host/session-api.js';
 import { DIALOG_BACKDROP, dialogTheme, sessionBackground } from '../host/theme.js';
 import { homeWithPrompt } from '../host/tui.js';
-import { copyLink } from '../link.js';
+import { copyLink, openLink } from '../link.js';
 import { FORGE_NAMES, linkFailure } from '../link-failure.js';
 import { type ProviderId, type PullDetails, refKey, refKind, refNumber } from '../refs/ref.js';
 import { rowRefs, workLinks } from '../refs/summary.js';
@@ -655,7 +655,7 @@ export default function SessionBrowser(props: PageProps) {
   const openRef = () => {
     const pull = pullView() ? selectedPull() : undefined;
     if (pull !== undefined) {
-      if (!openUrl(refUrl(pull.ref, pull.state))) toast('Could not open the browser.', 'error');
+      openLink(context, refUrl(pull.ref, pull.state));
       return;
     }
     const session = selected();
@@ -672,7 +672,7 @@ export default function SessionBrowser(props: PageProps) {
       toast('No pull request, issue or link on this session.');
       return;
     }
-    if (!openUrl(url)) toast('Could not open the browser.', 'error');
+    openLink(context, url);
   };
 
   /** The forge the selected row's refs live on, for the reload's title and messages. */
@@ -813,7 +813,7 @@ export default function SessionBrowser(props: PageProps) {
       return;
     }
     const item = workItem();
-    if (item && !openUrl(item.url)) toast('Could not open the browser.', 'error');
+    if (item) openLink(context, item.url);
   };
   /** `c` in the Work rows: copies the selected row's URL. */
   const copyWork = () => {
