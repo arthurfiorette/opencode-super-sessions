@@ -156,10 +156,13 @@ OpenCode --server <url> --live --plugin-dir <dist/gui> --session <id> \
     { "t": 5.0, "type": "tap", "key": "<node key>" },
     { "t": 5.2, "type": "tap", "x": 370, "y": 20 },
     { "t": 5.4, "type": "move", "x": 700, "y": 300 },
-    { "t": 5.8, "type": "scroll", "x": 500, "y": 360, "dy": 400, "dur": 0.3 }
+    { "t": 5.8, "type": "scroll", "x": 500, "y": 360, "dy": 400, "dur": 0.3 },
+    { "t": 6.4, "type": "drag", "key": "<split pane key>-divider", "dy": 80, "dur": 0.5 }
   ]
 }
 ```
+
+Prefer `key` to coordinates in `tap` and `drag`: a script that taps a point presses whatever a layout change moved there, and the run still ends with a picture.
 
 A real macOS Option plus S arrives as `{ "name": "ß", "alt": true, "code": "KeyS", "base": "s" }`. Script it that way when you test a key, or the test passes on a key the user cannot produce.
 
