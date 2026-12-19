@@ -9,6 +9,31 @@ import { readFileSync } from 'node:fs';
 export const TESTED_UP_TO: string = pinnedVersion();
 
 /**
+ * The oldest OpenCode release this version runs on. The Desktop part is a plugin folder only
+ * OpenCode Desktop 2.6 loads, and the terminal and server parts are built and tested against the
+ * 2.6 plugin API alone, so an older host gets none of the plugin, with a message that says to
+ * upgrade, instead of parts that may misbehave.
+ */
+export const MINIMUM = { major: 2, minor: 6 } as const;
+
+/**
+ * Whether a host version is older than {@link MINIMUM}. A version that is not
+ * `major.minor.patch` is not, and neither is a `0.0.0` one, which builds from a development
+ * branch report: see {@link isUntested} for the builds that carry no release number.
+ */
+export function isTooOld(version: string): boolean {
+  const host = parse(version);
+  if (host === undefined || host.major === 0) return false;
+  if (host.major !== MINIMUM.major) return host.major < MINIMUM.major;
+  return host.minor < MINIMUM.minor;
+}
+
+/** What a host older than {@link MINIMUM} tells its user, in a toast or the server's log. */
+export function upgradeNotice(version: string): string {
+  return `This version of Super Sessions needs OpenCode ${MINIMUM.major}.${MINIMUM.minor} or later, and this is OpenCode ${version}. Nothing of the plugin is on until you upgrade OpenCode.`;
+}
+
+/**
  * Whether a host version is newer than {@link TESTED_UP_TO} by minor or major. Patch releases
  * count as tested. A version that is not `major.minor.patch` also counts as tested: builds from
  * source report `local` (packages/cli/src/version.ts:8 in the OpenCode repository at v2.6.4), and the

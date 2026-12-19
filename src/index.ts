@@ -1,10 +1,11 @@
 import { Plugin } from '@opencode/plugin';
 import { type Options, parseOptions } from './config.js';
+import { isTooOld, upgradeNotice } from './host/compat.js';
 import { SuperSessions } from './rpc.js';
 import { handleEvent, registerShellHook } from './server/detection.js';
 import { rpcHandlers } from './server/handlers.js';
 import { registerNotices } from './server/notices.js';
-import { getRuntime, warn } from './server/runtime.js';
+import { getRuntime, warn, warnOnce } from './server/runtime.js';
 import { serverDefaults } from './server/settings.js';
 import { getSweeper } from './server/sweep.js';
 import { registerInstructions, registerTools } from './server/tools.js';
@@ -17,6 +18,13 @@ import { registerInstructions, registerTools } from './server/tools.js';
 export default Plugin.define({
   id: 'opencode-super-sessions',
   async setup(context) {
+    const version = context.app.version;
+    if (isTooOld(version)) {
+      // Nothing registers: no tools, hooks, RPC or event subscriber run on a host the plugin
+      // was not built for. The terminal half says the same in a toast.
+      warnOnce(upgradeNotice(version));
+      return;
+    }
     const options = readOptions(context.options);
     if (options === undefined) {
       await registerInert(context);

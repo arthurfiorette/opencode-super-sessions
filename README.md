@@ -28,8 +28,7 @@ It replaces OpenCode's session list with a larger overlay where you can:
 
 ## Requirements
 
-- OpenCode 2.4.0 or later.
-- For the Desktop part, OpenCode Desktop 2.6 or later. Earlier Desktop versions show none of the Desktop part, and the terminal part works as usual.
+- OpenCode 2.6 or later, and OpenCode Desktop 2.6 or later for the Desktop part. Upgrade OpenCode before you install or update the plugin. On an older OpenCode nothing of the plugin is on, and the terminal says so in a message each time it starts.
 - A [Nerd Font](https://www.nerdfonts.com/) in your terminal. A Mono variant keeps the columns aligned. The Notion and Sentry icons need Nerd Fonts 3.3 or later.
 - `gh` for GitHub or `glab` for GitLab, logged in (see [Forge support](#forge-support)). Without them the browser still works, without pull requests and issues.
 
@@ -259,7 +258,7 @@ The first removal asks for confirmation. "Run cleanup now" in the settings shows
 
 ## Compatibility
 
-The plugin needs OpenCode 2.4.0 or later and is tested with OpenCode 2.6 and OpenCode Desktop 2.6. On a newer minor or major release the terminal part works as usual and shows a warning once, and the Desktop part may break (see [OpenCode Desktop](#opencode-desktop)). If the terminal browser crashes, the built-in list opens instead.
+The plugin needs OpenCode 2.6 or later and is tested with OpenCode 2.6 and OpenCode Desktop 2.6. On an older release it turns itself off: the terminal, the server and Desktop get none of it, and the terminal shows a message that asks you to upgrade OpenCode. Versions of the plugin before 1.0 run on OpenCode 2.4 and 2.5. On a newer minor or major release the terminal part works as usual and shows a warning once, and the Desktop part may break (see [OpenCode Desktop](#opencode-desktop)). If the terminal browser crashes, the built-in list opens instead.
 
 ## Limitations
 

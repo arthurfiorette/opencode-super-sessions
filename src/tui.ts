@@ -6,7 +6,7 @@ import { archiveKeepingDate, keepActivity } from './archive.js';
 import { COMMAND_GROUP } from './commands.js';
 import { type Options, parseOptions } from './config.js';
 import { createHistoryScanner } from './history-scan.js';
-import { isUntested } from './host/compat.js';
+import { isTooOld, isUntested, upgradeNotice } from './host/compat.js';
 import {
   CLASSIC_LIST,
   DIALOG_MODE,
@@ -26,6 +26,9 @@ import type { TuiSettings } from './settings/store.js';
 import { installSidebar } from './sidebar.js';
 
 const TITLE = 'Super Sessions';
+
+/** How long the toast that asks for a newer OpenCode stays: long enough to read two sentences. */
+const UPGRADE_TOAST_MS = 15_000;
 
 /** Each forge's name, CLI and the option that points at the CLI, for the status lines. */
 const FORGES: Record<ProviderId, { name: string; cli: string; option: string }> = {
@@ -50,6 +53,18 @@ function availability(provider: ProviderId, state: Availability): string {
 export default Plugin.define({
   id: 'opencode-super-sessions.tui',
   setup(context) {
+    const version = context.app.version;
+    if (isTooOld(version)) {
+      // Before anything is installed: the built-in list, keys and sidebar stay as they are. Said
+      // on every start, since nothing else shows why the plugin is missing.
+      context.ui.toast.show({
+        title: TITLE,
+        message: upgradeNotice(version),
+        variant: 'error',
+        duration: UPGRADE_TOAST_MS
+      });
+      return;
+    }
     let options: Options;
     try {
       options = parseOptions(context.options);

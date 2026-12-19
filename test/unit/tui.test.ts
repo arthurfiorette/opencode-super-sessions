@@ -7,7 +7,7 @@ import plugin from '../../src/tui.js';
 test('session.list falls through to the classic list with a literal false', async () => {
   const layers: KeymapLayer[] = [];
   const context = {
-    app: { name: 'opencode', version: '2.2.5', channel: 'latest' },
+    app: { name: 'opencode', version: '2.6.0', channel: 'latest' },
     options: {},
     storage: {
       store: () => [{ imported: true, ids: [] }, async () => {}] as const,

@@ -135,7 +135,7 @@ const missing = (directory) =>
  * `extra` sessions join the fixtures.
  */
 async function host(
-  version = '2.2.5',
+  version = '2.6.0',
   search = async () => {
     throw new Error('not registered');
   },

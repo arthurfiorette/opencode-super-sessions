@@ -395,7 +395,7 @@ The `@opencode/*` pins only fix the types and the tests. At runtime the plugin r
 - `tui.ts`: the slot names (`app`, `session.composer.top`, `sidebar.content`), the focused editor's text on the renderer, and the Home route's `prompt`.
 - `rpc.ts`: the `type` and `data` of an RPC error a handler returned, `rpc.unavailable` for a server without the server plugin, and `rpc.method_not_found` for a method an older server plugin lacks.
 - `git.ts`: how the plugin runs git next to the agent.
-- `compat.ts`: `TESTED_UP_TO` and the untested-version check.
+- `compat.ts`: `TESTED_UP_TO` and the untested-version check, and `MINIMUM`, the oldest release the plugin runs on. On an older host the server plugin registers nothing and logs why, and the TUI plugin installs nothing and shows a toast on every start (`isTooOld`, read by `src/index.ts` and `src/tui.ts` before anything else). Raise `MINIMUM` when the plugin starts to need an API of a newer release.
 - `forms.ts`, `permissions.ts`: the events of questions and permission requests waiting on the user.
 
 Each assumption and what checks it:
