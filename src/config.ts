@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { z } from 'zod';
-import { colorsSchema } from './refs/look.js';
+import { colorsSchema } from './refs/colors.js';
 import { providerIdSchema } from './refs/ref.js';
 
 // Mirrors opencode-zero-trust: executables run without a shell, so arguments in the value would be

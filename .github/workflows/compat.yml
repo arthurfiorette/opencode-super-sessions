@@ -38,8 +38,8 @@ jobs:
           bun-version: 1.3.14
 
       # @opencode/theme pins @opentui/core exactly, so its dependency names the OpenTUI release
-      # that OpenCode version ships with. @opencode/plugin names the effect release the Desktop
-      # app provides to the GUI bundle the same way.
+      # that OpenCode version ships with. @opencode/plugin names the effect release the server
+      # and the TUI load the plugin's halves with the same way.
       - name: Resolve the latest OpenCode and its OpenTUI and effect versions
         id: versions
         run: |
@@ -113,6 +113,14 @@ jobs:
         timeout-minutes: 10
         run: pnpm test:gui
 
+      # The packed build, as the host resolves it: the server and TUI entries, and the Desktop
+      # plugin folder `./gui-experimental` must point at.
+      - name: Package test
+        id: package
+        continue-on-error: true
+        timeout-minutes: 10
+        run: pnpm build && pnpm test:package
+
       - name: Report the result
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,6 +134,7 @@ jobs:
           CONTRACT: ${{ steps.contract.outcome }}
           TUI: ${{ steps.tui.outcome }}
           GUI: ${{ steps.gui.outcome }}
+          PACKAGE: ${{ steps.package.outcome }}
         run: |
           failed=""
           [ "$TYPECHECK" = success ] || failed="$failed- typecheck"$'\n'
@@ -134,10 +143,11 @@ jobs:
           [ "$CONTRACT" = success ] || failed="$failed- contract tests"$'\n'
           [ "$TUI" = success ] || failed="$failed- native TUI tests"$'\n'
           [ "$GUI" = success ] || failed="$failed- Desktop GUI tests"$'\n'
+          [ "$PACKAGE" = success ] || failed="$failed- package test"$'\n'
 
           if [ -z "$failed" ]; then
             {
-              echo "OpenCode $OPENCODE with OpenTUI $OPENTUI passed the typecheck, unit, integration, contract, native TUI and Desktop GUI tests."
+              echo "OpenCode $OPENCODE with OpenTUI $OPENTUI passed the typecheck, unit, integration, contract, native TUI, Desktop GUI and package tests."
               if [ "$OPENCODE" != "$PINNED" ]; then
                 echo
                 echo "The pins are still at $PINNED. Updating the \`@opencode/*\` pins to $OPENCODE raises \`TESTED_UP_TO\` with them."

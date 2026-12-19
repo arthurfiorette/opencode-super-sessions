@@ -1,6 +1,7 @@
 import type { ForgeDefinition, RefCandidate, RepoRef } from '../providers/provider.js';
 import type { SearchHit, SearchMatch } from '../rpc.js';
-import { type Ref, refKey, type WorkLink } from './ref.js';
+import { refKey } from './keys.js';
+import type { Ref, WorkLink } from './ref.js';
 import { recognizeLink } from './work-link.js';
 
 /** A search query reduced to what the ranking compares. */

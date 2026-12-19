@@ -1,7 +1,8 @@
 // Auto-archive decides on the server, where ref states live, and archives in a TUI: the server
-// plugin's `session.update` ignores `archived` (OpenCode 2.4.0, packages/core/src/plugin/host.ts:594),
-// and the daemon's HTTP credentials never reach plugins. A TUI claims due sessions over RPC and
-// archives them with its HTTP client, so nothing is archived while no TUI is open.
+// plugin's `session.update` ignored `archived` before OpenCode 2.4.3 (it archives at v2.6.4,
+// packages/core/src/plugin/host.ts:643), and the daemon's HTTP credentials never reach plugins.
+// A TUI claims due sessions over RPC and archives them with its HTTP client, so nothing is
+// archived while no TUI is open.
 
 const DAY = 24 * 60 * 60_000;
 // A TUI that claimed sessions and never reported back (closed, crashed) loses them after this.

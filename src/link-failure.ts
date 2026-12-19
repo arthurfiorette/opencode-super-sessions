@@ -1,4 +1,4 @@
-import { rpcError, serverPluginMissing } from './host/rpc.js';
+import { rpcError, serverPluginMissing } from './host/rpc-error.js';
 import type { ProviderId } from './refs/ref.js';
 
 // Why a `link` RPC failed, read once for the TUI browser (`src/page/view.ts`) and the Desktop Work

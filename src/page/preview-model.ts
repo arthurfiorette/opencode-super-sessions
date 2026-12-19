@@ -5,9 +5,9 @@ import type {
 } from '@opencode/client';
 
 // The session preview's data side that both browsers share: the context usage of the TUI's
-// header (src/page/preview-header.ts), the tool helpers of its transcript
-// (src/page/transcript-model.ts) and the Desktop preview's chat lines. It imports neither OpenTUI
-// nor `node:*`, so the Desktop window can bundle it.
+// header (src/page/preview-header.ts) and the tool helpers of its transcript
+// (src/page/transcript-model.ts). It imports neither OpenTUI nor `node:*`, so the Desktop window
+// can bundle it.
 
 /** Context window usage: tokens in it now, and their share of the model's limit when known. */
 export interface ContextUsage {
@@ -113,152 +113,6 @@ export function patchFiles(value: unknown): PatchFile[] {
     const deletions = typeof file.deletions === 'number' ? file.deletions : 0;
     return [{ type, path, patch: file.patch, deletions }];
   });
-}
-
-/** One line of the Desktop preview's chat: a prompt, assistant text, or a tool call. */
-export type ChatLine =
-  | { kind: 'user'; key: string; text: string }
-  | { kind: 'text'; key: string; text: string }
-  | { kind: 'tool'; key: string; text: string; failed: boolean; running: boolean };
-
-/**
- * The chat lines of messages in chronological order: user prompts, assistant text, and one line
- * per tool call or `!` command, labelled by {@link toolSummary}. Thoughts, notices and step
- * footers stay out, since the preview is a glance at the conversation. `directory` shortens the
- * paths under the session's directory.
- */
-export function chatLines(
-  messages: readonly SessionMessageInfo[],
-  directory: string | undefined
-): ChatLine[] {
-  const lines: ChatLine[] = [];
-  for (const message of messages) {
-    if (message.type === 'user') {
-      if (message.text.trim()) lines.push({ kind: 'user', key: message.id, text: message.text });
-    } else if (message.type === 'shell') {
-      lines.push({
-        kind: 'tool',
-        key: message.id,
-        text: `$ ${firstLine(message.command)}`,
-        failed:
-          message.status === 'killed' ||
-          message.status === 'timeout' ||
-          (message.exit !== undefined && message.exit !== 0),
-        running: message.status === 'running'
-      });
-    } else if (message.type === 'assistant') {
-      let ordinal = 0;
-      for (const part of message.content) {
-        if (part.type === 'text') {
-          const key = `${message.id}:text:${ordinal++}`;
-          if (part.text.trim()) lines.push({ kind: 'text', key, text: part.text });
-        } else if (part.type === 'tool') {
-          const status = part.state.status;
-          lines.push({
-            kind: 'tool',
-            key: `${message.id}:${part.id}`,
-            text: toolSummary(part, directory),
-            failed: status === 'error',
-            running: status === 'streaming' || status === 'running'
-          });
-        }
-      }
-    }
-  }
-  return lines;
-}
-
-/**
- * A tool call in one line, with the labels the TUI's transcript gives its inline and block tools
- * (`toolView` in src/page/transcript.ts, from packages/tui/src/routes/session, MIT): `Read
- * src/a.ts:1-40`, `Grep "x" in src (3 matches)`, `$ pnpm test`, `Edit src/a.ts`. Tools the TUI
- * draws as a block show their header only.
- */
-export function toolSummary(part: SessionMessageAssistantTool, directory?: string): string {
-  const input = toolInput(part);
-  const metadata = toolMetadata(part);
-  const text = (key: string) => {
-    const value = input[key];
-    return typeof value === 'string' ? value : undefined;
-  };
-  const path = (value: string | undefined) => shortPath(value ?? '', directory);
-  const where = text('path') ? ` in ${path(text('path'))}` : '';
-  const matches = (value: unknown) =>
-    typeof value === 'number' && value > 0
-      ? ` (${value} ${value === 1 ? 'match' : 'matches'})`
-      : '';
-  const completed = part.state.status === 'completed';
-  switch (canonicalTool(part.name)) {
-    case 'shell':
-      return text('command') ? `$ ${firstLine(text('command') ?? '')}` : 'Writing command…';
-    case 'glob':
-      return `Glob "${text('pattern') ?? ''}"${where}${matches(metadata.count)}`;
-    case 'grep':
-      return `Grep "${text('pattern') ?? ''}"${where}${matches(metadata.matches)}`;
-    case 'read': {
-      const offset = typeof input.offset === 'number' ? input.offset : 0;
-      const limit = typeof input.limit === 'number' ? input.limit : 0;
-      const range =
-        input.offset !== undefined || input.limit !== undefined
-          ? `:${offset || 1}-${limit ? (offset || 1) + limit - 1 : ''}`
-          : '';
-      return text('path') ? `Read ${path(text('path'))}${range}` : 'Reading file…';
-    }
-    case 'webfetch':
-      return `WebFetch ${text('url') ?? ''}`;
-    case 'websearch':
-      return `Web Search "${text('query') ?? ''}"`;
-    case 'write':
-      return `${completed ? 'Wrote' : 'Write'} ${path(text('path'))}`;
-    case 'edit':
-      return `Edit ${path(patchFiles(metadata.files)[0]?.path ?? text('path'))}`;
-    case 'patch': {
-      const files = patchFiles(metadata.files);
-      const first = files[0];
-      if (first === undefined) return part.state.status === 'error' ? 'Patch failed' : 'Patching';
-      const more = files.length > 1 ? ` +${files.length - 1}` : '';
-      const verb =
-        first.type === 'add' ? 'Created' : first.type === 'delete' ? 'Deleted' : 'Patched';
-      return `${verb} ${path(first.path)}${more}`;
-    }
-    case 'todowrite':
-      return part.state.status === 'error' ? 'Todo update failed' : 'Todos';
-    case 'question': {
-      const count = Array.isArray(input.questions) ? input.questions.length : 0;
-      return `Asked ${count} question${count === 1 ? '' : 's'}`;
-    }
-    case 'skill': {
-      const name = typeof metadata.name === 'string' ? metadata.name : text('id');
-      return `Skill "${name ?? ''}"`;
-    }
-    case 'subagent': {
-      const agent = text('agent') ?? text('subagent_type') ?? 'General';
-      const name = text('sessionID') ? 'Continue subagent' : `${titlecase(agent)} Subagent`;
-      return `${name}: ${text('description') ?? 'Subagent'}`;
-    }
-    case 'execute': {
-      const calls = Array.isArray(metadata.toolCalls) ? metadata.toolCalls.length : 0;
-      return calls > 0 ? `execute (${calls} call${calls === 1 ? '' : 's'})` : 'execute';
-    }
-    default: {
-      const args = inputSummary(input).replace(/\s+/g, ' ');
-      return `${part.name}${args ? ` ${args}` : ''}`;
-    }
-  }
-}
-
-/** A path relative to `directory` when it lies inside it, else as it is. */
-function shortPath(value: string, directory: string | undefined): string {
-  if (!directory || !value.startsWith(directory)) return value;
-  const rest = value.slice(directory.length);
-  if (rest === '') return '.';
-  return rest.startsWith('/') || rest.startsWith('\\') ? rest.slice(1) : value;
-}
-
-/** The first line of a command, with `…` when more follow. */
-function firstLine(text: string): string {
-  const lines = text.trim().split('\n');
-  return lines.length > 1 ? `${lines[0]}…` : (lines[0] ?? '');
 }
 
 /** Capitalizes each word, as the host does for agent names (packages/tui/src/util/locale.ts, MIT). */

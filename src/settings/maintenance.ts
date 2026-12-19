@@ -120,8 +120,8 @@ export function installMaintenance(
       await keepActivity(keepActivityHere(context), due);
       for (const sessionID of due) {
         try {
-          // The archive path that works: the TUI's HTTP client. The server plugin's
-          // `session.update` ignores `archived`.
+          // Through the TUI's HTTP client, the one archive path that works on every supported
+          // host: the server plugin's `session.update` ignored `archived` before OpenCode 2.4.3.
           await setArchived(context.client, sessionID, true);
           archived.push(sessionID);
           if (tui.closeTabOnArchive()) context.ui.tabs.close(sessionID);

@@ -1,26 +1,22 @@
-import { afterEach, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { createSignal } from 'solid-js';
-import { createClient, createData, createServer, startGui, until } from './harness.mjs';
+import { afterEach, test } from 'node:test';
+import { all, createApp, failure, LOCAL, press, settle, until } from './harness.mjs';
 
-const { sessionRefViewSchema } = await import('../../dist/rpc.js');
+// The side tab's Pinned and Working sections, from the built window half: which sessions on
+// which machine need the user, where a pinned one lists, what a row opens, the collapsed state
+// the app keeps, and what the tab asks of the servers while it is hidden.
 
-// The Super Sessions side tab in the built bundle: the routed session's Work, and the Working
-// section of the sessions that need the user on every machine, which a session switch leaves alone.
-
+const REMOTE = 'remote';
+const SIDE = 'sessions';
 const NOW = Date.now();
 const HOUR = 3_600_000;
-const SIDE = 'opencode-super-sessions:sessions';
 
-/**
- * A root session. `ran` is how many hours ago its latest run started, `idle` and `viewed` how
- * many hours ago that run ended and the user last looked; undefined leaves the time out.
- */
-const session = (id, title, { project = 'proj', ran = 3, idle, viewed } = {}) => ({
+/** A server's copy of a root session; `ran`, `idle` and `viewed` are hours ago. */
+const info = (id, { ran = 3, idle, viewed, directory = '/work/shop' } = {}) => ({
   id,
-  title,
-  projectID: project,
-  location: { directory: project === 'proj' ? '/work/widgets' : '/work/other' },
+  title: `Title ${id}`,
+  projectID: 'prj_shop',
+  location: { directory },
   time: {
     created: NOW - 72 * HOUR,
     updated: NOW,
@@ -29,360 +25,472 @@ const session = (id, title, { project = 'proj', ran = 3, idle, viewed } = {}) =>
     ...(viewed === undefined ? {} : { viewed: NOW - viewed * HOUR })
   }
 });
-const SESSIONS = [
-  // Idle and read: never in Working.
-  session('ses_a', 'Split the build', { ran: 5, idle: 4, viewed: 3 }),
-  session('ses_b', 'Read the logs', { ran: 5, idle: 4, viewed: 3 }),
-  session('ses_read', 'Tidy the docs', { ran: 2, idle: 1, viewed: 0.5 }),
-  // Waits on a permission while it runs.
-  session('ses_wait', 'Ask to deploy', { ran: 0.1 }),
-  // Runs, in another project.
-  session('ses_run', 'Port the parser', { project: 'other', ran: 0.5 }),
-  // Finished an hour ago, unread; and two days ago, unread.
-  session('ses_unread', 'Fix the flaky test', { ran: 2, idle: 1 }),
-  session('ses_old', 'Old report', { ran: 49, idle: 48 })
+
+// This machine: one waiting on a question, two running (one through a subagent), one finished
+// an hour ago unread, one finished unread two days ago, one read.
+const LOCAL_SESSIONS = [
+  info('ses_wait', { ran: 0.1 }),
+  info('ses_run', { ran: 0.5 }),
+  info('ses_parent', { ran: 0.4 }),
+  info('ses_unread', { ran: 2, idle: 1 }),
+  info('ses_old', { ran: 49, idle: 48 }),
+  info('ses_read', { ran: 2, idle: 1, viewed: 0.5 })
 ];
-const PERMISSION = { id: 'per_1', sessionID: 'ses_wait', action: 'bash', resources: ['deploy'] };
-const pr = (number) => ({
-  provider: 'github',
-  host: 'github.com',
-  repo: 'acme/widgets',
-  kind: 'pr',
-  number
-});
-const tracking = (number) =>
-  sessionRefViewSchema.parse({
-    links: [{ ref: pr(number), source: 'agent', linkedAt: 1 }],
-    branchRefs: [],
-    states: {
-      [`github:github.com/acme/widgets/pr/${number}`]: {
-        status: 'open',
-        title: `Pull ${number}`,
-        url: `https://github.com/acme/widgets/pull/${number}`
-      }
-    }
-  });
-const plain = sessionRefViewSchema.parse({ links: [], branchRefs: [], states: {} });
-const VIEWS = { ses_a: tracking(7), ses_b: tracking(8) };
-const viewsOf = (ids) => Object.fromEntries(ids.map((id) => [id, VIEWS[id] ?? plain]));
-const rpcs = {
-  'rpc.refresh': ({ sessionIDs }) => viewsOf(sessionIDs),
-  'rpc.done.facts': ({ sessionIDs }) =>
-    Object.fromEntries(sessionIDs.map((id) => [id, { pending: false }])),
-  'rpc.search': () => []
-};
+// Another machine: one running.
+const REMOTE_SESSIONS = [info('ses_far', { ran: 0.2, directory: '/srv/far' })];
 
-let gui;
-afterEach(() => gui?.dispose());
+let app;
+afterEach(() => app?.dispose());
 
-/**
- * Starts the GUI on a fake server with `ses_a` routed and another machine whose one session
- * runs. `refs` answers the `refs` RPC, by default at once. Returns both clients, this machine's
- * data, the routed session's getter, a route to another session, and the project list reads.
- */
-async function start(
-  refs = ({ sessionIDs }) => viewsOf(sessionIDs),
-  { pins, sessions, gone } = {}
-) {
-  const client = createClient({
-    'session.get': ({ sessionID }) => SESSIONS.find((item) => item.id === sessionID),
-    'session.list': ({ archived, project }) => ({
-      data: archived
-        ? []
-        : SESSIONS.filter((item) => project === undefined || item.projectID === project)
-    }),
-    'message.list': () => ({ data: [], cursor: {} }),
-    'rpc.refs': refs,
-    ...rpcs
-  });
-  const data = createData({
-    running: ['ses_wait', 'ses_run'],
-    permissions: { ses_wait: [PERMISSION] },
-    sessions,
-    gone
-  });
-  // The synced projects, counted: rows must not look a project up each.
-  let projectReads = 0;
-  data.project = {
-    list: () => {
-      projectReads++;
-      return [
-        { id: 'proj', name: 'widgets', canonical: '/work/widgets' },
-        { id: 'other', name: 'other', canonical: '/work/other' }
-      ];
-    }
-  };
-  const server = createServer({ client, data });
-  const remoteClient = createClient({
-    'session.list': ({ archived }) => ({
-      data: archived
-        ? []
-        : [
-            {
-              ...session('ses_remote', 'Remote work', { project: 'far', ran: 0.2 }),
-              location: { directory: '/srv/far' }
-            }
-          ]
-    }),
-    'rpc.refs': ({ sessionIDs }) => viewsOf(sessionIDs),
-    ...rpcs
-  });
-  // Another machine: neither the app's own server nor a loopback connection.
-  const remote = {
-    ...createServer({
-      id: 'remote',
-      client: remoteClient,
-      data: createData({ running: ['ses_remote'] }),
-      builtin: false
-    }),
-    local: false
-  };
-  const refOf = (id) => ({ server, id, key: `${server.id}\n${id}`, directory: '/work/widgets' });
-  const [routed, route] = createSignal(refOf('ses_a'));
-  gui = await startGui({
-    session: routed(),
-    servers: [server, remote],
-    // Another session tab, whose side region the row click keeps open.
-    openSessions: [refOf('ses_unread')],
-    ...(pins === undefined ? {} : { stores: { pins: { pins } } })
-  });
-  return {
-    client,
-    remoteClient,
-    data,
-    routed,
-    // The tab shows in the next session already, as it does once it was open there.
-    route(id) {
-      gui.ctx.layout.open(SIDE, refOf(id));
-      route(refOf(id));
-      gui.setSession(routed());
+/** Starts the window with ses_read routed, on both machines, with `options` over the defaults. */
+function start(options = {}) {
+  const copies = { [LOCAL]: LOCAL_SESSIONS, [REMOTE]: REMOTE_SESSIONS };
+  app = createApp({
+    servers: [
+      { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+      { key: REMOTE, name: 'Far box', state: 'ready', isLocal: false }
+    ],
+    sessions: [
+      ...LOCAL_SESSIONS.map((session) => ({
+        id: session.id,
+        title: session.title,
+        directory: session.location.directory,
+        projectId: 'prj_shop'
+      })),
+      {
+        id: 'ses_wait',
+        directory: '/work/shop',
+        title: 'Title ses_wait',
+        status: 'waiting-question'
+      },
+      {
+        id: 'ses_run',
+        directory: '/work/shop',
+        title: 'Title ses_run',
+        busy: true,
+        status: 'busy'
+      },
+      {
+        id: 'ses_child',
+        directory: '/work/shop',
+        title: 'Child',
+        parentId: 'ses_parent',
+        busy: true
+      },
+      { id: 'ses_far', directory: '/srv/far', title: 'Title ses_far', serverId: REMOTE, busy: true }
+    ],
+    routed: 'ses_read',
+    http: {
+      'GET /api/session': (request) => ({
+        data: request.query.archived === 'true' ? [] : copies[request.server]
+      }),
+      'GET /api/session/:id': (request) => {
+        const found = copies[request.server].find((session) => session.id === request.params.id);
+        return { data: found };
+      },
+      'GET /api/project': () => [
+        { id: 'prj_shop', canonical: '/work/shop', name: 'Shop', time: {}, sandboxes: [] }
+      ]
     },
-    projectReads: () => projectReads
-  };
+    ...options
+  }).start();
+  return app;
 }
 
-/** Shows the side tab in the routed session and waits for the Working rows. */
-async function showTab(routed) {
-  gui.ctx.layout.open(SIDE, routed());
-  const panel = gui.panel('sessions', routed);
-  await until(() => row('ses_unread') && row('ses_remote'), 'the Working rows');
-  return panel;
+/** Shows the side tab in the routed session, as the user's toggle does. */
+const show = () => app.setPanelState(SIDE, 'ses_read', 'visible');
+
+/** The rows of a section (`pinned` or `working`), as `server/id`, in order. */
+function rows(section) {
+  const root = app.panel(SIDE);
+  const frame = all(root, { key: `side:${section}` })[0];
+  if (frame === undefined) return [];
+  return all(
+    frame,
+    (node) => typeof node.props.key === 'string' && node.props.key.includes('\n')
+  ).map((node) => node.props.key.replace('\n', '/'));
 }
 
-const lists = (client) => client.calls.filter((call) => call.name === 'session.list').length;
-// The Pinned section reuses the Working markup, so the Working rows are the ones outside it.
-const WORKING = '.ss-working:not(.ss-pinned)';
-const row = (id) => document.querySelector(`${WORKING} [data-session="${id}"]`);
-const rows = () =>
-  [...document.querySelectorAll(`${WORKING} [data-session]`)].map((node) => node.dataset.session);
-const current = (id) => row(id).getAttribute('aria-current') === 'page';
+/** Whether `node` is a list the app scrolls. */
+const isList = (node) => node.kind === 'virtualList';
 
-test('Working lists waiting, then running, then unread from the last day, and no session list', async () => {
-  const { routed } = await start();
-  await showTab(routed);
+/** A row's node of a section by `server/id`. */
+function row(section, key) {
+  const frame = all(app.panel(SIDE), { key: `side:${section}` })[0];
+  return all(frame, { key: key.replace('/', '\n') })[0];
+}
 
-  assert.deepEqual(rows(), ['ses_wait', 'ses_remote', 'ses_run', 'ses_unread']);
-  assert.ok(row('ses_wait').querySelector('[data-marker="waiting"]'));
-  assert.ok(row('ses_run').querySelector('[data-marker="running"]'));
-  assert.ok(row('ses_unread').querySelector('[data-marker="unread"]'));
-  // The project's list and its scope switch are gone: idle read sessions show nowhere.
-  assert.equal(document.querySelector('.ss-side-scope'), null);
-  assert.equal(document.querySelector('.ss-side [data-session="ses_a"]'), null);
-  assert.equal(document.querySelector('.ss-side [data-session="ses_read"]'), null);
+/** The requests for sessions the window sent, as `server path`. */
+const sessionReads = () =>
+  app.requests
+    .filter((request) => request.kind === 'http' && request.path.startsWith('/api/session'))
+    .map((request) => `${request.server} ${request.path}`);
+
+test('Working lists waiting, then running, then unread from the last day, on both machines, and the pin buttons move a row between Working and Pinned', async () => {
+  start();
+  show();
+  await until(() => rows('working').includes(`${LOCAL}/ses_unread`), 'the unread row');
+  await settle(10);
+
+  // The parent runs through its subagent; the far machine's running session sorts by its start.
+  assert.deepEqual(rows('working'), [
+    `${LOCAL}/ses_wait`,
+    `${REMOTE}/ses_far`,
+    `${LOCAL}/ses_parent`,
+    `${LOCAL}/ses_run`,
+    `${LOCAL}/ses_unread`
+  ]);
+  assert.deepEqual(rows('pinned'), []);
+
+  press(all(row('working', `${REMOTE}/ses_far`), { key: 'action' })[0]);
+  await until(() => rows('pinned').length === 1, 'the pinned row');
+  assert.deepEqual(app.stored('pins').pins, [{ server: REMOTE, sessionID: 'ses_far' }]);
+  assert.deepEqual(rows('pinned'), [`${REMOTE}/ses_far`]);
+  assert.equal(rows('working').includes(`${REMOTE}/ses_far`), false);
+
+  press(all(row('pinned', `${REMOTE}/ses_far`), { key: 'action' })[0]);
+  await until(() => rows('working').includes(`${REMOTE}/ses_far`), 'the row back in Working');
+  assert.deepEqual(rows('pinned'), []);
+  assert.deepEqual(app.stored('pins').pins, []);
 });
 
-test('Working spans projects and machines, with one list per machine and the server icon only on the remote row', async () => {
-  const { client, remoteClient, routed } = await start();
-  await showTab(routed);
-
-  const place = (id) => row(id).querySelector('.ss-working-project').textContent;
-  assert.equal(place('ses_run'), 'other');
-  assert.equal(place('ses_wait'), 'widgets');
-  assert.equal(place('ses_remote'), 'far');
-  assert.ok(row('ses_remote').querySelector('[data-icon="server"]'));
-  for (const id of ['ses_wait', 'ses_run', 'ses_unread']) {
-    assert.equal(row(id).querySelector('[data-icon="server"]'), null, id);
+// Splitting the app's label on `+` alone drew "Ctrl+K Ctrl+C" as three keys, one of them "K Ctrl".
+test('a pin bound to two strokes shows each stroke as its own keys, on Linux and on macOS', async () => {
+  const pinned = { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] };
+  const keys = () =>
+    all(row('pinned', `${LOCAL}/ses_unread`), { key: 'hint' })[0].children.map((stroke) =>
+      all(stroke, (node) => node.kind === 'text').map((t) => t.value)
+    );
+  for (const [platform, label, strokes] of [
+    [
+      'linux',
+      'Ctrl+K Ctrl+C',
+      [
+        ['Ctrl', 'K'],
+        ['Ctrl', 'C']
+      ]
+    ],
+    [
+      'macos',
+      '⌃K ⌃C',
+      [
+        ['⌃', 'K'],
+        ['⌃', 'C']
+      ]
+    ]
+  ]) {
+    start({
+      platform,
+      stores: { pins: pinned },
+      keybinds: { 'opencode-super-sessions.pin.open.1': label }
+    });
+    show();
+    await until(() => rows('pinned').length === 1, 'the pinned row');
+    assert.deepEqual(keys(), strokes, platform);
+    app.dispose();
   }
-  assert.equal(lists(client), 1);
-  assert.equal(lists(remoteClient), 1);
 });
 
-test('a click on a row opens its session focused and keeps the side tab there', async () => {
-  const { routed } = await start();
-  await showTab(routed);
+test('a session routed without the tab gets it in its strip, and a tab on screen only as the fallback becomes the selection', async () => {
+  start();
+  app.setPanelState(SIDE, 'ses_unread', 'closed');
+  app.route('ses_unread');
+  await settle(10);
+  assert.deepEqual(app.layout.at(-1), {
+    call: 'open',
+    panelId: SIDE,
+    sessionId: 'ses_unread',
+    instance: SIDE,
+    background: true
+  });
 
-  row('ses_unread').click();
-  assert.deepEqual(gui.tabs, [{ server: 'sidecar', id: 'ses_unread', focus: true }]);
-  assert.deepEqual(gui.layout.at(-1), { key: SIDE, session: 'ses_unread', background: true });
+  // The app draws the listed tab on screen as its pane's fallback.
+  app.panel(SIDE, { sessionId: 'ses_unread' });
+  await settle(10);
+  assert.deepEqual(app.layout.at(-1), {
+    call: 'open',
+    panelId: SIDE,
+    sessionId: 'ses_unread',
+    instance: SIDE,
+    background: true,
+    mode: 'select'
+  });
+  const calls = app.layout.length;
+  app.panel(SIDE, { sessionId: 'ses_unread' });
+  await settle(10);
+  assert.equal(app.layout.length, calls);
 });
 
-test('answering the permission moves the session from waiting to running, in the same row', async () => {
-  const { data, routed } = await start();
-  await showTab(routed);
-  const node = row('ses_wait');
-  assert.equal(node.dataset.attention, 'waiting');
+test('a Working or Pinned row opens its session focused on its own server and selects the tab there, opening its region', async () => {
+  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
+  show();
+  await until(() => row('working', `${REMOTE}/ses_far`), 'the far row');
+  // A background open without `select` would only list the tab, leaving the region shut.
+  const selected = (sessionId) => ({
+    call: 'open',
+    panelId: SIDE,
+    sessionId,
+    instance: SIDE,
+    background: true,
+    mode: 'select'
+  });
 
-  data.emit({ type: 'permission.replied', data: { sessionID: 'ses_wait', requestID: 'per_1' } });
-  await until(() => row('ses_wait')?.dataset.attention === 'running', 'the running row');
-  assert.equal(row('ses_wait'), node);
-  assert.equal(node.querySelector('[data-marker="waiting"]'), null);
-  assert.deepEqual(rows(), ['ses_wait', 'ses_remote', 'ses_run', 'ses_unread']);
+  press(all(row('working', `${REMOTE}/ses_far`), { key: 'row' })[0]);
+  assert.deepEqual(app.opened.at(-1), { server: REMOTE, sessionId: 'ses_far', focus: true });
+  assert.deepEqual(app.layout.at(-1), selected('ses_far'));
+
+  app.route('ses_read');
+  show();
+  await until(() => row('pinned', `${LOCAL}/ses_unread`), 'the pinned row');
+  press(all(row('pinned', `${LOCAL}/ses_unread`), { key: 'row' })[0]);
+  assert.deepEqual(app.opened.at(-1), { server: LOCAL, sessionId: 'ses_unread', focus: true });
+  assert.deepEqual(app.layout.at(-1), selected('ses_unread'));
 });
 
-// A session switch re-rendered every row and looked each row's project up again: about 440 ms per
-// click on a real machine.
-test('a session switch keeps every Working row and looks the projects up once, not per row', async () => {
-  const { routed, route, projectReads } = await start();
-  await showTab(routed);
-  const nodes = new Map(rows().map((id) => [id, row(id)]));
-  const reads = projectReads();
+test('a collapsed section stays collapsed when the window sets up again on the same store', async () => {
+  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
+  show();
+  await until(() => rows('pinned').length === 1, 'the pinned row');
+  press(all(app.panel(SIDE), { key: 'side:pinned:toggle' })[0]);
+  press(all(app.panel(SIDE), { key: 'side:working:toggle' })[0]);
+  assert.deepEqual(rows('pinned'), []);
+  const stored = { side: app.stored('side'), pins: app.stored('pins') };
+  app.dispose();
 
-  route('ses_wait');
-  await until(() => current('ses_wait'), 'the current row');
-  route('ses_unread');
-  await until(() => current('ses_unread'), 'the new current row');
-  assert.equal(current('ses_wait'), false);
-  for (const [id, node] of nodes) assert.equal(row(id), node, `the row of ${id}`);
-  assert.equal(projectReads(), reads);
+  start({ stores: stored });
+  show();
+  await until(() => all(app.panel(SIDE), { key: 'side:pinned' }).length === 1, 'the Pinned header');
+  await settle(10);
+  assert.deepEqual(rows('pinned'), []);
+  assert.deepEqual(rows('working'), []);
+
+  press(all(app.panel(SIDE), { key: 'side:pinned:toggle' })[0]);
+  assert.deepEqual(rows('pinned'), [`${LOCAL}/ses_unread`]);
 });
 
-test('after a switch, Work shows what the browser holds before the refs answer', async () => {
-  let hold = false;
-  const { routed, route } = await start(({ sessionIDs }) =>
-    hold ? new Promise(() => {}) : viewsOf(sessionIDs)
-  );
-  // The browser loads the project's lists and refs into the shared model.
-  await gui.command('browse').run();
-  await until(() => document.querySelector('[role="dialog"] [data-session="ses_b"]'), 'the dialog');
+// A window resize or the app's sidebar toggling changes the region the same way a drag does, and
+// the tab took it for the user's width in every later session.
+test('the tab sets the side region to 360 points once per session, and never over a later width', async () => {
+  start();
+  show();
+  // The app ignores the panel's width and opens the region at what the chat leaves of the row.
+  app.panel(SIDE);
+  await until(() => app.resized.length === 1, 'the resize');
+  assert.deepEqual(app.resized, [360]);
+
+  // The region moves under the tab, by a drag or a wider window: the tab leaves it.
+  app.services.Layout.ResizeSide(620);
+  app.panel(SIDE);
+  await settle();
+  app.route('ses_wait');
+  show();
+  app.panel(SIDE);
+  await until(() => app.resized.length === 3, 'the second session resize');
+  assert.deepEqual(app.resized, [360, 620, 360]);
+
+  // A reload, or another window, remembers the sessions already sized.
+  const stored = app.stored('side');
+  app.dispose();
+  start({ stores: { side: stored } });
+  show();
+  app.panel(SIDE);
+  await settle();
+  assert.deepEqual(app.resized, []);
+});
+
+// A shelf cut between two rows scrolled to its end with its first row cut through the title, which
+// read as a pinned row drawn without its first line.
+test('a shelf shorter than its rows shows whole rows at every tab height, so its scroll ends on whole rows', async () => {
+  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
+  show();
+  await until(() => rows('working').length === 4 && rows('pinned').length === 1, 'the rows');
+  await settle(10);
+  const working = (height) => all(app.panel(SIDE, { height }), { key: 'side:working' })[0];
+  const whole = working(4000);
+  const pitch = all(whole, { key: 'row' })[0].props.h + all(whole, isList)[0].props.gap;
+
+  for (let height = 260; height <= 900; height += 23) {
+    const shown = working(height).props.h;
+    const hidden = (whole.props.h - shown) / pitch;
+    assert.ok(Number.isInteger(hidden) && hidden >= 0 && hidden < 4, `${height}: ${shown}`);
+  }
+  assert.ok(working(400).props.h < whole.props.h);
+});
+
+// The app draws each session's tab with its lists at the top, so a session opened from a row far
+// down Pinned lost that row.
+test('a switch of session leaves Pinned where it was scrolled, moved only to show the row of the session opened', async () => {
+  const pins = ['ses_wait', 'ses_run', 'ses_parent', 'ses_unread', 'ses_old'];
+  start({ stores: { pins: { pins: pins.map((sessionID) => ({ server: LOCAL, sessionID })) } } });
+  show();
+  await until(() => rows('pinned').length === pins.length, 'the pins');
+  await settle(10);
+  const pinned = (height) => all(app.panel(SIDE, { height }), { key: 'side:pinned' })[0];
+  const list = () => all(pinned(520), isList)[0].props;
+  const pitch = all(pinned(4000), { key: 'row' })[0].props.h + list().gap;
+  const shown = pins.length - (pinned(4000).props.h - pinned(520).props.h) / pitch;
+  assert.ok(shown >= 2 && shown <= pins.length - 2, `${shown} rows shown`);
+
+  // Two rows down, the view starts at ses_parent, which the user opens from its row.
+  const before = list();
+  before.onScroll({ y: 2 * pitch });
+  app.route('ses_parent');
+  const kept = list();
+  assert.notEqual(kept.key, before.key);
+  assert.equal(kept.scrollToIndex, 2 + shown - 1);
+
+  // The first pin is above that view: the list moves up to it and no further.
+  app.route('ses_wait');
+  assert.equal(list().scrollToIndex, shown - 1);
+});
+
+// The shelves' height followed each session's linked work, so they moved on every switch.
+test('a drag of the divider under Work holds in every session', async () => {
+  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
+  show();
+  await until(() => rows('working').length === 4 && rows('pinned').length === 1, 'the rows');
+  await settle(10);
+  const height = 700;
+  const split = (sessionId) =>
+    all(app.panel(SIDE, { sessionId, height }), { key: 'side:split' })[0].props;
+  const before = split('ses_read').size;
+  assert.equal(split('ses_unread').size, before);
+
+  split('ses_read').onResize({ size: before + 60 });
+  assert.equal(split('ses_read').size, before + 60);
+  assert.equal(split('ses_unread').size, before + 60);
+  // What the shelves keep of the tab: its height less the app's 6-point divider and Work's pane.
+  assert.equal(app.stored('side').shelves, height - 6 - (before + 60));
+});
+
+test('viewing a session elsewhere takes its unread row out of Working without asking the server', async () => {
+  start();
+  show();
+  await until(() => rows('working').includes(`${LOCAL}/ses_unread`), 'the unread row');
+  await settle(10);
+  const before = sessionReads().length;
+
+  // Another client looked at it after its run ended.
+  app.emit('session.viewed', { sessionID: 'ses_unread', idle: NOW - HOUR / 2 });
+  assert.ok(!rows('working').includes(`${LOCAL}/ses_unread`));
+  assert.ok(rows('working').includes(`${LOCAL}/ses_run`));
+  await settle(10);
+  assert.deepEqual(sessionReads().slice(before), []);
+});
+
+// A failed read left the list's copy from before the run, so a finished session could drop out
+// of Working until another event came; asking again from a render would ask on every redraw.
+test('a failed read of a session is asked again at the next minute, not on every redraw', async () => {
+  let fail = true;
+  const done = info('ses_run', { ran: 0.5, idle: 0.1 });
+  start({
+    fakeTimers: true,
+    http: {
+      'GET /api/session': (request) => ({
+        data:
+          request.query.archived === 'true' ? [] : request.server === LOCAL ? LOCAL_SESSIONS : []
+      }),
+      'GET /api/session/:id': (request) => {
+        if (request.params.id !== 'ses_run') return { data: info(request.params.id) };
+        if (fail) throw failure('bad_gateway', 'Bad gateway', undefined, 502);
+        return { data: done };
+      },
+      'GET /api/project': () => []
+    }
+  });
+  show();
+  await until(() => rows('working').includes(`${LOCAL}/ses_run`), 'the running row');
+  await settle(10);
+  const first = sessionReads().length;
+  const runReads = () =>
+    sessionReads()
+      .slice(first)
+      .filter((path) => path.endsWith('/ses_run')).length;
+
+  app.setSession({ id: 'ses_run', busy: false, status: 'idle' });
+  app.emit('session.execution.succeeded', { sessionID: 'ses_run' });
+  app.panel(SIDE);
+  await until(() => runReads() === 1, 'the read after the run');
+  await settle(10);
+  for (let i = 0; i < 3; i++) app.panel(SIDE);
+  await settle(10);
+  assert.equal(runReads(), 1);
+
+  fail = false;
+  app.advance(60_000);
+  app.panel(SIDE);
+  await until(() => runReads() === 2, 'the read at the next minute');
+  // The finished, unread copy keeps it in Working.
+  await until(() => rows('working').includes(`${LOCAL}/ses_run`), 'the unread row');
+});
+
+// The events of a server that dropped are lost, so a copy read before it dropped can say a
+// session the user has since looked at is unread.
+test('a server that comes back gets its sessions read again', async () => {
+  const remote = [info('ses_far', { ran: 0.5, idle: 0.2 })];
+  start({
+    http: {
+      'GET /api/session': (request) => ({
+        data:
+          request.query.archived === 'true'
+            ? []
+            : request.server === LOCAL
+              ? LOCAL_SESSIONS
+              : remote
+      }),
+      'GET /api/session/:id': (request) => ({
+        data: (request.server === LOCAL ? LOCAL_SESSIONS : remote).find(
+          (session) => session.id === request.params.id
+        )
+      }),
+      'GET /api/project': () => []
+    }
+  });
+  show();
+  await until(() => rows('working').includes(`${REMOTE}/ses_far`), 'the running remote row');
+  await settle(10);
+  app.setSession({ id: 'ses_far', serverId: REMOTE, busy: false, status: 'idle' });
+  app.emit('session.execution.succeeded', { sessionID: 'ses_far' }, REMOTE);
+  app.panel(SIDE);
   await until(
-    () => document.querySelector('[role="dialog"] [data-session="ses_b"] [data-ref$="/pr/8"]'),
-    'the dialog refs'
+    () => sessionReads().includes(`${REMOTE} /api/session/ses_far`),
+    'the read after the run'
   );
-  for (const dialog of gui.dialogs) dialog.dispose();
-  await showTab(routed);
-  await until(() => document.querySelector('.ss-side-work-head [data-ref$="/pr/7"]'), 'PR 7');
+  await settle(10);
+  assert.ok(rows('working').includes(`${REMOTE}/ses_far`));
 
-  hold = true;
-  route('ses_b');
-  // In the same task as the switch: no answer could have come yet.
-  assert.ok(document.querySelector('.ss-side-work-head [data-ref$="/pr/8"]'));
-  assert.equal(document.querySelector('.ss-side-work-head [data-ref$="/pr/7"]'), null);
-  assert.equal(document.querySelector('.ss-side-work-count').textContent, ' · 1 PR');
-  // Work is listed without a fold.
-  assert.ok(document.querySelector('.ss-side-work-body [data-ref$="/pr/8"]'));
+  const servers = (healthy) => [
+    { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
+    { key: REMOTE, name: 'Far box', state: 'ready', isLocal: false, health: { healthy } }
+  ];
+  app.setServers(servers(false));
+  await settle();
+  // Viewed in a terminal while the window could not hear it.
+  remote[0] = info('ses_far', { ran: 0.5, idle: 0.2, viewed: 0.1 });
+  app.setServers(servers(true));
+  app.panel(SIDE);
+  await until(() => !rows('working').includes(`${REMOTE}/ses_far`), 'the row to leave');
+  assert.ok(rows('working').includes(`${LOCAL}/ses_unread`));
 });
 
-// Pins of this machine, in pin order: an archived one between them and one whose session is gone.
-const SHELVED = session('ses_shelved', 'Shelved idea', { idle: 30, viewed: 29 });
-const ARCHIVED_PIN = { ...SHELVED, time: { ...SHELVED.time, archived: NOW - HOUR } };
-const pin = (sessionID) => ({ server: 'sidecar', sessionID });
-const PINS = [pin('ses_b'), pin('ses_shelved'), pin('ses_deleted'), pin('ses_a')];
-const PIN_SESSIONS = [...SESSIONS, ARCHIVED_PIN];
+test('while the tab is hidden a run that ends asks nothing, and the tab reads it once it shows', async () => {
+  start();
+  show();
+  await until(() => rows('working').includes(`${LOCAL}/ses_run`), 'the running row');
+  await settle(10);
+  app.setPanelState(SIDE, 'ses_read', 'selected');
+  const before = sessionReads().length;
 
-const pinnedRow = (id) => document.querySelector(`.ss-pinned [data-session="${id}"]`);
-const pinnedRows = () =>
-  [...document.querySelectorAll('.ss-pinned [data-session]')].map((node) => node.dataset.session);
+  app.setSession({ id: 'ses_run', busy: false, status: 'idle' });
+  app.emit('session.execution.succeeded', { sessionID: 'ses_run' });
+  app.emit('session.created', { sessionID: 'ses_new' });
+  app.panel(SIDE);
+  await settle(10);
+  assert.deepEqual(sessionReads().slice(before), []);
 
-test('Pinned lists the pins in order with their numbers, and a click or alt+2 opens one focused', async () => {
-  const { routed } = await start(undefined, {
-    pins: PINS,
-    sessions: PIN_SESSIONS,
-    gone: ['ses_deleted']
-  });
-  await showTab(routed);
-  await until(() => pinnedRows().length === 2, 'the pinned rows');
-
-  assert.deepEqual(pinnedRows(), ['ses_b', 'ses_a']);
-  assert.deepEqual(
-    pinnedRows().map((id) =>
-      pinnedRow(id).closest('.ss-pinned-item').querySelector('.ss-pinned-key').textContent.trim()
-    ),
-    ['1', '2']
-  );
-  // Pinned sits above Working.
-  const sections = [...document.querySelectorAll('.ss-side > .ss-working')];
-  assert.deepEqual(
-    sections.map((node) => node.classList.contains('ss-pinned')),
-    [true, false]
-  );
-
-  pinnedRow('ses_b').click();
-  assert.deepEqual(gui.tabs, [{ server: 'sidecar', id: 'ses_b', focus: true }]);
-
-  await gui.command('pin.open.2').run();
-  assert.deepEqual(gui.tabs.at(-1), { server: 'sidecar', id: 'ses_a', focus: true });
-  // An empty slot declines its key, so the key reaches the focused field.
-  assert.equal(gui.command('pin.open.3').run(), false);
-});
-
-// Listing a pinned session in both sections showed the same row twice.
-test('a pinned session that needs attention lists under Pinned only', async () => {
-  const { routed } = await start(undefined, { pins: [pin('ses_wait')], sessions: PIN_SESSIONS });
-  await showTab(routed);
-  await until(() => pinnedRows().length === 1, 'the pinned row');
-
-  assert.deepEqual(pinnedRows(), ['ses_wait']);
-  assert.ok(pinnedRow('ses_wait').querySelector('[data-marker="waiting"]'));
-  assert.deepEqual(rows(), ['ses_remote', 'ses_run', 'ses_unread']);
-});
-
-// Opening a finished session marks it read and it leaves Working; pinning it from its row keeps
-// it in reach without opening the browser.
-test('the pin button on a Working row pins the session, which moves up to Pinned', async () => {
-  const { routed } = await start(undefined, { pins: [], sessions: PIN_SESSIONS });
-  await showTab(routed);
-  const opened = gui.tabs.length;
-
-  const button = row('ses_unread')
-    .closest('.ss-shelf-item')
-    .querySelector('.ss-shelf-actions button');
-  assert.equal(button.getAttribute('aria-label'), 'Pin');
-  button.click();
-
-  await until(() => pinnedRows().join() === 'ses_unread', 'the pinned row');
-  await until(() => !rows().includes('ses_unread'), 'the row to leave Working');
-  assert.equal(gui.tabs.length, opened);
-  // The new pin keeps its unread mark under Pinned.
-  assert.ok(pinnedRow('ses_unread').querySelector('[data-marker="unread"]'));
-});
-
-// An empty Pinned section was only a header over a note, taking room from Working.
-test('without pins the side tab shows no Pinned section, and the first pin brings it in', async () => {
-  const { routed } = await start(undefined, { pins: [], sessions: PIN_SESSIONS });
-  await showTab(routed);
-  await until(() => document.querySelector('.ss-side > .ss-working'), 'the shelves');
-  assert.equal(document.querySelector('.ss-pinned'), null);
-
-  await gui.ctx.stores.pins.update((draft) => {
-    draft.pins.push(pin('ses_a'));
-  });
-  await until(() => pinnedRows().length === 1, 'the pinned section');
-  assert.deepEqual(pinnedRows(), ['ses_a']);
-});
-
-test('a pin whose session is gone is dropped, and an archived pin is hidden but kept', async () => {
-  const { routed } = await start(undefined, {
-    pins: PINS,
-    sessions: PIN_SESSIONS,
-    gone: ['ses_deleted']
-  });
-  await showTab(routed);
-  const stored = () => gui.ctx.stores.pins.value.pins.map((item) => item.sessionID);
-  await until(() => !stored().includes('ses_deleted'), 'the gone pin to drop');
-
-  assert.deepEqual(stored(), ['ses_b', 'ses_shelved', 'ses_a']);
-  assert.equal(pinnedRow('ses_shelved'), null);
-  assert.deepEqual(pinnedRows(), ['ses_b', 'ses_a']);
-});
-
-test('a session that tracks nothing reads Nothing linked with a link action', async () => {
-  const { routed, route } = await start();
-  await showTab(routed);
-  route('ses_read');
-  await until(
-    () => document.querySelector('.ss-side-work-title')?.textContent === 'Nothing linked',
-    'the nothing linked line'
-  );
-  assert.ok(document.querySelector('.ss-side-work .ss-side-link'));
-  assert.equal(document.querySelector('.ss-side-work [data-ref]'), null);
+  show();
+  app.panel(SIDE);
+  await until(() => sessionReads().length > before, 'the read once shown');
+  await settle(10);
+  assert.deepEqual(sessionReads().slice(before), [`${LOCAL} /api/session/ses_run`]);
 });

@@ -1,7 +1,8 @@
 import type { SessionInfo } from '@opencode/client';
-import { rpcMethodMissing } from '../host/rpc.js';
+import { rpcMethodMissing } from '../host/rpc-error.js';
 import { activityTime } from '../host/session-info.js';
-import { type ProviderId, type Ref, type RefState, refKey } from '../refs/ref.js';
+import { refKey } from '../refs/keys.js';
+import type { ProviderId, Ref, RefState } from '../refs/ref.js';
 import { rankSessions, searchLinks } from '../refs/search.js';
 import { isDone, trackedRefs } from '../refs/summary.js';
 import type { DoneFact, SearchHit, SearchMatch, SessionRefView } from '../rpc.js';

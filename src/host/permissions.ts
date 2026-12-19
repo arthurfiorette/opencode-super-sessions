@@ -2,17 +2,17 @@ import type { OpenCodeEvent } from '@opencode/client';
 
 // Permission requests waiting on the user, seen from the server plugin. `context.permission.list`
 // answers only for the plugin's own Location: each Location keeps its pending requests in memory
-// (`pending` in packages/core/src/permission.ts:159 at v2.4.2), and the HTTP route for another
+// (`pending` in packages/core/src/permission.ts:204 at v2.6.4), and the HTTP route for another
 // Location boots it, which loads its plugins, MCP servers and file watchers (0.4 s to 1.4 s). The
 // events reach every Location's subscriber, so the server follows them instead, as it does forms
 // (src/host/forms.ts). A request lives in its Location's memory, so none outlives the daemon.
 
-/** The permission events: a request, then its reply (packages/schema/src/permission.ts:45). */
+/** The permission events: a request, then its reply (packages/schema/src/permission.ts:45 at v2.6.4). */
 export const PERMISSION_EVENT_TYPES = ['permission.asked', 'permission.replied'] as const;
 
 /**
  * The start of a session's run, which the tracker needs to tell a run's requests from requests
- * made outside any run (packages/schema/src/session-event.ts:245 at v2.4.2). The events carry no
+ * made outside any run (packages/schema/src/session-event.ts:245 at v2.6.4). The events carry no
  * run id, so the tracker numbers the runs it sees start.
  */
 export const RUN_START_TYPE = 'session.execution.started' as const;
@@ -37,9 +37,9 @@ export interface PendingPermissions {
   /**
    * Forgets the requests asked during the session's run when that run ends. A tool call's request
    * belongs to its run, and an interrupted call drops it without a reply event (`Permission.assert`
-   * deletes it in its finalizer, packages/core/src/permission.ts:311 at v2.4.2). A request asked
+   * deletes it in its finalizer, packages/core/src/permission.ts:375 at v2.6.4). A request asked
    * outside a run, through the public `session.permission.create` route
-   * (packages/server/src/handlers/permission.ts:45), waits for its reply.
+   * (packages/server/src/handlers/permission.ts:45 at v2.6.4), waits for its reply.
    */
   ended(sessionID: string): void;
   /** Drops everything known about a deleted session. */

@@ -2,14 +2,14 @@ import type { Plugin } from '@opencode/plugin';
 
 // The worktrees OpenCode knows and how it removes them, as cleanup relies on. Removal has no
 // undo, so test/contract checks both against a real host and a real git repository. Line numbers
-// refer to the OpenCode repository at v2.4.0.
+// refer to the OpenCode repository at v2.6.4.
 
 /** A worktree of a project, as `context.worktree.list` reports it. */
 export interface ProjectWorktree {
   directory: string;
   /**
    * The checkout OpenCode discovered the project from: no worktree strategy owns it
-   * (packages/core/src/worktree.ts:143 maps a missing strategy to undefined). Cleanup never
+   * (packages/core/src/worktree.ts:148 maps a missing strategy to undefined). Cleanup never
    * removes it.
    */
   main: boolean;
