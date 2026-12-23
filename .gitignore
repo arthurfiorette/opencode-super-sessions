@@ -13,3 +13,4 @@ coverage
 docs/tmp
 .worktrees
 demo/.state
+demo/.recording

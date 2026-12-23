@@ -58,6 +58,17 @@ node demo/start.mjs --desktop --size 1440x900 --scale 2 --theme dark --at 6 \
 | `--script FILE`              | Replay taps, typing, pointer moves and scrolls from a JSON file before the picture |
 | `--session ID`               | Open another session than the running one                                          |
 
+### Recording a video
+
+```sh
+pnpm build
+node demo/record.mjs
+```
+
+This records the app on the demo data in the Gruvbox Glass theme, without opening a window, and writes `desktop.mp4` and `desktop.gif` to `demo/.recording`, which git ignores. It needs `ffmpeg` on `PATH` and takes about a minute. `OPENCODE_BIN` and `OPENCODE_DESKTOP_BIN` work as above.
+
+The tour is `demo/desktop-tour.json`, in the format of the app's `--script`. Events before the `begin` mark set the scene and are not recorded, and the recording stops at the `end` mark. It ends on the screen it starts on, so the GIF loops.
+
 ## Projects
 
 `ctrl+a` switches between `storefront` and all projects.

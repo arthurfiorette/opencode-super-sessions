@@ -1,0 +1,30 @@
+{
+  "events": [
+    { "t": 3, "type": "tap", "key": "side-toggle" },
+    { "t": 4.5, "type": "key", "name": "s", "cmd": true, "shift": true },
+    { "t": 6, "type": "key", "name": "Down" },
+    { "t": 6.4, "type": "key", "name": "Down" },
+    { "t": 7, "type": "key", "name": "f", "ctrl": true },
+    { "t": 7.8, "type": "key", "name": "Escape" },
+    { "t": 8, "type": "move", "x": 400, "y": 4 },
+
+    { "t": 11, "type": "mark", "name": "begin" },
+    { "t": 13, "type": "key", "name": "s", "cmd": true, "shift": true },
+    { "t": 14.8, "type": "key", "name": "Down" },
+    { "t": 15.6, "type": "key", "name": "Down" },
+    { "t": 16.4, "type": "key", "name": "Down" },
+
+    { "t": 17.6, "type": "type", "text": "kestrel", "every": 0.1 },
+    { "t": 20.8, "type": "key", "name": "a", "cmd": true },
+    { "t": 20.9, "type": "key", "name": "Backspace" },
+
+    { "t": 21.6, "type": "key", "name": "Tab" },
+    { "t": 23, "type": "key", "name": "Tab" },
+    { "t": 23.6, "type": "key", "name": "Tab" },
+    { "t": 25.6, "type": "key", "name": "Down" },
+    { "t": 26.8, "type": "key", "name": "Down" },
+
+    { "t": 28.4, "type": "key", "name": "Escape" },
+    { "t": 29.6, "type": "mark", "name": "end" }
+  ]
+}
