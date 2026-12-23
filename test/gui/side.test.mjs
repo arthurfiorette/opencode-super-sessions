@@ -459,6 +459,13 @@ test('a server that comes back gets its sessions read again', async () => {
   await settle(10);
   assert.ok(rows('working').includes(`${REMOTE}/ses_far`));
 
+  // Another session there starts while the window works with this machine.
+  remote.push(info('ses_far_new'));
+  app.setSession({ id: 'ses_far_new', serverId: REMOTE, busy: true, status: 'busy' });
+  app.emit('session.execution.started', { sessionID: 'ses_far_new' }, REMOTE);
+  app.panel(SIDE);
+  await until(() => rows('working').includes(`${REMOTE}/ses_far_new`), 'the started remote row');
+
   const servers = (healthy) => [
     { key: LOCAL, name: 'This machine', state: 'ready', isLocal: true },
     { key: REMOTE, name: 'Far box', state: 'ready', isLocal: false, health: { healthy } }

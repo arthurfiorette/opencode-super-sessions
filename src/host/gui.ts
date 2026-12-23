@@ -89,6 +89,30 @@ export function sessionNotFound(error: unknown): boolean {
 }
 
 /**
+ * The app's live copy of a session on `server`, if it holds one: what to read after a sign that
+ * the session changed, since neither sign carries it.
+ *
+ * - `Sessions.Changed` names a whole `Session` as its payload, but the app sends only the id,
+ *   directory, title, busy, status, version and cost (`session_data` in packages/desktop/apps/
+ *   desktop/src/plugin_host/services/watch.rs:717-731 at v2.6.4 and :785-799 at v2.6.7), without
+ *   the server. It fires only for the server the window works with
+ *   (services/watch/dispatch.rs:105-155 at v2.6.7).
+ * - A server event (`Server.OnEvent`) reaches the plugin on the poll after the app applied it to
+ *   its own copies (`server_event`, plugin_host/mod.rs:558-610 at v2.6.7), so a run event of any
+ *   server finds the copy already busy or idle.
+ *
+ * The first was seen in OpenCode Desktop 2.6.7. Neither is checked against a host in tests, since
+ * only the desktop app runs a window half.
+ */
+export function liveSession<T>(
+  sessions: { Get(id: string, server?: string): T | null | undefined },
+  id: string,
+  server: string
+): T | undefined {
+  return sessions.Get(id, server) ?? undefined;
+}
+
+/**
  * The default keys of the window's session browser command. The app binds the same keys to its
  * own "Hide until reply" (`session.archive`, packages/desktop/crates/opencode-ui/src/keymap/
  * mod.rs:272), but runs that one after plugin commands: `App::shortcut_inner` asks the

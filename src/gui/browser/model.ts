@@ -1,4 +1,5 @@
 import type { SessionInfo } from '@opencode/client';
+import { liveSession } from '../../host/gui.js';
 import { serverPluginMissing } from '../../host/rpc-error.js';
 import {
   inScope,
@@ -251,8 +252,14 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
   // come from the server's lists), so a change moves the version only when one of those moved: a
   // subagent starting under a session that already runs, or a busy session's next step, redraws
   // nothing.
-  Sessions.Changed.Connect((session) => {
-    if (session.serverId !== server) return;
+  /**
+   * Takes in the app's live copy of a session after a sign that it changed: `Sessions.Changed`,
+   * or for a server the window does not work with, a run event (`liveSession` in
+   * src/host/gui.ts).
+   */
+  const follow = (id: string) => {
+    const session = liveSession(Sessions, id, server);
+    if (session === undefined) return;
     const busy = `${session.busy} ${session.parentId ?? ''}`;
     const waits = waitingOf(session.status) ?? '';
     const before = live.get(session.id);
@@ -265,7 +272,8 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
       moved ||= roots(runningIDs()) !== was;
     }
     if (moved) bump();
-  });
+  };
+  Sessions.Changed.Connect(({ id }) => follow(id));
 
   /** Publishes the controller's data: a new object each time, as the controller makes it. */
   const publish = (next: PageData) => {
@@ -509,6 +517,7 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
     ...RUN_CHANGES.map((type) =>
       win.events.on(type, (event) => {
         if (event.server !== server) return;
+        follow(event.data.sessionID);
         controller.invalidate(event.data.sessionID);
         listChanged();
       })

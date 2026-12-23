@@ -1134,7 +1134,13 @@ export function createApp(options = {}) {
       next.version = (known?.version ?? 0) + 1;
       sessions.set(sessionKey(next.serverId, next.id), next);
       if (routed?.id === next.id && routed.serverId === next.serverId) routed = next;
-      Sessions.Changed.Fire(next);
+      // The app fires for the server the window works with only (the sweep reads `app.session` in
+      // packages/desktop/apps/desktop/src/plugin_host/services/watch/dispatch.rs:105-155 at
+      // v2.6.7), and not with the whole record its type names: it leaves out `serverId` and
+      // `parentId` among others (`session_data`, services/watch.rs:785-799).
+      if (next.serverId !== currentServer()) return next;
+      const { id, directory, title, busy, status, version, cost } = next;
+      Sessions.Changed.Fire({ id, directory, title, busy, status, version, cost });
       return next;
     },
     /** Replaces the listed servers, as a connection or a health check changing them does. */
