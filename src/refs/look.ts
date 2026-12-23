@@ -1,5 +1,5 @@
 import type { StateColors } from './colors.js';
-import type { PullCheck, Ref, RefKind, RefReview, RefState, RefStatus } from './ref.js';
+import type { ProviderId, PullCheck, Ref, RefKind, RefReview, RefState, RefStatus } from './ref.js';
 
 export type { StateColors } from './colors.js';
 
@@ -63,14 +63,20 @@ export function stateColor(colors: StateColors, status: RefStatus, mode: 'dark' 
   return (override ?? GITHUB_COLORS[status])[mode];
 }
 
+/** The path between a repository and a ref's number. */
+const REF_PATHS: Record<ProviderId, Record<RefKind, string>> = {
+  github: { pr: 'pull', issue: 'issues' },
+  gitlab: { pr: '-/merge_requests', issue: '-/issues' }
+};
+
 /**
- * Web page of a ref. The snapshot's URL wins; before the first snapshot arrives the URL is built
- * from the ref with GitHub's path layout.
+ * Web page of a ref. The snapshot's URL wins; without a snapshot the URL is built from the ref
+ * with its forge's path layout.
  */
 export function refUrl(ref: Ref, state: RefState | undefined): string {
   return (
     state?.url ??
-    `https://${ref.host}/${ref.repo}/${ref.kind === 'pr' ? 'pull' : 'issues'}/${ref.number}`
+    `https://${ref.host}/${ref.repo}/${REF_PATHS[ref.provider][ref.kind]}/${ref.number}`
   );
 }
 
