@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { SessionInfo } from '@opencode/client';
+import { childEnvironment } from '../../src/environment.js';
 import type { ActivityInfo } from '../../src/host/session-api.js';
 import { type Ref, type RefLink, type RefStatus, refKey } from '../../src/refs/ref.js';
 import type { SessionRefView } from '../../src/rpc.js';
@@ -424,7 +425,7 @@ async function tempRepo(t: TestContext) {
         directory,
         ...args
       ],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', env: childEnvironment() }
     ).trim();
   /** Makes an empty commit and returns its id. */
   const commit = (message: string) => {
