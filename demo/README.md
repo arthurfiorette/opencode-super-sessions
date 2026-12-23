@@ -69,7 +69,7 @@ This records the app on the demo data in the Gruvbox Glass theme, without openin
 
 The tour is `demo/desktop-tour.json`, in the format of the app's `--script`. Events before the `begin` mark set the scene and are not recorded, and the recording stops at the `end` mark.
 
-It follows one task in an empty session, which `node demo/start.mjs --desktop --task` opens too. The model's words, GitHub and the test run are scripted in `demo/task.mjs` and `demo/forge`. OpenCode runs every tool call, and the plugin finds the links itself: the issue in the prompt, the pull request `gh pr create` prints, and the Sentry issue the agent passes to `link_work`. The pull request's checks pass 4 seconds after it opens.
+It follows one task in an empty session, which `node demo/start.mjs --desktop --task` opens too. The model's words, GitHub and the test run are scripted in `demo/task.mjs` and `demo/forge`. OpenCode runs every tool call, and the plugin finds the links itself: the issue in the prompt, the pull request `gh pr create` prints, and the Sentry issue the agent passes to `link_work`. The pull request's checks pass 2 seconds after it opens.
 
 ## Projects
 

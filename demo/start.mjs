@@ -30,7 +30,12 @@ import { answerTask, TASK, TASK_PLACE, TASK_PROMPT, TASK_TITLE } from './task.mj
 
 const demo = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(demo);
-const state = path.join(demo, '.state');
+// The Desktop browser shows folders in full, and the `--task` video is public: its state stays out
+// of the user's home. A fixed place, since a seed wipes it.
+const state =
+  process.argv.includes('--task') && process.platform !== 'win32'
+    ? '/private/tmp/acme-demo'
+    : path.join(demo, '.state');
 const home = path.join(state, 'home');
 // Under the fake home, so the TUI shows them as `~/src/...` instead of the checkout's path.
 const repos = path.join(home, 'src');

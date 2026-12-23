@@ -290,7 +290,7 @@ function githubItems() {
 }
 
 /** How long the checks of the task's pull request run: short, so the video shows them pass. */
-const TASK_CHECKS_MS = 4000;
+const TASK_CHECKS_MS = 2000;
 
 /** The pull request the agent opens in the `--task` session, `age` milliseconds after it did. */
 function taskPull(age) {

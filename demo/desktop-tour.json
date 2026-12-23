@@ -13,11 +13,17 @@
     },
     { "t": 12.2, "type": "key", "name": "Enter" },
 
-    { "t": 23.2, "type": "tap", "key": "side:work:list:refresh" },
-    { "t": 25.2, "type": "tap", "key": "side:working:all" },
-    { "t": 25.6, "type": "move", "x": 400, "y": 4 },
-    { "t": 26.4, "type": "key", "name": "Down" },
-    { "t": 26.8, "type": "key", "name": "Down" },
-    { "t": 30, "type": "mark", "name": "end" }
+    { "t": 20.4, "type": "tap", "key": "side:work:list:refresh" },
+    { "t": 21.7, "type": "tap", "key": "side:working:all" },
+    { "t": 22.1, "type": "move", "x": 400, "y": 4 },
+    { "t": 22.7, "type": "key", "name": "Down" },
+    { "t": 23, "type": "key", "name": "Down" },
+
+    { "t": 25, "type": "key", "name": "Tab" },
+    { "t": 26.4, "type": "key", "name": "Tab" },
+    { "t": 27.6, "type": "key", "name": "Tab" },
+    { "t": 28.8, "type": "key", "name": "Down" },
+    { "t": 30.2, "type": "key", "name": "Tab" },
+    { "t": 32, "type": "mark", "name": "end" }
   ]
 }
