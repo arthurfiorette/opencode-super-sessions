@@ -13,7 +13,15 @@
 A session browser for the OpenCode V2 TUI that also tracks the pull requests and issues each session works on. It adds the browser and pull request status to [OpenCode Desktop](#opencode-desktop) too.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/arthurfiorette/opencode-super-sessions/main/assets/trailer.gif" alt="The session browser opening over OpenCode: sessions grouped by day, with their pull requests, checks and issues" width="960" />
+  <img src="https://raw.githubusercontent.com/arthurfiorette/opencode-super-sessions/main/assets/desktop.gif" alt="OpenCode Desktop: an agent fixes an issue while the side tab links the issue, a Sentry report and the pull request it opens, then the session browser shows each of its views" width="960" />
+  <br />
+  <sub>In OpenCode Desktop, with the Gruvbox Glass theme</sub>
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/arthurfiorette/opencode-super-sessions/main/assets/trailer.gif" alt="The session browser opening over OpenCode in a terminal: sessions grouped by day, with their pull requests, checks and issues" width="960" />
+  <br />
+  <sub>In the terminal</sub>
 </p>
 
 It replaces OpenCode's session list with a larger overlay where you can:
