@@ -59,7 +59,7 @@ export function openUrl(url: string): boolean {
     });
     child.on('error', () => {});
     child.unref();
-    return true;
+    return child.pid !== undefined;
   } catch {
     return false;
   }

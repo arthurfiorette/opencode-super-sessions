@@ -21,17 +21,13 @@ export function copyLink(context: Plugin.Context, url: string): void {
  * Opens `url` in the web browser, or where {@link canOpenBrowser} says no browser can open it,
  * copies its {@link webUrl} through OSC 52 instead. The copy's toast ends in `hint`, by default
  * that the SSH session has no browser. Anything but an http(s) URL gets an error toast and is
- * never copied.
+ * never copied. An opener that does not start gets the error toast locally and the copy over SSH.
  */
 export function openLink(context: Plugin.Context, url: string, hint?: string): void {
-  if (canOpenBrowser(context.renderer.capabilities?.remote === true)) {
-    if (!openUrl(url)) {
-      context.ui.toast.show({ message: 'Could not open the browser.', variant: 'error' });
-    }
-    return;
-  }
+  const remote = context.renderer.capabilities?.remote === true;
+  if (canOpenBrowser(remote) && openUrl(url)) return;
   const href = webUrl(url);
-  if (href === undefined) {
+  if (!remote || href === undefined) {
     context.ui.toast.show({ message: 'Could not open the browser.', variant: 'error' });
     return;
   }
