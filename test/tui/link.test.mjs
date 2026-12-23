@@ -2,7 +2,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { withBrowserEnv } from './env.mjs';
 
-const { openLink } = await import('../../dist/link.js');
+const { copyLink, openLink } = await import('../../dist/link.js');
 
 /** A remote session's context whose OSC 52 copies and toasts are recorded. */
 function remoteContext() {
@@ -32,4 +32,15 @@ test('over SSH without a display, openLink copies the normalized link', async ()
   const { context, copied } = remoteContext();
   await withBrowserEnv({}, () => openLink(context, 'https://Example.com/a b'));
   assert.deepEqual(copied, ['https://example.com/a%20b']);
+});
+
+test('copyLink copies only http(s) links, without credentials', () => {
+  const { context, toasts, copied } = remoteContext();
+  copyLink(context, 'https://user:token@ci.example/run');
+  copyLink(context, 'file:///etc/passwd');
+  assert.deepEqual(copied, ['https://ci.example/run']);
+  assert.deepEqual(toasts, [
+    { message: 'Copied link', variant: 'success' },
+    { message: 'Could not copy the link.', variant: 'error' }
+  ]);
 });
