@@ -511,7 +511,10 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
     }),
     ...LIST_CHANGES.map((type) =>
       win.events.on(type, (event) => {
-        if (event.server === server) listChanged();
+        if (event.server !== server) return;
+        // The Projects view and the picker ask for this list again as they open, unless fresh.
+        everyAt = 0;
+        listChanged();
       })
     ),
     ...RUN_CHANGES.map((type) =>
