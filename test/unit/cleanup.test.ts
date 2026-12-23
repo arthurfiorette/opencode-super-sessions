@@ -6,13 +6,17 @@ import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { SessionInfo } from '@opencode/client';
 import type { ActivityInfo } from '../../src/host/session-api.js';
+import { type Runner, run } from '../../src/process.js';
+import { definitions } from '../../src/providers/registry.js';
 import { type Ref, type RefLink, type RefStatus, refKey } from '../../src/refs/ref.js';
+import { createRepoResolver } from '../../src/repo.js';
 import type { SessionRefView } from '../../src/rpc.js';
 import { type ArchiveFacts, isArchiveDue } from '../../src/server/auto-archive.js';
 import {
   assignSessions,
   type CleanupSettings,
   decideWorktree,
+  defaultBranchRef,
   mergedPull,
   parseStatus,
   readGitFacts,
@@ -21,6 +25,8 @@ import {
   type WorktreeFacts,
   type WorktreeSession
 } from '../../src/server/cleanup.js';
+import { resolveRepo } from '../../src/server/links.js';
+import type { Runtime } from '../../src/server/runtime.js';
 import { workingRoots } from '../../src/server/sweep.js';
 
 const DAY = 86_400_000;
@@ -492,6 +498,46 @@ test('git facts read again after a commit on the detached HEAD keep a squash-mer
     action: 'keep',
     reason: 'has commits no branch or tag contains'
   });
+});
+
+test('a failed read of the default branch keeps a worktree instead of comparing with another branch', async (t) => {
+  const { directory, git, commit } = await tempRepo(t);
+  commit('init');
+  git('remote', 'add', 'origin', 'https://github.com/acme/app.git');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('checkout', '-q', '-b', 'feature');
+  commit('beyond the default branch');
+  /** The ref to compare with while `broken` answers the git calls that have `argument`. */
+  const base = async (argument = '', broken: Runner = run) => {
+    const runner: Runner = (command, args, options) =>
+      (args.includes(argument) ? broken : run)(command, args, options);
+    const repos = createRepoResolver({ definitions, git: runner });
+    const remote = await resolveRepo({ repos } as Runtime, directory);
+    return defaultBranchRef(directory, remote, runner);
+  };
+  const timeout: Runner = async () => ({ code: null, stdout: '', stderr: '', failure: 'timeout' });
+  const cut: Runner = async (...call) => ({ ...(await run(...call)), failure: 'overflow' });
+  const fatal: Runner = async () => ({ code: 128, stdout: '', stderr: '' });
+
+  assert.equal(await base(), 'refs/remotes/origin/main');
+  for (const argument of ['remote', '--short', '--verify']) {
+    assert.equal(await base(argument, timeout), undefined, argument);
+    assert.equal(await base(argument, cut), undefined, argument);
+  }
+  assert.equal(await base('remote', fatal), undefined);
+  assert.equal(await base('--verify', fatal), undefined);
+  assert.equal(await base('--short', async () => ({ code: 1, stdout: '', stderr: '' })), undefined);
+  assert.equal(await base('remote', () => Promise.reject(new Error('EMFILE'))), undefined);
+  const facts = await readGitFacts(directory, await base('remote', timeout), undefined);
+  const checked = worktree({ merged: false, ahead: undefined, contained: undefined, ...facts });
+  assert.equal(decideWorktree(checked, { ...OFF, cleanupUnchanged: true }, NOW).action, 'keep');
+
+  assert.equal(await base('--short', fatal), 'refs/heads/feature');
+  git('update-ref', '-d', 'refs/remotes/origin/main');
+  assert.equal(await base(), 'refs/heads/feature');
+  git('remote', 'remove', 'origin');
+  assert.equal(await base(), 'refs/heads/feature');
 });
 
 test('any local change read from git status keeps a worktree, since git refuses to remove it', () => {
