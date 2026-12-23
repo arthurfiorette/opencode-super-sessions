@@ -489,11 +489,7 @@ test('the Pull requests preview sums the checks up and lists only the failed and
 
 test('rows list each issue on its own line up to five, and "Group issues" joins them', async () => {
   const terminal = await host();
-  const rendered = await testRender(() => terminal.overlay.render({}), { width: 140, height: 40 });
-  active = rendered;
-  terminal.attach(rendered.renderer);
-  terminal.dispatch('session.list');
-  await import('../../dist/page/view.js');
+  const rendered = await openBrowser(terminal);
   await eventually(
     rendered,
     (frame) => frame.includes('Rspack issue 1') && frame.includes('+1 more')
