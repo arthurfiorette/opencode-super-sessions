@@ -18,11 +18,12 @@ process.env.OPENCODE_CONFIG_DIR = mkdtempSync(path.join(tmpdir(), 'super-session
 
 // The OS opener is the external boundary; record what it would open instead of launching a browser.
 const opened = [];
+let openerPid = 1;
 mock.module('node:child_process', () => ({
   ...childProcess,
   spawn: (_command, args) => {
     opened.push(args[0]);
-    return { on() {}, unref() {} };
+    return { pid: openerPid, on() {}, unref() {} };
   }
 }));
 const { installSidebar } = await import('../../dist/sidebar.js');
@@ -85,6 +86,7 @@ const details = async ({ ref }) => ({
 const cleanups = [];
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()();
+  openerPid = 1;
 });
 
 /**
@@ -240,6 +242,27 @@ test('a click over SSH in a terminal that refuses OSC 52 says neither works', as
       message: 'This SSH session has no browser, and this terminal does not allow copying.',
       variant: 'error'
     }
+  ]);
+});
+
+test('a click says so when the opener does not start', async () => {
+  const { rendered, toasts } = await mountSidebar();
+  openerPid = undefined;
+  const second = secondRow(rendered);
+  await rendered.mockMouse.click(second.x + 4, second.y);
+  assert.deepEqual(toasts, [{ message: 'Could not open the browser.', variant: 'error' }]);
+});
+
+test('a click over SSH copies the link when the opener does not start', async () => {
+  const { rendered, toasts, copied } = await mountSidebar({ remote: true });
+  openerPid = undefined;
+  await withBrowserEnv({ DISPLAY: 'localhost:10.0' }, async () => {
+    const second = secondRow(rendered);
+    await rendered.mockMouse.click(second.x + 4, second.y);
+  });
+  assert.deepEqual(copied, ['https://github.com/mastra-ai/mastra/pull/4871']);
+  assert.deepEqual(toasts, [
+    { message: 'Copied link. This SSH session has no browser.', variant: 'success' }
   ]);
 });
 
