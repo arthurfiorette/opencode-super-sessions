@@ -34,12 +34,12 @@ const KILL_GRACE_MS = 2000;
 const MISSING_CODES = new Set(['ENOENT', 'EACCES', 'ENOTDIR', 'EISDIR']);
 
 /**
- * Runs an executable without a shell and with a sanitized environment. Resolves on every outcome,
- * including non-zero exits, timeouts and spawn errors, so callers classify results instead of
- * catching.
+ * Runs an executable without a shell and with a sanitized environment. Resolves on non-zero exits,
+ * timeouts and spawn errors, so callers classify results instead of catching, and rejects only
+ * when no file descriptors are left (EMFILE, ENFILE).
  */
 export const run: Runner = (command, args, options) =>
-  new Promise((resolve) => {
+  new Promise((resolve, reject) => {
     const limit = options.maxOutputBytes ?? 8 * 1024 * 1024;
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
@@ -60,6 +60,11 @@ export const run: Runner = (command, args, options) =>
     } catch {
       // Some invalid commands throw synchronously (on Windows, `.cmd` files without a shell).
       resolve({ code: null, stdout: '', stderr: '', failure: 'error' });
+      return;
+    }
+    if (!child.stdout) {
+      child.on('error', () => {});
+      reject(new Error(`No file descriptors left to run ${command}`));
       return;
     }
     const timer = setTimeout(() => stop('timeout'), options.timeoutMs);

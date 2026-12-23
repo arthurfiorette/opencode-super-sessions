@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { realpathSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { homedir } from 'node:os';
 import { test } from 'node:test';
 import { createLimiter, run } from '../../src/process.js';
@@ -54,6 +56,19 @@ test('a hung child is killed at the timeout instead of blocking the caller', asy
   });
   assert.equal(result.failure, 'timeout');
   assert.equal(result.code, null);
+});
+
+test('without file descriptors a run rejects before the spawn error arrives', async (t) => {
+  const child = new childProcess.ChildProcess();
+  const spawn = t.mock.method(childProcess, 'spawn', () => child);
+  syncBuiltinESMExports();
+  t.after(() => {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
+  });
+  const result = run('git', [], { timeoutMs: 1000 });
+  await assert.rejects(Promise.race([result, null]), /No file descriptors left to run git/);
+  child.emit('error', new Error('spawn git EMFILE'));
 });
 
 test('the limiter never runs more than its cap and still completes every task', async () => {
