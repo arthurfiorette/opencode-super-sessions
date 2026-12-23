@@ -185,6 +185,7 @@ function githubItems() {
         state: 'open'
       },
       { number: 468, title: 'Totals are off by one cent in EUR and JPY', state: 'open' },
+      { number: 497, title: 'CHF totals are not rounded to 5 rappen', state: 'open' },
       { number: 474, title: 'Search suggestions take 600 ms on a cold cache', state: 'open' },
       { number: 455, title: 'Cart E2E flakes on Safari 18', state: 'open' },
       { number: 458, title: 'Coupon SAVE10 is rejected when typed in lower case', state: 'open' },
@@ -288,14 +289,49 @@ function githubItems() {
   };
 }
 
-/** The GitHub data set `gh-protocol.mjs` answers from, with times relative to `now`. */
-export function githubData(now) {
+/** How long the checks of the task's pull request run: short, so the video shows them pass. */
+const TASK_CHECKS_MS = 4000;
+
+/** The pull request the agent opens in the `--task` session, `age` milliseconds after it did. */
+function taskPull(age) {
+  const conclusion = age < TASK_CHECKS_MS ? null : 'SUCCESS';
+  return {
+    number: 498,
+    title: 'Round CHF totals to 5 rappen',
+    state: 'open',
+    updated: 0,
+    head: 'chf-rounding',
+    author: 'ana-acme',
+    review: 'REVIEW_REQUIRED',
+    closes: [497],
+    checks: [
+      ['CI', 'Lint', 'SUCCESS'],
+      ['CI', 'Unit tests (node 22)', conclusion],
+      ['CI', 'Unit tests (node 24)', conclusion],
+      ['E2E', 'Cart (chromium)', conclusion]
+    ],
+    passedExtra: 8,
+    body: [
+      'CHF carts round to 0.05. Every other currency still rounds to cents.',
+      '',
+      'Fixes #497.'
+    ]
+  };
+}
+
+/**
+ * The GitHub data set `gh-protocol.mjs` answers from, with times relative to `now`. `openedAt` is
+ * when the `--task` session opened its pull request, which does not exist before.
+ */
+export function githubData(now, openedAt) {
   const iso = (hoursAgo) =>
     hoursAgo === undefined ? null : new Date(now - hoursAgo * HOUR).toISOString();
   const refs = {};
   const details = {};
   const branches = {};
-  for (const [repo, items] of Object.entries(githubItems())) {
+  const all = githubItems();
+  if (openedAt !== undefined) all['acme/storefront'].push(taskPull(Date.now() - openedAt));
+  for (const [repo, items] of Object.entries(all)) {
     for (const item of items) {
       const key = `${repo}#${item.number}`;
       const url = `https://github.com/${repo}/${item.head === undefined ? 'issues' : 'pull'}/${item.number}`;

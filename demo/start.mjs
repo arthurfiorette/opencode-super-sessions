@@ -11,7 +11,10 @@
 // folder. The arguments after the flags go to the app, so `--at 3 --snap out.png --tree out.json`
 // draws it without a window.
 //
-// Usage: node demo/start.mjs --desktop [--keep] [--no-running] [OpenCode Desktop arguments...]
+// With --task the app opens on an empty session instead, whose prompt the model answers with a
+// whole turn (demo/task.mjs).
+//
+// Usage: node demo/start.mjs --desktop [--task] [--keep] [--no-running] [Desktop arguments...]
 // OPENCODE_DESKTOP_BIN names the app's binary; it defaults to the one in /Applications.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -23,6 +26,7 @@ import { createInterface } from 'node:readline';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { demoSessions, MODEL, RUNNING, WAITING, WAITING_PROMPT } from './sessions.mjs';
+import { answerTask, TASK, TASK_PLACE, TASK_PROMPT, TASK_TITLE } from './task.mjs';
 
 const demo = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(demo);
@@ -39,7 +43,7 @@ const desktop =
   process.env.OPENCODE_DESKTOP_BIN || '/Applications/OpenCode.app/Contents/MacOS/OpenCode';
 const windows = process.platform === 'win32';
 
-const own = new Set(['--keep', '--no-running', '--desktop']);
+const own = new Set(['--keep', '--no-running', '--desktop', '--task']);
 const flags = new Set(process.argv.slice(2).filter((arg) => own.has(arg)));
 const passthrough = process.argv.slice(2).filter((arg) => !own.has(arg));
 
@@ -59,7 +63,7 @@ const REPOSITORIES = {
         'import { useCart, useShipping, useTotals } from \'../cart\';\n\nexport function SummaryStep() {\n  const cart = useCart();\n  return <section className="summary">{cart.items.length} items</section>;\n}\n'
     },
     // Worktrees on pushed branches whose pull requests the branch lookup finds.
-    worktrees: ['checkout-redesign', 'gift-cards']
+    worktrees: ['checkout-redesign', 'gift-cards', 'chf-rounding']
   },
   api: {
     remote: 'https://github.com/acme/api.git',
@@ -164,6 +168,9 @@ function createRepositories() {
     const repo = path.join(repos, name);
     mkdirSync(repo, { recursive: true });
     git(repo, 'init', '-q', '-b', 'main');
+    // For the commit the agent of the `--task` session makes.
+    git(repo, 'config', 'user.name', 'Acme Dev');
+    git(repo, 'config', 'user.email', 'dev@acme.example');
     write(path.join(repo, '.gitignore'), 'node_modules\n.worktrees\n');
     for (const [file, content] of Object.entries(repository.files)) {
       write(path.join(repo, file), content);
@@ -184,11 +191,11 @@ function createRepositories() {
 }
 
 /**
- * Writes the gh and glab shims. The plugin runs them with an allowlisted environment, so the
- * shim carries the seed time and the state directory itself.
+ * Writes the gh, glab and pnpm shims. The plugin runs the first two with an allowlisted
+ * environment, so the shim carries the seed time and the state directory itself.
  */
 function writeShims(seededAt) {
-  for (const name of ['gh', 'glab']) {
+  for (const name of ['gh', 'glab', 'pnpm']) {
     const script = path.join(demo, 'forge', `${name}.mjs`);
     if (windows) {
       write(
@@ -373,7 +380,14 @@ function startModel() {
           choices: [{ index: 0, delta, finish_reason: finish }]
         })}\n\n`
       );
-    const asking = JSON.stringify(body.messages ?? []).includes(WAITING_PROMPT);
+    const conversation = JSON.stringify(body.messages ?? []);
+    const task = conversation.includes(TASK_PROMPT);
+    if (task && body.tools?.length) {
+      await answerTask(body.messages, send);
+      response.end('data: [DONE]\n\n');
+      return;
+    }
+    const asking = conversation.includes(WAITING_PROMPT);
     if (asking && body.tools?.some((tool) => tool.function?.name === 'question')) {
       // The Desktop demo's waiting session: a question the user has not answered.
       send({
@@ -406,7 +420,7 @@ function startModel() {
       return;
     }
     if (!body.tools?.length) {
-      send({ role: 'assistant', content: 'Speed up search suggestions' });
+      send({ role: 'assistant', content: task ? TASK_TITLE : 'Speed up search suggestions' });
       send({}, 'stop');
       response.end('data: [DONE]\n\n');
       return;
@@ -451,6 +465,18 @@ async function runDesktop(model) {
       { env }
     ).catch((error) => console.error(`Could not start the running session: ${error.message}`));
   }
+  if (flags.has('--task')) {
+    const location = { directory: directory(TASK_PLACE) };
+    await exec(
+      opencode,
+      [
+        ...['api', '--server', server.url, 'POST', '/api/session'],
+        ...['-d', JSON.stringify({ id: TASK, agent: 'build', model: MODEL, location })]
+      ],
+      { env }
+    );
+  }
+  const first = flags.has('--task') ? TASK : RUNNING;
   const child = spawn(
     desktop,
     [
@@ -462,12 +488,20 @@ async function runDesktop(model) {
       '--directory',
       directory('storefront'),
       // The app opens the first `--session` it is given, so one passed through replaces it.
-      ...(passthrough.includes('--session') ? [] : ['--session', RUNNING]),
+      ...(passthrough.includes('--session') ? [] : ['--session', first]),
+      // A run without a window sends nothing to its server unless this flag is set and
+      // RUNE_DIRS_ROOT moves every folder the app writes (`harness_writes` in
+      // packages/desktop/apps/desktop/src/app.rs:198 at v2.6.7).
+      ...(flags.has('--task') ? ['--harness-writes'] : []),
       ...passthrough
     ],
     {
       cwd: directory('storefront'),
-      env: { ...environment(), OPENCODE_SERVER_PASSWORD: server.password },
+      env: {
+        ...environment(),
+        OPENCODE_SERVER_PASSWORD: server.password,
+        ...(flags.has('--task') ? { RUNE_DIRS_ROOT: path.join(state, 'app') } : {})
+      },
       stdio: 'inherit'
     }
   );

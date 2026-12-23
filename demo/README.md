@@ -67,7 +67,9 @@ node demo/record.mjs
 
 This records the app on the demo data in the Gruvbox Glass theme, without opening a window, and writes `desktop.mp4` and `desktop.gif` to `demo/.recording`, which git ignores. It needs `ffmpeg` on `PATH` and takes about a minute. `OPENCODE_BIN` and `OPENCODE_DESKTOP_BIN` work as above.
 
-The tour is `demo/desktop-tour.json`, in the format of the app's `--script`. Events before the `begin` mark set the scene and are not recorded, and the recording stops at the `end` mark. It ends on the screen it starts on, so the GIF loops.
+The tour is `demo/desktop-tour.json`, in the format of the app's `--script`. Events before the `begin` mark set the scene and are not recorded, and the recording stops at the `end` mark.
+
+It follows one task in an empty session, which `node demo/start.mjs --desktop --task` opens too. The model's words, GitHub and the test run are scripted in `demo/task.mjs` and `demo/forge`. OpenCode runs every tool call, and the plugin finds the links itself: the issue in the prompt, the pull request `gh pr create` prints, and the Sentry issue the agent passes to `link_work`. The pull request's checks pass 4 seconds after it opens.
 
 ## Projects
 
