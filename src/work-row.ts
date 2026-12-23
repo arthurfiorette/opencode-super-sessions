@@ -10,6 +10,7 @@ import {
   For,
   type JSX,
   on,
+  onCleanup,
   untrack
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
@@ -329,6 +330,7 @@ function lineRow(input: LineInput): JSX.Element {
       (note ? cells(note) + MARKER_GAP : 0)
     );
   };
+  createEffect(on(createMemo(key), (shown) => onCleanup(() => input.marquee.leave(shown))));
   return jsx('box', {
     ...(input.id === undefined ? {} : { id: input.id }),
     flexDirection: 'row',

@@ -9,6 +9,7 @@ import { MouseButton } from '@opentui/core';
 import { setRendererCapabilities } from '@opentui/core/testing';
 import { testRender } from '@opentui/solid';
 import { jsx } from '@opentui/solid/jsx-runtime';
+import { createComponent, createSignal, Index } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import themeSource from '../fixtures/theme-opencode.json';
 import { withBrowserEnv } from './env.mjs';
@@ -371,6 +372,34 @@ test('every part of a Work row and the "+N more" line are terminal links', async
   for (const part of ['#4930', '2/4', 'Stacked fix', 'closes']) assert.equal(at(part), url, part);
   assert.equal(at('Check 1'), 'https://ci.example/1');
   assert.equal(at('+1 more'), `${url}/checks`);
+});
+
+test('a hovered title stops scrolling when its row goes away or shows another ref', async () => {
+  const { workRow } = await import('../../dist/work-row.js');
+  const { createMarquee } = await import('../../dist/marquee.js');
+  const [first, second] = [1, 2].map((number) => ({ ...pr, number }));
+  const [refs, show] = createSignal([first, second]);
+  let marquee;
+  const { rendered } = await mountRows((context) => {
+    marquee = createMarquee();
+    const state = { status: 'open', title: 'Too long for the row '.repeat(5) };
+    return createComponent(Index, {
+      get each() {
+        return refs();
+      },
+      children: (ref) => workRow(rowInput(context, undefined, state, { ref, marquee }))
+    });
+  });
+  await rendered.mockMouse.moveTo(20, 1);
+  assert.match(marquee.active(), /pr\/2$/);
+  show([first]);
+  assert.equal(marquee.active(), undefined);
+
+  await rendered.mockMouse.moveTo(20, 0);
+  show([{ ...first }]);
+  assert.match(marquee.active(), /pr\/1$/);
+  show([second, first]);
+  assert.equal(marquee.active(), undefined);
 });
 
 for (const [bytes, drawn] of [
