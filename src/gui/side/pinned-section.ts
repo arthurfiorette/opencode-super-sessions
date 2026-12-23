@@ -138,6 +138,10 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
                 icon: octicon('pin-slash'),
                 label: win.t('browser.unpin'),
                 run: () => pins.remove(pin.server, pin.session.id)
+              },
+              drag: {
+                group: 'pinned',
+                drop: (dragged, placement) => pins.move(dragged, pin.key, placement)
               }
             });
           }

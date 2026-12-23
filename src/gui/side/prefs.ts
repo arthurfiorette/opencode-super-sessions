@@ -23,6 +23,8 @@ interface SidePrefs {
    * Absent until a drag.
    */
   shelves?: number;
+  /** The Working rows' keys as the user last dragged them into order. Absent until a drag. */
+  workingOrder?: string[];
 }
 
 /** A section whose collapsed state the store keeps. */
@@ -42,6 +44,10 @@ export interface SidePrefsStore {
   shelves(): number | undefined;
   /** Keeps the height of the shelves' pane, for every session and window. */
   setShelves(points: number): void;
+  /** The Working rows' keys in the user's order; none until a drag. */
+  workingOrder(): readonly string[];
+  /** Keeps the order of the Working rows, for every session and window. */
+  setWorkingOrder(keys: readonly string[]): void;
   /** Moves whenever the stored value changed. */
   version(): number;
 }
@@ -49,10 +55,9 @@ export interface SidePrefsStore {
 /** The field of each section's choice. */
 const FIELDS = { working: 'workingCollapsed', pinned: 'pinnedCollapsed' } as const;
 
-/** The stored sized sessions, or none when the value is not a list of ids. */
-function sizedOf(prefs: SidePrefs): string[] {
-  const sized: unknown = prefs.sized;
-  return Array.isArray(sized) ? sized.filter((id): id is string => typeof id === 'string') : [];
+/** The strings of a stored list, or none when the value is not a list. */
+function stringsOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 }
 
 /** The side tab's stored choices, over the app's `side` store. Call it once in setup. */
@@ -70,10 +75,10 @@ export function sidePrefs(win: Win): SidePrefsStore {
       else delete next[FIELDS[shelf]];
       store.Set(next);
     },
-    sized: (sessionID) => sizedOf(store.Get()).includes(sessionID),
+    sized: (sessionID) => stringsOf(store.Get().sized).includes(sessionID),
     markSized(sessionID) {
       const current = store.Get();
-      const sized = sizedOf(current);
+      const sized = stringsOf(current.sized);
       if (sized.includes(sessionID)) return;
       store.Set({ ...current, sized: [...sized, sessionID].slice(-SIZED_LIMIT) });
     },
@@ -88,6 +93,8 @@ export function sidePrefs(win: Win): SidePrefsStore {
       if (current.shelves === points) return;
       store.Set({ ...current, shelves: points });
     },
+    workingOrder: () => stringsOf(store.Get().workingOrder),
+    setWorkingOrder: (keys) => store.Set({ ...store.Get(), workingOrder: [...keys] }),
     version: () => store.Version()
   };
 }

@@ -9,6 +9,8 @@ import { activityMark } from '../activity-mark.js';
 import { projectAvatar } from '../browser/avatar.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
+import { octicon } from '../octicons.js';
+import type { Placement } from './order.js';
 import type { Section } from './section.js';
 import { type ShelfEntry, shelfAge } from './working.js';
 
@@ -341,6 +343,11 @@ interface ShelfRowInput {
   readonly hint?: UiNode | undefined;
   /** The button over the row's end while it is hovered: pin or unpin. */
   readonly action: { readonly icon: string; readonly label: string; readonly run: () => void };
+  /** Hears the row of the same `group` dropped on this one, by its key. */
+  readonly drag: {
+    readonly group: string;
+    readonly drop: (dragged: string, placement: Placement) => void;
+  };
 }
 
 /** Whether a session runs in a worktree of its project: its directory is not the project's root. */
@@ -369,6 +376,13 @@ function marker(win: Win, entry: ShelfEntry): UiNode | null {
   return null;
 }
 
+/**
+ * The side of the square that drags a row. The row as a whole cannot: a `ui.dragItem` takes the
+ * pointer from a button around it and takes no press of its own, and a button inside one lets no
+ * drag start (tried in OpenCode Desktop 2.6.7).
+ */
+const HANDLE = 24;
+
 /** The pin or unpin button's size, and its glyph's. */
 const BUTTON = 20;
 const BUTTON_GLYPH = 16;
@@ -377,8 +391,9 @@ const BUTTON_GLYPH = 16;
  * A session as the old shelves drew it, on two 16-point lines 6 apart: the project's tile and the
  * title, then the key hint; under the title the project and the worktree icon, then the marker
  * and the age. Another machine's session shows the server icon in the inset under the tile. A
- * press anywhere opens the session; the pin or unpin button shows over the age while the row is
- * hovered, beside the row's own press.
+ * press anywhere else opens the session; the pin or unpin button shows over the age while the row
+ * is hovered, beside the row's own press, and so does the grip over the tile, which drags the row
+ * within its shelf.
  */
 export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
   const { entry } = input;
@@ -440,6 +455,7 @@ export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
       })
     ])
   );
+  const { group, drop } = input.drag;
   const row = ui.col(
     {
       key: 'row',
@@ -475,6 +491,23 @@ export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
       ui.row({ key: 'line2', w: 'full', h: 16, gap: 8, pl: 24, align: 'center' }, detail)
     ]
   );
+  // Over the project's tile, which it covers with a grip while the row is hovered.
+  const handle = ui.box({ key: 'handle', pin: { left: 4, top: 4 }, cursor: 'grab' }, [
+    ui.dragItem({ key: 'drag', group, data: entry.key, label: title, w: HANDLE, h: HANDLE }, [
+      ui.box(
+        {
+          key: 'grip',
+          w: HANDLE,
+          h: HANDLE,
+          center: true,
+          radius: 4,
+          fill: 'bg-base',
+          revealOnHover: true
+        },
+        [ui.icon(octicon('grabber'), { size: 16, color: 'icon-weak' })]
+      )
+    ])
+  ]);
   const action = ui.row(
     {
       key: 'actions',
@@ -504,7 +537,19 @@ export function shelfRow(win: Win, view: View, input: ShelfRowInput): UiNode {
       )
     ]
   );
-  return ui.box({ key: entry.key, w: 'full', hoverGroup: true }, [row, action]);
+  return ui.dropZone(
+    {
+      // The app keeps drop zones by key across the whole window.
+      key: `${group}:drop:${entry.server}/${entry.id}`,
+      group,
+      w: 'full',
+      onDrop: view.Handler((event) => {
+        const { data, placement } = event;
+        if (data !== undefined && placement !== undefined) drop(data, placement);
+      })
+    },
+    [ui.box({ key: entry.key, w: 'full', hoverGroup: true }, [row, handle, action])]
+  );
 }
 
 /** How the key chips name each modifier, on macOS and elsewhere. */

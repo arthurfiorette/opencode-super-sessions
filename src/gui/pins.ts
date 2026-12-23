@@ -2,6 +2,7 @@ import type { SessionInfo } from '@opencode/client';
 import { sessionNotFound } from '../host/gui.js';
 import { listMachines } from './browser/machines.js';
 import type { Win } from './kit/window.js';
+import { movedKeys, type Placement } from './side/order.js';
 
 // The window's Super Sessions pins: an ordered list of sessions, each on its own server, kept in
 // the plugin's own store for the app (`pins` in plugin.toml). The app's sidebar pins are private
@@ -52,6 +53,8 @@ export interface Pins {
   toggle(server: string, sessionID: string): void;
   /** Drops a pin, if pinned. */
   remove(server: string, sessionID: string): void;
+  /** Moves the pin of key `dragged` next to the pin of key `target`, which numbers them anew. */
+  move(dragged: string, target: string, placement: Placement): void;
   /** Calls `listener` whenever the stored pins change, here or in another window. */
   watch(listener: () => void): void;
   /** Moves whenever the pins or a shown pin's session changed, after which the window redraws. */
@@ -243,6 +246,15 @@ export function createPins(win: Win): Pins {
       );
     },
     remove,
+    move(dragged, target, placement) {
+      // Among every pin, so the hidden ones keep their place too.
+      update((pins) => {
+        const byKey = new Map(pins.map((pin) => [pinKey(pin.server, pin.sessionID), pin]));
+        return movedKeys([...byKey.keys()], dragged, target, placement).flatMap(
+          (key) => byKey.get(key) ?? []
+        );
+      });
+    },
     watch(listener) {
       store.Changed.Connect(listener);
     },

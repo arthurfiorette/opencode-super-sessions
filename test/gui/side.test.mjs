@@ -154,6 +154,47 @@ test('Working lists waiting, then running, then unread from the last day, on bot
   assert.deepEqual(app.stored('pins').pins, []);
 });
 
+test('dragged rows keep their order: pins are numbered anew, and Working lists a session nobody placed first', async () => {
+  const pin = (sessionID) => ({ server: LOCAL, sessionID });
+  // The archived pin shows nowhere and keeps its place between the others.
+  const gone = info('ses_gone');
+  gone.time.archived = NOW;
+  const pins = ['ses_old', 'ses_gone', 'ses_read'].map(pin);
+  start({
+    stores: { pins: { pins } },
+    http: {
+      'GET /api/session': (request) => ({
+        data:
+          request.query.archived === 'true' ? [] : request.server === LOCAL ? LOCAL_SESSIONS : []
+      }),
+      'GET /api/session/:id': ({ params }) => ({
+        data: [...LOCAL_SESSIONS, gone].find((session) => session.id === params.id)
+      })
+    }
+  });
+  show();
+  await until(() => rows('working').length === 5 && rows('pinned').length === 2, 'the rows');
+  await settle(10);
+  const drop = (section, dragged, target, placement) => {
+    const zone = all(app.panel(SIDE), { key: `${section}:drop:${target}` })[0];
+    zone.props.onDrop({ group: section, data: dragged.replace('/', '\n'), placement });
+  };
+
+  drop('pinned', `${LOCAL}/ses_read`, `${LOCAL}/ses_old`, 'before');
+  assert.deepEqual(rows('pinned'), [`${LOCAL}/ses_read`, `${LOCAL}/ses_old`]);
+  assert.deepEqual(app.stored('pins').pins, ['ses_read', 'ses_old', 'ses_gone'].map(pin));
+
+  // On the middle of a row below it, it takes that row's place.
+  const [first, second, third, ...rest] = rows('working');
+  drop('working', first, third, 'inside');
+  assert.deepEqual(rows('working'), [second, third, first, ...rest]);
+
+  // A session that starts now was never placed, and is not lost under those that were.
+  app.setSession({ id: 'ses_new', directory: '/work/shop', title: 'New', busy: true });
+  app.emit('session.execution.started', { sessionID: 'ses_new' });
+  assert.deepEqual(rows('working'), [`${LOCAL}/ses_new`, second, third, first, ...rest]);
+});
+
 // OpenCode Desktop 2.6.7 refuses such a copy every server's events, which ended the setup before
 // the window had a tab, a browser or a command.
 test('a copy the app fetched from another server starts, and follows that server alone', async () => {

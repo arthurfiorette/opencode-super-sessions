@@ -4,6 +4,7 @@ import type { Win } from '../kit/window.js';
 import { octicon } from '../octicons.js';
 import type { Pins } from '../pins.js';
 import type { Activity } from './activity.js';
+import { inOrder, movedKeys } from './order.js';
 import type { SidePrefsStore } from './prefs.js';
 import type { OpenSession } from './section.js';
 import {
@@ -49,10 +50,10 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
   /** The listed sessions, built again only when one of their sources moved. */
   const entries = (): WorkingEntry[] => {
     const perMachine = activity.machines();
-    const at = `${machines.version()} ${activity.version()} ${pins.version()} ${Math.floor(Date.now() / 60_000)}`;
+    const at = `${machines.version()} ${activity.version()} ${pins.version()} ${prefs.version()} ${Math.floor(Date.now() / 60_000)}`;
     if (built?.at === at) return built.entries;
     const pinned = new Set(pins.shown().map((pin) => pin.key));
-    built = { at, entries: workingList(perMachine, pinned) };
+    built = { at, entries: inOrder(workingList(perMachine, pinned), prefs.workingOrder()) };
     return built.entries;
   };
 
@@ -116,6 +117,20 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
                 run: () => {
                   if (!pins.has(entry.server, entry.id)) pins.toggle(entry.server, entry.id);
                 }
+              },
+              drag: {
+                group: 'working',
+                // The whole list as it stands, so a row the user did not touch stays put too, and
+                // the sessions that left it since are forgotten.
+                drop: (dragged, placement) =>
+                  prefs.setWorkingOrder(
+                    movedKeys(
+                      entries().map((item) => item.key),
+                      dragged,
+                      entry.key,
+                      placement
+                    )
+                  )
               }
             });
           }
