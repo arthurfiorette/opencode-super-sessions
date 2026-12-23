@@ -308,6 +308,12 @@ function matchRoute(pattern, method, path) {
  * `options`:
  * - `options`: the plugin's options from `opencode.json`, which the window gets as `ctx.options`.
  * - `servers`: the listed servers (`{ key, name, state, isLocal }`); the app's own by default.
+ * - `origin`: the key of the server the app fetched this copy of the window half from. The app
+ *   confines such a copy to that server, and so does the fake one, as OpenCode Desktop 2.6.7
+ *   does (`reachableEvents` in src/host/gui.ts has the source lines): only that server is
+ *   listed, another server's sessions read as none, a request to another server resolves not
+ *   `ok` with status 0, and asking for every server's events or opening a tab on another server
+ *   throws. Without it the copy is the one on this machine's disk, which reaches every server.
  * - `sessions`: the sessions the app knows (`Session` of the app's API; `serverId` defaults to
  *   the app's own server, `busy` to false).
  * - `routed`: the id of the session the window shows, which gets a tab.
@@ -362,6 +368,11 @@ export function createApp(options = {}) {
   let routed;
   let dialog;
   let disposed = false;
+  const origin = options.origin;
+  /** Whether this copy of the window half may reach a server. */
+  const reaches = (server) => origin === undefined || server === origin;
+  /** The server a call that names none goes to. */
+  const defaultServer = () => origin ?? LOCAL;
 
   const app = {
     manifest,
@@ -474,14 +485,19 @@ export function createApp(options = {}) {
   const Sessions = {
     // Without a server the app reads its active one only (plugin_host/services/session.rs:51-60
     // at v2.6.4).
-    Get: (id, server) => findSession(id, server || (routed?.serverId ?? LOCAL)) ?? null,
+    Get: (id, server) => {
+      const from = server || (origin ?? routed?.serverId ?? LOCAL);
+      return reaches(from) ? (findSession(id, from) ?? null) : null;
+    },
     List: (filter = {}) =>
       [...sessions.values()].filter(
         (session) =>
-          (filter.server === '*' || session.serverId === (filter.server ?? LOCAL)) &&
+          (origin === undefined
+            ? filter.server === '*' || session.serverId === (filter.server ?? LOCAL)
+            : session.serverId === origin && (filter.server ?? origin) === origin) &&
           (filter.directory === undefined || session.directory === filter.directory)
       ),
-    Routed: () => routed ?? null,
+    Routed: () => (routed !== undefined && reaches(routed.serverId) ? routed : null),
     Open: () => tabs.flatMap((tab) => findSession(tab.sessionId, tab.server) ?? []),
     SetOwner: () => {},
     Changed: appSignal(),
@@ -491,6 +507,9 @@ export function createApp(options = {}) {
   const Tabs = {
     List: () => tabs.map((tab) => ({ ...tab })),
     Open(spec = {}) {
+      if (spec.server !== undefined && !reaches(spec.server)) {
+        throw new Error('Remote plugin cannot target another server');
+      }
       app.opened.push({ ...spec });
       const session =
         spec.sessionId === undefined ? undefined : findSession(spec.sessionId, spec.server);
@@ -647,6 +666,14 @@ export function createApp(options = {}) {
     error: `${what} needs a capability the manifest does not declare`
   });
 
+  /** The answer to a request a copy fetched from one server sends to another. */
+  const outOfReach = (server) => ({
+    ok: false,
+    status: 0,
+    text: '',
+    error: `Remote plugin cannot target server "${server}"`
+  });
+
   const Server = {
     async RequestAsync(method, url, body, given = {}) {
       const [path, search = ''] = url.split('?');
@@ -662,12 +689,13 @@ export function createApp(options = {}) {
         path,
         query,
         body: body === undefined ? undefined : structuredClone(body),
-        server: given.server ?? LOCAL,
+        server: given.server ?? defaultServer(),
         directory: given.directory,
         timeout: given.timeout
       };
       app.requests.push(request);
       await sleep(0);
+      if (!reaches(request.server)) return outOfReach(request.server);
       if (method !== 'GET' && method !== 'HEAD' && !mayWrite('server-write')) {
         return refused(`${method} ${path}`);
       }
@@ -685,12 +713,13 @@ export function createApp(options = {}) {
         rpcId,
         method,
         input: input === undefined ? undefined : structuredClone(input),
-        server: given.server ?? LOCAL,
+        server: given.server ?? defaultServer(),
         directory: given.directory,
         timeout: given.timeout
       };
       app.requests.push(request);
       await sleep(0);
+      if (!reaches(request.server)) return outOfReach(request.server);
       if (!mayWrite('server-write', 'server-rpc')) return refused(`rpc ${method}`);
       if (app.rpc === false || rpcId !== PLUGIN_ID) {
         return respond(() => {
@@ -706,6 +735,9 @@ export function createApp(options = {}) {
       });
     },
     OnEvent(prefix, given = {}) {
+      if (origin !== undefined && given.allServers === true) {
+        throw new Error('Remote plugin cannot subscribe to events from another server');
+      }
       const signal = appSignal();
       events.push({ prefix, allServers: given.allServers === true, signal });
       return signal;
@@ -724,15 +756,18 @@ export function createApp(options = {}) {
 
   const Servers = {
     List: () =>
-      servers.map(({ health: _health, ...server }) => ({
-        name: server.key,
-        state: 'ready',
-        isLocal: server.key === LOCAL,
-        current: server.key === currentServer(),
-        ...server
-      })),
-    Current: () => currentServer(),
+      servers
+        .filter((server) => reaches(server.key))
+        .map(({ health: _health, ...server }) => ({
+          name: server.key,
+          state: 'ready',
+          isLocal: server.key === LOCAL,
+          current: server.key === currentServer(),
+          ...server
+        })),
+    Current: () => (reaches(currentServer()) ? currentServer() : null),
     Health: (key) => {
+      if (!reaches(key)) return null;
       const health = servers.find((server) => server.key === key)?.health;
       return health === undefined || health === null ? null : { ...health };
     },
@@ -1189,7 +1224,7 @@ export function createApp(options = {}) {
       const current = routed?.serverId ?? LOCAL;
       for (const feed of events) {
         if (!type.startsWith(feed.prefix)) continue;
-        if (!feed.allServers && server !== current) continue;
+        if (!feed.allServers && server !== (origin ?? current)) continue;
         feed.signal.Fire({ type, data: structuredClone(data), serverId: server });
       }
     },

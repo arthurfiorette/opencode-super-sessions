@@ -1,4 +1,3 @@
-import { LOCAL_SERVER } from '../../host/gui.js';
 import type { Win } from '../kit/window.js';
 import type { RefsStore, SessionTarget } from '../refs-store.js';
 import type { SideControls } from '../side/index.js';
@@ -21,7 +20,7 @@ export function targetOf(
   props: { sessionId?: string; server?: string; directory?: string }
 ): SessionTarget | undefined {
   if (props.sessionId === undefined || props.sessionId === '') return undefined;
-  const { Sessions } = win.services;
+  const { Servers, Sessions } = win.services;
   const routed = Sessions.Routed();
   const session =
     props.server === undefined && routed?.id === props.sessionId
@@ -32,11 +31,11 @@ export function targetOf(
   // at v2.6.4).
   const directory = props.directory || session?.directory;
   if (directory === undefined || directory === '') return undefined;
-  return {
-    server: props.server ?? session?.serverId ?? LOCAL_SERVER,
-    sessionID: props.sessionId,
-    directory
-  };
+  // A session the app holds no copy of is on the server the window works with, which is not the
+  // app's own for a copy the app fetched from another server.
+  const server = props.server ?? session?.serverId ?? Servers.Current() ?? undefined;
+  if (server === undefined) return undefined;
+  return { server, sessionID: props.sessionId, directory };
 }
 
 /**

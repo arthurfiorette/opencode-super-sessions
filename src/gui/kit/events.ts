@@ -1,9 +1,10 @@
 import type { OpenCodeEvent } from '@opencode/client';
+import { reachableEvents } from '../../host/gui.js';
 
 // The servers' session events for the window. The app keeps every signal `Server.OnEvent` hands
 // out for the life of the plugin half (packages/desktop/apps/desktop/src/plugin_host/services/
-// session.rs:643-657 at v2.6.4), so the window asks for one, of every connected server, and
-// hands the events on to whoever listens for their type.
+// session.rs:643-657 at v2.6.4), so the window asks for one, of every server this copy reaches,
+// and hands the events on to whoever listens for their type.
 
 /** A server event of one type, as the TypeScript client types it. */
 type EventOf<Type extends OpenCodeEvent['type']> = Extract<OpenCodeEvent, { type: Type }>;
@@ -28,7 +29,7 @@ export interface WindowEvents {
 /** Creates the window's event feed over the app's `Server` service. Call it once per window. */
 export function createEvents(server: Pick<ServerService, 'OnEvent'>): WindowEvents {
   const handlers = new Map<string, Set<(event: ServerEventOf<never>) => void>>();
-  server.OnEvent('session.', { allServers: true }).Connect((event) => {
+  reachableEvents(server, 'session.').Connect((event) => {
     const listening = handlers.get(event.type);
     if (listening === undefined) return;
     const shaped = { type: event.type, data: event.data, server: event.serverId };

@@ -14,7 +14,13 @@
 // With --task the app opens on an empty session instead, whose prompt the model answers with a
 // whole turn (demo/task.mjs).
 //
-// Usage: node demo/start.mjs --desktop [--task] [--keep] [--no-running] [Desktop arguments...]
+// With --installed the app gets no folder: it loads the window half the demo's server lists, from
+// disk, and asks to trust it, as it does an installed plugin. --remote does the same with the
+// server under an address the app does not take for this machine, so the app fetches the files
+// from it and confines the plugin to that server (`reachableEvents` in src/host/gui.ts).
+//
+// Usage: node demo/start.mjs --desktop [--task] [--installed | --remote] [--keep] [--no-running]
+//   [Desktop arguments...]
 // OPENCODE_DESKTOP_BIN names the app's binary; it defaults to the one in /Applications.
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -48,7 +54,7 @@ const desktop =
   process.env.OPENCODE_DESKTOP_BIN || '/Applications/OpenCode.app/Contents/MacOS/OpenCode';
 const windows = process.platform === 'win32';
 
-const own = new Set(['--keep', '--no-running', '--desktop', '--task']);
+const own = new Set(['--keep', '--no-running', '--desktop', '--task', '--installed', '--remote']);
 const flags = new Set(process.argv.slice(2).filter((arg) => own.has(arg)));
 const passthrough = process.argv.slice(2).filter((arg) => !own.has(arg));
 
@@ -482,14 +488,18 @@ async function runDesktop(model) {
     );
   }
   const first = flags.has('--task') ? TASK : RUNNING;
+  const remote = flags.has('--remote');
   const child = spawn(
     desktop,
     [
       '--server',
-      server.url,
+      // The app knows this machine by `localhost`, `127.0.0.1` and `::1` alone (`loopback_origin`
+      // in packages/desktop/crates/opencode-kit/src/servers/probe.rs:192 at v2.6.7).
+      remote ? server.url.replace('//127.0.0.1:', '//127.1:') : server.url,
       '--live',
-      '--plugin-dir',
-      path.join(root, 'dist', 'gui'),
+      ...(remote || flags.has('--installed')
+        ? []
+        : ['--plugin-dir', path.join(root, 'dist', 'gui')]),
       '--directory',
       directory('storefront'),
       // The app opens the first `--session` it is given, so one passed through replaces it.

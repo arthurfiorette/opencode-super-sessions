@@ -154,6 +154,23 @@ test('Working lists waiting, then running, then unread from the last day, on bot
   assert.deepEqual(app.stored('pins').pins, []);
 });
 
+// OpenCode Desktop 2.6.7 refuses such a copy every server's events, which ended the setup before
+// the window had a tab, a browser or a command.
+test('a copy the app fetched from another server starts, and follows that server alone', async () => {
+  start({ origin: REMOTE, routed: 'ses_far' });
+  app.setPanelState(SIDE, 'ses_far', 'visible');
+  await until(() => rows('working').length > 0, 'the running row');
+  assert.deepEqual(rows('working'), [`${REMOTE}/ses_far`]);
+
+  app.setSession({ id: 'ses_far', serverId: REMOTE, title: 'Title ses_far', busy: false });
+  app.emit('session.execution.succeeded', { sessionID: 'ses_far' }, REMOTE);
+  await until(() => rows('working').length === 0, 'the finished row to leave');
+  assert.deepEqual(
+    app.requests.filter((request) => request.server !== REMOTE),
+    []
+  );
+});
+
 // Splitting the app's label on `+` alone drew "Ctrl+K Ctrl+C" as three keys, one of them "K Ctrl".
 test('a pin bound to two strokes shows each stroke as its own keys, on Linux and on macOS', async () => {
   const pinned = { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] };

@@ -50,11 +50,53 @@ export const RPC_ID = 'opencode-super-sessions';
 
 /**
  * The key of the app's own server, the one it starts on this machine
- * (`ServerInfo.key` in packages/desktop/plugins/opencode.d.ts:8417). The app loads a plugin's
- * window half from that server only, so the server half always answers there. Not checked
+ * (`ServerInfo.key` in packages/desktop/plugins/opencode.d.ts:8417). A window half the app
+ * fetched from another server never reaches it (see {@link reachableEvents}), so it names the
+ * app's own server among the listed ones and is never a server to fall back on. Not checked
  * against a host, since only the desktop app runs a window half.
  */
 export const LOCAL_SERVER = 'local';
+
+/** The part of the app's `Server` service {@link reachableEvents} subscribes with. */
+interface EventFeed<Signal> {
+  OnEvent(prefix: string, options?: { allServers?: boolean }): Signal;
+}
+
+/**
+ * The events of every server this copy of the window half reaches, under `prefix`.
+ *
+ * Since OpenCode 2.6.6 the app runs a window half from two places: the copy on this machine's
+ * disk, which reaches every listed server, and one whose files it fetched from the server of the
+ * session in front. When both servers have the plugin, the fetched copy takes the other's place
+ * in that window for as long as a session of its server is in front (`poll_window` step 3,
+ * packages/desktop/apps/desktop/src/plugin_host/runtime/sidecar.rs:468-476 at v2.6.7), and the
+ * setup runs again on each change. The app confines a fetched copy to the server it came from
+ * (`found.server`, plugin_host/runtime/sidecar/fetch.rs:547-571):
+ *
+ * - `Servers.List` names only that server (plugin_host/services/session_peer.rs:427), so the
+ *   listed servers are the ones a copy reaches, and everything the window shows across machines
+ *   follows that list.
+ * - `Sessions.List` and `Sessions.Get` answer nothing for another server (`scoped_server_key`,
+ *   session_peer.rs:61-69), and a request to one resolves with `ok` false and status 0
+ *   (`enforce_server_scope`, plugin_host/services/net/mod.rs:73-98).
+ * - Its stores are that server's own, apart from the local copy's (`store_owner`,
+ *   plugin_host/services/store.rs:269-274), so pins and preferences start empty there.
+ * - Since 2.6.7, asking for every server's events throws "Remote plugin cannot subscribe to
+ *   events from another server" (`scoped_event_filter`, session_peer.rs:71-78), which ends the
+ *   setup before it adds anything. A feed asked for without options is that server's (:77).
+ *
+ * The app tells a window half nowhere that it is confined, so the refusal is the sign: every
+ * server's events where the app allows them, else the feed without options. Seen in OpenCode
+ * Desktop 2.6.7 on demo data (`node demo/start.mjs --desktop --remote`); not checked against a
+ * host in tests, since only the desktop app runs a window half.
+ */
+export function reachableEvents<Signal>(server: EventFeed<Signal>, prefix: string): Signal {
+  try {
+    return server.OnEvent(prefix, { allServers: true });
+  } catch {
+    return server.OnEvent(prefix);
+  }
+}
 
 /** The part of the app's `ServerInfo` {@link serverReachable} reads. */
 interface ServerFacts {
