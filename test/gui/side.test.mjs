@@ -516,5 +516,56 @@ test('while the tab is hidden a run that ends asks nothing, and the tab reads it
   app.panel(SIDE);
   await until(() => sessionReads().length > before, 'the read once shown');
   await settle(10);
-  assert.deepEqual(sessionReads().slice(before), [`${LOCAL} /api/session/ses_run`]);
+  // The app's copy changed before the event said why, so the tab also checks what runs.
+  assert.deepEqual(sessionReads().slice(before).sort(), [
+    `${LOCAL} /api/session/active`,
+    `${LOCAL} /api/session/ses_run`
+  ]);
+});
+
+// The app tells the window of no change on a server it does not work with but the server's own
+// events, which are lost with a connection: a row kept its running mark for good after one.
+test('what a server says it runs beats an event that was lost and a copy the app never updated', async () => {
+  let far = ['ses_far'];
+  const defaults = { [LOCAL]: LOCAL_SESSIONS, [REMOTE]: REMOTE_SESSIONS };
+  start({
+    fakeTimers: true,
+    running: (server) => (server === REMOTE ? far : ['ses_run']),
+    http: {
+      'GET /api/session': (request) => ({
+        data: request.query.archived === 'true' ? [] : defaults[request.server]
+      }),
+      'GET /api/session/:id': ({ server, params }) => ({
+        data:
+          params.id === 'ses_sub'
+            ? { ...info('ses_sub'), parentID: 'ses_far' }
+            : defaults[server].find((session) => session.id === params.id)
+      })
+    }
+  });
+  const listsFar = () => rows('working').includes(`${REMOTE}/ses_far`);
+  const checks = () => sessionReads().filter((read) => read === `${REMOTE} /api/session/active`);
+  show();
+  await until(() => listsFar() && checks().length === 1, 'the running row');
+  await settle(10);
+
+  // It ended, and nobody said so: no event, and the app's copy stays busy.
+  far = [];
+  app.advance(15_000);
+  await until(() => !listsFar(), 'the ended row to leave');
+
+  // A subagent of it runs, which the app never loaded.
+  far = ['ses_sub'];
+  app.advance(15_000);
+  await until(listsFar, 'the row of the running subagent');
+  assert.ok(!rows('working').includes(`${REMOTE}/ses_sub`));
+
+  // The server still lists a run for a moment after the event of its end.
+  app.emit('session.execution.succeeded', { sessionID: 'ses_sub' }, REMOTE);
+  assert.ok(!listsFar());
+  const before = checks().length;
+  app.advance(15_000);
+  await until(() => checks().length > before, 'the check after the end');
+  await settle(10);
+  assert.ok(!listsFar());
 });

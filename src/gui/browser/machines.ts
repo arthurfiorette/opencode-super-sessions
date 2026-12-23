@@ -147,7 +147,11 @@ export function createMachines(win: Win, pick: MachinePick): Machines {
     for (const machine of next) {
       // A server that comes back may have restarted, with its plugins loaded afresh.
       const before = servers.find((item) => item.key === machine.key);
-      if (machine.connected && before?.connected === false) win.rpc.forget(machine.key);
+      if (machine.connected && before?.connected === false) {
+        win.rpc.forget(machine.key);
+        // Its run events were lost meanwhile.
+        models.get(machine.key)?.runs.doubt();
+      }
     }
     servers = next;
     changed.Fire();

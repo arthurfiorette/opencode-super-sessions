@@ -324,6 +324,8 @@ function matchRoute(pattern, method, path) {
  * - `http`: answers to `Server.RequestAsync` by route, such as `'GET /api/session/:id'`. A
  *   handler gets `{ method, path, query, params, body, server, directory, timeout }` and returns
  *   the JSON body (undefined answers 204), or throws {@link failure}.
+ * - `running`: the ids of the sessions a server runs, by its key, where they differ from the
+ *   `busy` of the app's copies.
  * - `rpc`: answers to the server plugin's RPC by method; a handler gets `(input, request)`.
  *   `false` answers every method as a server without the server half does.
  * - `stores`: the stored values of the plugin's stores, by name.
@@ -698,6 +700,16 @@ export function createApp(options = {}) {
       if (!reaches(request.server)) return outOfReach(request.server);
       if (method !== 'GET' && method !== 'HEAD' && !mayWrite('server-write')) {
         return refused(`${method} ${path}`);
+      }
+      // Before the tests' own `/api/session/:id`, which it would match as an id. The server runs
+      // what the app's copies say, unless `running` says otherwise.
+      if (method === 'GET' && path === '/api/session/active') {
+        const ids =
+          options.running?.(request.server) ??
+          [...sessions.values()]
+            .filter((session) => session.serverId === request.server && session.busy)
+            .map((session) => session.id);
+        return respond(() => ({ data: Object.fromEntries(ids.map((id) => [id, {}])) }));
       }
       for (const routes of [app.http, DEFAULT_HTTP]) {
         for (const [pattern, handler] of Object.entries(routes)) {

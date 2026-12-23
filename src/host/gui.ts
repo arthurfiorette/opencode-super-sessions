@@ -688,6 +688,11 @@ export interface WindowClient {
       input: Parameters<OpenCodeClient['session']['list']>[0]
     ): ReturnType<OpenCodeClient['session']['list']>;
     get(input: { sessionID: string }): ReturnType<OpenCodeClient['session']['get']>;
+    /**
+     * The ids of the sessions the server runs right now, subagents included; one that is missing
+     * is idle (`session.active`, packages/protocol/src/groups/session.ts:267-275 at v2.6.7).
+     */
+    active(): Promise<string[]>;
     update(input: { sessionID: string; title?: string; archived?: boolean }): Promise<void>;
   };
   readonly message: {
@@ -740,6 +745,15 @@ export function windowClient(host: HostServer, server: string): WindowClient {
           data: Awaited<ReturnType<OpenCodeClient['session']['get']>>;
         }>(host, at(), 'GET', session(input.sessionID));
         return answer.data;
+      },
+      active: async () => {
+        const answer = await send<{ data: Record<string, unknown> }>(
+          host,
+          at(),
+          'GET',
+          '/api/session/active'
+        );
+        return Object.keys(answer.data);
       },
       update: async (input) => {
         await send(host, at(), 'PATCH', session(input.sessionID), {

@@ -159,6 +159,7 @@ test('the window reads sessions, messages, plugins, projects and Locations as th
     await window.session.get({ sessionID: session.id }),
     await client.session.get({ sessionID: session.id })
   );
+  assert.deepEqual(await window.session.active(), Object.keys(await client.session.active()));
   const messages = { sessionID: session.id, order: 'desc', limit: 1, type: 'user' } as const;
   assert.deepEqual(await window.message.list(messages), await client.message.list(messages));
   assert.deepEqual(await window.project.list(), await client.project.list());

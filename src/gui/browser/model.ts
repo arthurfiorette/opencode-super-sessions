@@ -18,6 +18,7 @@ import type { SearchScope } from '../../rpc.js';
 import { CALL_TIMEOUT } from '../forge-queue.js';
 import type { RpcTarget } from '../kit/rpc.js';
 import type { Win } from '../kit/window.js';
+import { createRuns, RUN_CHANGES, type Runs } from '../runs.js';
 
 // The browser's data for one server: the TUI's page controller (`src/page/state.ts`) bound to
 // the window's client and RPC for that server, as `src/page/model.ts` binds it to the TUI's. The
@@ -60,7 +61,9 @@ export interface BrowserModel {
   /** Set once a call answered that this server runs no server half; its rows show no refs. */
   missing(): boolean;
   readonly controller: PageController;
-  /** Whether the session or one of its subagents runs, by the app's live copy of them. */
+  /** Which sessions of the server run. */
+  readonly runs: Runs;
+  /** Whether the session or one of its subagents runs, by {@link runs}. */
   isRunning(sessionID: string): boolean;
   /** What the session waits on the user for, by the app's live copy of it. */
   waiting(sessionID: string): 'permission' | 'question' | undefined;
@@ -107,14 +110,6 @@ const LIST_CHANGES = [
   'session.unarchived',
   'session.moved',
   'session.renamed'
-] as const;
-
-/** Session events after which a session's Done facts no longer hold. */
-const RUN_CHANGES = [
-  'session.execution.started',
-  'session.execution.succeeded',
-  'session.execution.failed',
-  'session.execution.interrupted'
 ] as const;
 
 /** What a live session waits on, from the app's status. */
@@ -208,33 +203,16 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
     }
   };
 
-  // The app's live sessions of this server that run, with every ancestor of each: the app marks
-  // a session of the server the window works with busy while anything below it runs, but one of
-  // another server only while it runs itself, so the ancestors are added here. Built on first
-  // read after a change.
-  let running: Set<string> | undefined;
-  // Each live session's running and waiting state as last seen, so only a change redraws.
-  const live = new Map<string, { busy: string; waits: string }>();
-  /** The ids running by the app's live copy, built on demand. */
-  const runningIDs = (): Set<string> => {
-    if (running !== undefined) return running;
-    const sessions = Sessions.List({ server });
-    const parents = new Map(sessions.map((session) => [session.id, session.parentId]));
-    const found = new Set<string>();
-    for (const session of sessions) {
-      if (!session.busy) continue;
-      // A cycle in the parent links stops at a session already seen.
-      let id: string | undefined = session.id;
-      while (id !== undefined && !found.has(id)) {
-        found.add(id);
-        id = parents.get(id);
-      }
-    }
-    running = found;
-    return found;
-  };
-  /** See {@link BrowserModel.isRunning}. */
-  const isRunning = (sessionID: string) => runningIDs().has(sessionID);
+  const runs = createRuns(win, server);
+  runs.keep(() => attached > 0);
+  runs.onChange(bump);
+  // The events of these were lost, so what hangs on them is as old.
+  runs.onMissed((sessionIDs) => {
+    for (const id of sessionIDs) controller.invalidate(id);
+    listChanged();
+  });
+  // What each live session waits on as last seen, so only a change redraws.
+  const waits = new Map<string, string>();
   /**
    * See {@link BrowserModel.waiting}. The app tells a permission or a question apart only for
    * sessions of the server the window works with; it reports another server's as busy, failed
@@ -242,38 +220,16 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
    * session_peer.rs:269-275 at v2.6.4).
    */
   const waiting = (sessionID: string) => waitingOf(Sessions.Get(sessionID, server)?.status);
-  /** The root sessions of a running set: the lists hold only roots, so only those draw. */
-  const roots = (ids: Set<string>) =>
-    [...ids]
-      .filter((id) => !Sessions.Get(id, server)?.parentId)
-      .sort()
-      .join('\n');
-  // The rows read only the running and waiting state of a live session (their titles and times
-  // come from the server's lists), so a change moves the version only when one of those moved: a
-  // subagent starting under a session that already runs, or a busy session's next step, redraws
-  // nothing.
-  /**
-   * Takes in the app's live copy of a session after a sign that it changed: `Sessions.Changed`,
-   * or for a server the window does not work with, a run event (`liveSession` in
-   * src/host/gui.ts).
-   */
-  const follow = (id: string) => {
+  // The rows read only what a live session waits on (their titles and times come from the
+  // server's lists), so a busy session's next step redraws nothing.
+  Sessions.Changed.Connect(({ id }) => {
     const session = liveSession(Sessions, id, server);
     if (session === undefined) return;
-    const busy = `${session.busy} ${session.parentId ?? ''}`;
-    const waits = waitingOf(session.status) ?? '';
-    const before = live.get(session.id);
-    if (before?.busy === busy && before.waits === waits) return;
-    live.set(session.id, { busy, waits });
-    let moved = before?.waits !== waits && (before !== undefined || waits !== '');
-    if (before?.busy !== busy && running !== undefined) {
-      const was = roots(running);
-      running = undefined;
-      moved ||= roots(runningIDs()) !== was;
-    }
-    if (moved) bump();
-  };
-  Sessions.Changed.Connect(({ id }) => follow(id));
+    const now = waitingOf(session.status) ?? '';
+    const before = waits.get(id) ?? '';
+    waits.set(id, now);
+    if (now !== before) bump();
+  });
 
   /** Publishes the controller's data: a new object each time, as the controller makes it. */
   const publish = (next: PageData) => {
@@ -322,7 +278,7 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
         if (signal?.aborted) throw signal.reason;
         return answer;
       },
-      running: isRunning,
+      running: runs.has,
       // One call for every candidate: reading permissions and questions per session goes
       // through each session's Location and boots the evicted ones (0.4 s to 1.4 s each). A
       // server on an older plugin without the RPC gets the per-session reads.
@@ -517,10 +473,10 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
         listChanged();
       })
     ),
+    // A session's Done facts no longer hold once it ran again.
     ...RUN_CHANGES.map((type) =>
       win.events.on(type, (event) => {
         if (event.server !== server) return;
-        follow(event.data.sessionID);
         controller.invalidate(event.data.sessionID);
         listChanged();
       })
@@ -538,7 +494,8 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
     version: () => changed.Version(),
     missing: () => missing,
     controller,
-    isRunning,
+    runs,
+    isRunning: runs.has,
     waiting,
     sync,
     loading: () => loads > 0,
@@ -548,6 +505,7 @@ export function createBrowserModel(win: Win, server: string): BrowserModel {
     pageScope,
     attach(): () => void {
       attached++;
+      runs.check();
       let done = false;
       return () => {
         if (done) return;

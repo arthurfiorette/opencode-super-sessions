@@ -1,6 +1,7 @@
 import type { Project, SessionInfo } from '@opencode/client';
 import { type ProjectLook, projectLook, sessionNotFound } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
+import type { BrowserModel } from '../browser/model.js';
 import type { Win } from '../kit/window.js';
 import type { Pins, ShownPin } from '../pins.js';
 import {
@@ -165,7 +166,14 @@ export function createActivity(
         state.warmed = true;
         const model = machines.model(server);
         if (model !== undefined && model.everyActive() === undefined) model.wantEveryActive();
+        model?.runs.keep(shown);
+        // The end of a run is what makes a session unread, so its copy is as old as the event.
+        model?.runs.onMissed((ids) => {
+          for (const id of ids) if (tracked(server, id)) state.stale.add(id);
+          wake();
+        });
       }
+      machines.model(server)?.runs.check();
       if (!state.projectsAsked) {
         state.projectsAsked = true;
         win
@@ -282,26 +290,14 @@ export function createActivity(
   win.ctx.Disposing.Connect(() => clearInterval(ticker));
 
   /**
-   * Adds the root of every session the app reports running or waiting on a machine to the
+   * Adds every session that runs, itself or through a subagent, or waits on a machine to the
    * sessions it follows, to be read once if no copy of it is known.
    */
-  const follow = (server: string, state: MachineState) => {
-    const live = Sessions.List({ server });
-    const parents = new Map(live.map((session) => [session.id, session.parentId]));
-    for (const session of live) {
-      const waits =
-        session.status === 'waiting-permission' || session.status === 'waiting-question';
-      if (!session.busy && !waits) continue;
-      let id = session.id;
-      // A waiting session lists itself; a running subagent counts for its root, as the app's
-      // sidebar counts it. A cycle in the parent links stops at the first repeat.
-      const walked = new Set<string>();
-      while (!waits && !walked.has(id)) {
-        walked.add(id);
-        const parent = parents.get(id);
-        if (parent === undefined) break;
-        id = parent;
-      }
+  const follow = (server: string, model: BrowserModel, state: MachineState) => {
+    const waiting = Sessions.List({ server })
+      .map((session) => session.id)
+      .filter((id) => model.waiting(id) !== undefined);
+    for (const id of [...model.runs.roots(), ...waiting]) {
       if (state.seen.has(id)) continue;
       state.seen.add(id);
       if (copyOf(server, id) === undefined) state.stale.add(id);
@@ -315,7 +311,7 @@ export function createActivity(
     const state = stateOf(server);
     const at = `${model.version()} ${changed.Version()} ${pins.version()} ${minute}`;
     if (state.built?.at === at) return state.built.entries;
-    follow(server, state);
+    follow(server, model, state);
     const entries = machineEntries({
       server,
       listed: model.everyActive(),
@@ -352,7 +348,10 @@ export function createActivity(
     project: (server, projectID) =>
       projectID === undefined ? undefined : states.get(server)?.projects?.get(projectID),
     wake() {
-      if (connected().some(lacking)) wake();
+      const servers = connected();
+      if (servers.some(lacking)) wake();
+      // The tab may have been hidden for long; a check that is recent asks nothing.
+      if (shown()) for (const server of servers) machines.made(server)?.runs.check();
     },
     version: () => changed.Version()
   };
