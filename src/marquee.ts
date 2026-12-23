@@ -84,7 +84,11 @@ export function createMarquee(options: { animated?(): boolean } = {}): {
       }, INTERVAL);
     }, DELAY);
   };
-  onCleanup(clear);
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    clear();
+  });
 
   return {
     active,
@@ -94,7 +98,7 @@ export function createMarquee(options: { animated?(): boolean } = {}): {
         if (active() === key) reset();
         return;
       }
-      if (active() === key) return;
+      if (disposed || active() === key) return;
       clear();
       setActive(key);
       setOffset(0);
