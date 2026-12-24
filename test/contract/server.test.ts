@@ -17,11 +17,13 @@ import {
   userPrompt
 } from '../../src/host/events.js';
 import { guiFolder, guiOptions, RPC_ID, shipsGui } from '../../src/host/gui.js';
+import { createJobs } from '../../src/host/jobs.js';
 import { createPendingPermissions, isPermissionEvent } from '../../src/host/permissions.js';
 import { pluginRpc, rpcMethodMissing, serverPluginMissing } from '../../src/host/rpc.js';
 import {
   activityTime,
   forkSession,
+  isBusy,
   listFilters,
   postNotice,
   projectListFilters,
@@ -40,6 +42,7 @@ import { SuperSessions } from '../../src/rpc.js';
 import { createWriteQueue, stampActivity } from '../../src/server/queue.js';
 import {
   ANSWER,
+  BACKGROUND_PROMPT,
   createHost,
   directory,
   GENERATED_TITLE,
@@ -150,6 +153,34 @@ test('an agent shell call reaches execute.after in the shape the shell hook read
   assert.ok(call, 'no execute.after event read as a finished shell call');
   assert.equal(call.command, SHELL_COMMAND);
   assert.match(call.output, new RegExp(SHELL_OUTPUT));
+});
+
+// The session is idle by its run events and times meanwhile, so without these events it would be
+// archived, or its worktree removed, under a command that still runs.
+test('a background shell call that outlives its run is a job of the session until it ends', {
+  timeout: 60_000
+}, async () => {
+  const sessionID = await agentRun('background', BACKGROUND_PROMPT);
+  const updated = (status: string) =>
+    event(
+      'experimental.job.updated',
+      ({ data }) => data.info.sessionID === sessionID && data.info.status === status
+    );
+  const jobs = createJobs();
+  jobs.apply((await updated('running')).data.info);
+  assert.deepEqual([...jobs.working()], [sessionID]);
+  assert.equal(isBusy(await host.sessions.get({ sessionID })), false);
+
+  jobs.apply((await updated('completed')).data.info);
+  assert.deepEqual([...jobs.owners()], []);
+  // The end wakes the session for a turn of its own, whose request the next test would count.
+  await until(
+    () =>
+      [...events.values()].filter(
+        (item) => item.type === 'session.execution.succeeded' && item.data.sessionID === sessionID
+      ).length,
+    (runs) => runs === 2
+  );
 });
 
 test('the plugin tells every agent step, once, what it tracks without link_work', {

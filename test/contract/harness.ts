@@ -61,6 +61,9 @@ export const GENERATED_TITLE = 'Scripted title';
 /** Command the scripted model asks the shell tool to run, and what it prints. */
 export const SHELL_COMMAND = 'echo contract-shell-output';
 export const SHELL_OUTPUT = 'contract-shell-output';
+/** A prompt whose shell call goes on in the background after the run, for about three seconds. */
+export const BACKGROUND_PROMPT = 'leave it running in the background';
+const BACKGROUND_COMMAND = 'node -e "setTimeout(() => {}, 3000)"';
 /** Reasoning and final text the scripted model streams, so tests can find them in events and messages. */
 export const REASONING = 'Thinking about the contract.';
 export const ANSWER = 'Contract answer with https://github.com/acme/widgets/pull/34 in it.';
@@ -156,7 +159,14 @@ async function respond(
           index: 0,
           id: 'call_contract',
           type: 'function',
-          function: { name: 'shell', arguments: JSON.stringify({ command: SHELL_COMMAND }) }
+          function: {
+            name: 'shell',
+            arguments: JSON.stringify(
+              raw.includes(BACKGROUND_PROMPT)
+                ? { command: BACKGROUND_COMMAND, background: true }
+                : { command: SHELL_COMMAND }
+            )
+          }
         }
       ]
     });

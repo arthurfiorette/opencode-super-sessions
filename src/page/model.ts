@@ -3,6 +3,7 @@ import type { Plugin } from '@opencode/plugin/tui';
 import type { Route } from '@opencode/plugin/tui/context';
 import { createEffect, createMemo, createRoot, createSignal, on } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
+import { createJobs, JOB_EVENT } from '../host/jobs.js';
 import { pluginRpc } from '../host/rpc.js';
 import { listFilters, projectScope, sessionScope } from '../host/session-api.js';
 import type { Pins } from '../pins.js';
@@ -125,11 +126,21 @@ export function createBrowserModel(
     const directory = location().directory;
     return { location: { directory: unreachable.has(directory) ? home().directory : directory } };
   };
+  // The host's own store of background jobs misses the ones started before this TUI connected in
+  // sessions it never opened (`job` in packages/client/src/solid/data.ts:2457-2500 at v2.6.7), so
+  // the browser lists them itself.
+  const jobs = createJobs();
+  const [working, setWorking] = createSignal<ReadonlySet<string>>(new Set());
+  /** Lists every running background job again. */
+  const loadJobs = async () => {
+    await jobs.load(async () => client.experimental.job.list({ status: 'running' }));
+    setWorking(jobs.working());
+  };
+  /** Whether a session or one of its subagents runs or has a background job that does. */
   const running = (sessionID: string) =>
-    context.data.session.status(sessionID) === 'running' ||
-    context.data.session
-      .family(sessionID)
-      .some((id) => context.data.session.status(id) === 'running');
+    [sessionID, ...context.data.session.family(sessionID)].some(
+      (id) => context.data.session.status(id) === 'running' || working().has(id)
+    );
 
   const controller = createPageController(
     {
@@ -317,6 +328,7 @@ export function createBrowserModel(
    */
   const sync = async (): Promise<void> => {
     const token = ++syncToken;
+    void loadJobs();
     const target = scope();
     // An unresolved scope matches nothing, so the load runs and reports the failure.
     const key = await searchScope(target).then(
@@ -346,7 +358,17 @@ export function createBrowserModel(
     reloadTimer = setTimeout(() => void sync(), RELOAD_DELAY);
   };
   const offs = [
-    context.data.on('session.deleted', (event) => controller.removed(event.data.sessionID)),
+    context.data.on('session.deleted', (event) => {
+      jobs.forget(event.data.sessionID);
+      controller.removed(event.data.sessionID);
+    }),
+    context.data.on(JOB_EVENT, (event) => {
+      if (!jobs.apply(event.data.info)) return;
+      setWorking(jobs.working());
+      // As after a run event: whether it counts as Done may have changed.
+      controller.invalidate(context.data.session.root(event.data.info.sessionID));
+      changed();
+    }),
     ...(
       [
         'session.created',

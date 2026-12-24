@@ -154,6 +154,48 @@ test('Working lists waiting, then running, then unread from the last day, on bot
   assert.deepEqual(app.stored('pins').pins, []);
 });
 
+// The app's sidebar shows such a session as working, by the same rule.
+test('a session whose run ended stays running while a background job of it or of a subagent runs', async () => {
+  const shell = (id, sessionID, rest = {}) => ({
+    kind: 'shell',
+    id,
+    sessionID,
+    status: 'running',
+    time: { started: NOW },
+    ...rest
+  });
+  const jobs = [
+    shell('job_own', 'ses_read'),
+    // A dev server the agent left for the user.
+    shell('job_server', 'ses_old', { persistent: true })
+  ];
+  start({
+    running: () => [],
+    http: {
+      'GET /api/session': (request) => ({
+        data:
+          request.query.archived === 'true' ? [] : request.server === LOCAL ? LOCAL_SESSIONS : []
+      }),
+      'GET /api/session/:id': ({ params }) => ({
+        data: LOCAL_SESSIONS.find((session) => session.id === params.id)
+      }),
+      'GET /api/experimental/job': (request) => ({ data: request.server === LOCAL ? jobs : [] })
+    }
+  });
+  show();
+  const lists = (id) => rows('working').includes(`${LOCAL}/${id}`);
+  await until(() => lists('ses_read') && !lists('ses_run'), 'the session with a job');
+  assert.ok(!lists('ses_old'));
+
+  const update = (info) => app.emit('experimental.job.updated', { info });
+  update(shell('job_child', 'ses_child', { kind: 'codemode' }));
+  assert.ok(lists('ses_parent'));
+  update({ ...shell('job_child', 'ses_child', { kind: 'codemode' }), status: 'completed' });
+  assert.ok(!lists('ses_parent'));
+  update({ ...jobs[0], status: 'completed' });
+  assert.ok(!lists('ses_read'));
+});
+
 test('dragged rows keep their order: pins are numbered anew, and Working lists a session nobody placed first', async () => {
   const pin = (sessionID) => ({ server: LOCAL, sessionID });
   // The archived pin shows nowhere and keeps its place between the others.

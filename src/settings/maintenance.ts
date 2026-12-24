@@ -361,11 +361,24 @@ function listDecisions(context: Plugin.Context, decisions: WorktreeDecision[]): 
   return lines.join('\n');
 }
 
-/** Whether the session is running or waits on a permission or a question in this TUI's view. */
+/**
+ * Whether the session is running, has any background job, or waits on a permission or a question
+ * in this TUI's view. Jobs that cannot be read count as running.
+ */
 async function busyHere(context: Plugin.Context, sessionID: string): Promise<boolean> {
   const data = context.data.session;
   if (data.family(sessionID).some((id) => data.status(id) === 'running')) return true;
   if (data.status(sessionID) === 'running') return true;
+  try {
+    const jobs = await context.client.experimental.job.list({
+      sessionID,
+      descendants: true,
+      status: 'running'
+    });
+    if (jobs.length > 0) return true;
+  } catch {
+    return true;
+  }
   await Promise.all([
     data.permission.sync(sessionID).catch(() => {}),
     data.form.sync(sessionID).catch(() => {})

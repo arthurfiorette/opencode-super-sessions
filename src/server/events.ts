@@ -1,6 +1,7 @@
 import type { OpenCodeEvent } from '@opencode/client';
 import type { Plugin } from '@opencode/plugin';
 import { FORM_EVENT_TYPES, type FormEvent } from '../host/forms.js';
+import { JOB_EVENT } from '../host/jobs.js';
 import {
   PERMISSION_EVENT_TYPES,
   type PermissionEvent,
@@ -37,16 +38,19 @@ export type LifecycleEvent = Extract<OpenCodeEvent, { type: (typeof LIFECYCLE_TY
 
 export type RunStartEvent = Extract<OpenCodeEvent, { type: typeof RUN_START_TYPE }>;
 
+export type JobEvent = Extract<OpenCodeEvent, { type: typeof JOB_EVENT }>;
+
 /**
  * Every event the process-wide subscriber receives. Form and permission events, and run starts,
- * track what waits on the user.
+ * track what waits on the user, and job events the background work that outlives a run.
  */
 export type SubscribedEvent =
   | HandledEvent
   | LifecycleEvent
   | FormEvent
   | PermissionEvent
-  | RunStartEvent;
+  | RunStartEvent
+  | JobEvent;
 
 const SUBSCRIBED_TYPES = [
   ...new Set([
@@ -54,7 +58,8 @@ const SUBSCRIBED_TYPES = [
     ...LIFECYCLE_TYPES,
     ...FORM_EVENT_TYPES,
     ...PERMISSION_EVENT_TYPES,
-    RUN_START_TYPE
+    RUN_START_TYPE,
+    JOB_EVENT
   ])
 ];
 const handledTypes: ReadonlySet<string> = new Set(EVENT_TYPES);

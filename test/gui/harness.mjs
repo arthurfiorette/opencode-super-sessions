@@ -282,6 +282,8 @@ const DEFAULT_HTTP = {
   'GET /api/location': (request) => ({ directory: request.directory ?? '/' }),
   // No project has a name or an icon of its own.
   'GET /api/project': () => [],
+  // No background job runs.
+  'GET /api/experimental/job': () => ({ data: [] }),
   // No session has messages.
   'GET /api/session/:id/message': () => ({ data: [] })
 };

@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createSnapshotCache, type SnapshotCache } from '../cache.js';
 import type { Options } from '../config.js';
 import { createPendingForms, isFormEvent, type PendingForms } from '../host/forms.js';
+import { createJobs, JOB_EVENT, type Jobs } from '../host/jobs.js';
 import {
   createPendingPermissions,
   isPermissionEvent,
@@ -58,6 +59,11 @@ export interface Runtime {
   readonly forms: PendingForms;
   /** Permission requests waiting on the user, in every Location; see `src/host/permissions.ts`. */
   readonly permissions: PendingPermissions;
+  /**
+   * Background jobs running in every Location, from their events alone: a server plugin has no
+   * way to list them, so one that started before the plugin loaded is not known.
+   */
+  readonly jobs: Jobs;
   /**
    * When the user last wrote in a session, by session id, with the activity time it was read
    * at. Done reads it for every candidate the browser lists, and `session.context` reads the
@@ -268,6 +274,7 @@ function createRuntime(base: Options, handle: EventHandler): Runtime {
     }),
     forms: createPendingForms(),
     permissions: createPendingPermissions(),
+    jobs: createJobs(),
     lastPrompts: new Map(),
     events: createEventHub({
       async handle(event, context) {
@@ -279,6 +286,10 @@ function createRuntime(base: Options, handle: EventHandler): Runtime {
           runtime.permissions.apply(event);
           return;
         }
+        if (event.type === JOB_EVENT) {
+          runtime.jobs.apply(event.data.info);
+          return;
+        }
         if (event.type === RUN_START_TYPE) {
           runtime.permissions.started(event.data.sessionID);
           return;
@@ -286,6 +297,7 @@ function createRuntime(base: Options, handle: EventHandler): Runtime {
         if (event.type === 'session.deleted') {
           runtime.permissions.forget(event.data.sessionID);
           runtime.forms.forget(event.data.sessionID);
+          runtime.jobs.forget(event.data.sessionID);
           runtime.lastPrompts.delete(event.data.sessionID);
         } else if (event.type === 'session.inbox.enqueued') {
           // A prompt sent with `resume: false` starts no run, so the activity time the cached

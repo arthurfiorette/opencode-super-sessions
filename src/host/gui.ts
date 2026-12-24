@@ -1,4 +1,10 @@
-import type { OpenCodeClient, PluginGuiBundle, PluginInfo, RpcClient } from '@opencode/client';
+import type {
+  JobInfo,
+  OpenCodeClient,
+  PluginGuiBundle,
+  PluginInfo,
+  RpcClient
+} from '@opencode/client';
 import type { SuperSessions } from '../rpc.js';
 
 // How the Desktop window (OpenCode 2.6 and later, a native app whose plugins run in its own
@@ -695,6 +701,10 @@ export interface WindowClient {
     active(): Promise<string[]>;
     update(input: { sessionID: string; title?: string; archived?: boolean }): Promise<void>;
   };
+  readonly job: {
+    /** Every running background job of the server; see src/host/jobs.ts. */
+    running(): Promise<readonly JobInfo[]>;
+  };
   readonly message: {
     list(
       input: Parameters<OpenCodeClient['message']['list']>[0]
@@ -760,6 +770,17 @@ export function windowClient(host: HostServer, server: string): WindowClient {
           ...(input.title === undefined ? {} : { title: input.title }),
           ...(input.archived === undefined ? {} : { archived: input.archived })
         });
+      }
+    },
+    job: {
+      running: async () => {
+        const answer = await send<{ data: JobInfo[] }>(
+          host,
+          at(),
+          'GET',
+          withQuery(host, '/api/experimental/job', { status: 'running' })
+        );
+        return answer.data;
       }
     },
     message: {

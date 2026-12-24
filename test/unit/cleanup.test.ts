@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
+import type { SessionInfo } from '@opencode/client';
 import type { ActivityInfo } from '../../src/host/session-api.js';
 import { type Ref, type RefLink, type RefStatus, refKey } from '../../src/refs/ref.js';
 import type { SessionRefView } from '../../src/rpc.js';
@@ -20,6 +21,7 @@ import {
   type WorktreeFacts,
   type WorktreeSession
 } from '../../src/server/cleanup.js';
+import { workingRoots } from '../../src/server/sweep.js';
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 4, 12);
@@ -272,6 +274,24 @@ test('cleanup removes a worktree only under an enabled rule and never against a 
           : 'keep';
     assert.equal(actual, expected, `${name}: ${decision.reason}`);
   }
+});
+
+test('a root counts as running while a subagent of it runs or any session under it owns a job', () => {
+  const session = (id: string, parentID?: string, busy = false) =>
+    ({
+      id,
+      ...(parentID === undefined ? {} : { parentID }),
+      time: { created: 0, updated: 0, idle: 5, busy: busy ? 9 : 1 }
+    }) as SessionInfo;
+  const sessions = [
+    session('idle'),
+    session('parent'),
+    session('child', 'parent'),
+    session('grandchild', 'child', true),
+    session('server'),
+    session('helper', 'server')
+  ];
+  assert.deepEqual([...workingRoots(sessions, new Set(['helper']))].sort(), ['parent', 'server']);
 });
 
 test('a session belongs to the deepest worktree that contains its resolved directory', async (t) => {

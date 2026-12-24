@@ -227,6 +227,20 @@ async function host(
           return session('forked', 'Forked session');
         }
       },
+      experimental: {
+        job: {
+          // A command the ended run of `building` left in the background; only one test has it.
+          list: async () => [
+            {
+              kind: 'shell',
+              id: 'job_build',
+              sessionID: 'building',
+              status: 'running',
+              time: { started: NOW - HOUR }
+            }
+          ]
+        }
+      },
       message: {
         list: async (input) => {
           if (input.type === 'user')
@@ -411,7 +425,9 @@ afterEach(() => {
 });
 
 test('session.list opens the browser cold and lists active sessions with their refs', async () => {
-  const terminal = await host();
+  const terminal = await host(undefined, undefined, [
+    session('building', 'Nightly build', { updated: NOW - 4 * DAY })
+  ]);
   // The host's main column with the route, the composer slot and the app slot.
   const rendered = await testRender(
     () =>
@@ -445,6 +461,15 @@ test('session.list opens the browser cold and lists active sessions with their r
   const fgOf = (text) => spans.find((span) => span.text.includes(text))?.fg;
   assert.ok(fgOf('Running')?.equals(theme.text.feedback.warning.base));
   assert.ok(fgOf('Mastra build')?.equals(theme.text.base));
+  // Without its background command this session, last run days ago, would be under its own day.
+  await eventually(rendered, (frame) => {
+    const lines = frame.split('\n').map((line) => line.trim());
+    const at = lines.findIndex((line) => line.includes('Nightly build'));
+    return (
+      at !== -1 &&
+      lines.slice(0, at).findLast((line) => /^[A-Z]\w+(, .*)?$/.test(line)) === 'Running'
+    );
+  });
   // The Pull requests view, last in the tab cycle, draws its rows from the same loaded refs.
   terminal.layers
     .flatMap((layer) => layer.commands ?? [])

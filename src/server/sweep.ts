@@ -229,18 +229,8 @@ function createSweeper(runtime: Runtime): Sweeper {
     const settings = runtime.settings.current();
     const sessions = await listSessions(context);
     const byID = new Map(sessions.map((info) => [info.id, info]));
-    /** The top-level session `id` belongs to, following parent links. */
-    const rootOf = (id: string) => {
-      let info = byID.get(id);
-      // Bounded: a malformed parent chain must not loop forever.
-      for (let depth = 0; info?.parentID !== undefined && depth < 50; depth++) {
-        const parent = byID.get(info.parentID);
-        if (parent === undefined) break;
-        info = parent;
-      }
-      return info?.id ?? id;
-    };
-    const running = new Set(sessions.filter(isBusy).map((info) => rootOf(info.id)));
+    const rootOf = (id: string) => rootIn(byID, id);
+    const running = workingRoots(sessions, runtime.jobs.owners());
     const roots = sessions.filter((info) => info.parentID === undefined);
     const clients = reports(now);
     const pinned = new Set(clients.flatMap((entry) => entry.pinned));
@@ -442,6 +432,8 @@ function createSweeper(runtime: Runtime): Sweeper {
       limit: 200
     });
     const ids = [...new Set([...known.keys(), ...listed.data.map((info) => info.id)])];
+    // Every session, since a subagent may run, or own a background job, under an idle root.
+    const running = workingRoots(await listSessions(context), runtime.jobs.owners());
     const sessions = await Promise.all(
       ids.map(async (id): Promise<WorktreeSession> => {
         const info = await context.session.get({ sessionID: id });
@@ -449,7 +441,7 @@ function createSweeper(runtime: Runtime): Sweeper {
           ...(known.get(id) ?? { id, done: false }),
           archived: info.time.archived !== undefined,
           info,
-          running: isBusy(info),
+          running: isBusy(info) || running.has(id),
           pending: await hasPending(runtime, context, id),
           open: open.has(id),
           pinned: pinned.has(id)
@@ -682,6 +674,32 @@ function readCleanupState(value: unknown): CleanupState {
     sessions,
     projects: strings(record.projects)
   };
+}
+
+/** The top-level session `id` belongs to, following parent links among the known sessions. */
+function rootIn(byID: ReadonlyMap<string, SessionInfo>, id: string): string {
+  let info = byID.get(id);
+  // Bounded: a malformed parent chain must not loop forever.
+  for (let depth = 0; info?.parentID !== undefined && depth < 50; depth++) {
+    const parent = byID.get(info.parentID);
+    if (parent === undefined) break;
+    info = parent;
+  }
+  return info?.id ?? id;
+}
+
+/**
+ * The top-level sessions something still works in: a run of theirs or of a subagent, or a
+ * background job, whose `owners` are given. Any job counts here, a persistent shell included,
+ * which the lists do not show as working: archiving or removing what it runs in has no undo.
+ */
+export function workingRoots(
+  sessions: readonly SessionInfo[],
+  owners: ReadonlySet<string>
+): Set<string> {
+  const byID = new Map(sessions.map((info) => [info.id, info]));
+  const working = [...sessions.filter(isBusy).map((info) => info.id), ...owners];
+  return new Set(working.map((id) => rootIn(byID, id)));
 }
 
 /** Every session, archived and children included, newest first, following list cursors. */

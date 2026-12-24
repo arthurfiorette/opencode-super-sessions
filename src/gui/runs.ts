@@ -1,8 +1,10 @@
 import { sessionNotFound } from '../host/gui.js';
+import { createJobs, JOB_EVENT } from '../host/jobs.js';
 import type { Win } from './kit/window.js';
 
-// Which sessions of one server run. Every row, count and rule of the window that says a session
-// runs reads it here, and nothing else in the window decides it.
+// Which sessions of one server work: their agent runs, or a background job goes on after it
+// (src/host/jobs.ts), in the session or in one of its subagents. Every row, count and rule of the
+// window that says a session runs reads it here, and nothing else in the window decides it.
 //
 // The server is the only one that knows: `GET /api/session/active` lists what it runs. Its run
 // events move the set between two checks, and a check replaces the set, so an event that got lost
@@ -32,7 +34,7 @@ export const RUN_CHANGES = ['session.execution.started', ...RUN_ENDS] as const;
 
 /** Which sessions of one server run; see {@link createRuns}. */
 export interface Runs {
-  /** Whether the session or one of its subagents runs. */
+  /** Whether the session or one of its subagents runs or has a background job that does. */
   has(sessionID: string): boolean;
   /** The running sessions that are nobody's subagent, and the roots of running subagents. */
   roots(): readonly string[];
@@ -45,8 +47,8 @@ export interface Runs {
   /** Calls `listener` whenever {@link roots} changed. */
   onChange(listener: () => void): void;
   /**
-   * Calls `listener` with the sessions a check found running or ended without their event, whose
-   * other facts the window missed as well.
+   * Calls `listener` with the sessions that began or stopped working without a run event saying
+   * so: a check found it, or a background job did it. What hangs on the run events is as old.
    */
   onMissed(listener: (sessionIDs: readonly string[]) => void): void;
 }
@@ -84,15 +86,26 @@ export function createRuns(win: Win, server: string): Runs {
     return live.parentId;
   };
 
+  const jobs = createJobs();
   let family = new Set<string>();
+  // The sessions that run and their ancestors, without background jobs: what the app calls busy.
+  let busy = new Set<string>();
   let tops: string[] = [];
-  /** Works out the families again, and tells the listeners when other roots run. */
+  /** Works out the families again, and tells the listeners when other roots work. */
   const settle = () => {
     const was = tops.join('\n');
     family = new Set();
     const found = new Set<string>();
-    for (const running of active) {
-      let id = running;
+    climb(active, found);
+    busy = new Set(family);
+    climb(jobs.working(), found);
+    tops = [...found].sort();
+    if (tops.join('\n') !== was) for (const listener of changes) listener();
+  };
+  /** Adds `ids` and their ancestors to {@link family}, and their roots to `found`. */
+  const climb = (ids: ReadonlySet<string>, found: Set<string>) => {
+    for (const working of ids) {
+      let id = working;
       // A cycle in the parent links stops at a session already seen.
       while (!family.has(id)) {
         family.add(id);
@@ -106,8 +119,16 @@ export function createRuns(win: Win, server: string): Runs {
         id = parent;
       }
     }
-    tops = [...found].sort();
-    if (tops.join('\n') !== was) for (const listener of changes) listener();
+  };
+  /** Settles, and tells the listeners which sessions work or stopped without a run event. */
+  const settleMissed = () => {
+    const was = family;
+    settle();
+    const missed = [
+      ...[...family].filter((id) => !was.has(id)),
+      ...[...was].filter((id) => !family.has(id))
+    ];
+    if (missed.length > 0) for (const listener of misses) listener(missed);
   };
 
   /** Asks the server for the parents {@link settle} missed. */
@@ -121,7 +142,9 @@ export function createRuns(win: Win, server: string): Runs {
           (info) => void parents.set(id, info.parentID),
           (error: unknown) => {
             // Deleted meanwhile. Any other failure is asked again with the next check.
-            if (sessionNotFound(error)) active.delete(id);
+            if (!sessionNotFound(error)) return;
+            active.delete(id);
+            jobs.forget(id);
           }
         )
         .finally(() => {
@@ -142,9 +165,12 @@ export function createRuns(win: Win, server: string): Runs {
     askedAt = Date.now();
     const news = new Map<string, boolean>();
     during = news;
+    const listed = jobs.load(() => client.job.running());
     client.session
       .active()
-      .then((ids) => {
+      .then(async (ids) => {
+        // Taken in together, so a script that outlives its run never shows as stopped between.
+        await listed;
         const next = new Set(ids);
         let settling = false;
         for (const [id, at] of ended) {
@@ -155,16 +181,11 @@ export function createRuns(win: Win, server: string): Runs {
           if (runs) next.add(id);
           else next.delete(id);
         }
-        const missed = [
-          ...[...next].filter((id) => !active.has(id)),
-          ...[...active].filter((id) => !next.has(id))
-        ];
         active = next;
         // Still listed right after its end: settling, or running again. The next check tells.
         if (settling) askedAt = Date.now() - CHECK_EVERY + SETTLE;
-        settle();
+        settleMissed();
         learnParents();
-        if (missed.length > 0) for (const listener of misses) listener(missed);
       })
       .catch(() => {
         // The set stays as the events left it, and the next check asks again.
@@ -213,13 +234,21 @@ export function createRuns(win: Win, server: string): Runs {
       })
     ),
     win.events.on('session.deleted', (event) => {
-      if (event.server === server) move(event.data.sessionID, false);
+      if (event.server !== server) return;
+      jobs.forget(event.data.sessionID);
+      move(event.data.sessionID, false);
+    }),
+    win.events.on(JOB_EVENT, (event) => {
+      // A job reports its progress by the same event, which changes nothing here.
+      if (event.server !== server || !jobs.apply(event.data.info)) return;
+      settleMissed();
+      if (visible()) learnParents();
     })
   ];
   // The app disagrees: one of the two missed something.
   Sessions.Changed.Connect(({ id }) => {
     const live = Sessions.Get(id, server);
-    if (live === null || live === undefined || live.busy === family.has(id)) return;
+    if (live === null || live === undefined || live.busy === busy.has(id)) return;
     const at = ended.get(id);
     if (at === undefined || Date.now() - at > SETTLE) doubt();
   });
