@@ -37,8 +37,7 @@ export type Resolution =
   | { status: 'unknown'; candidate: RefCandidate; reason: UnverifiedReason };
 
 /**
- * Reads a directory's repository and branch, running git again with `force`. Git failures
- * resolve to an empty object.
+ * Reads a directory's repository and branch, running git again with `force`.
  */
 export async function resolveRepo(
   runtime: Runtime,
@@ -47,7 +46,7 @@ export async function resolveRepo(
 ): Promise<RepoInfo> {
   return runtime.repos.resolve(directory, options).catch((error: unknown) => {
     warn(`Reading the git checkout of ${directory} failed`, error);
-    return {};
+    return { defaultBranchUnknown: true };
   });
 }
 
