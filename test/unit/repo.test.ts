@@ -143,11 +143,16 @@ test('an expired checkout is served while git reads it again, but not past twice
   await until(async () => (await resolver.resolve(missing)).branch === 'three');
 });
 
-/** Polls `check` until it holds, failing after 200 turns of the event loop. */
+/**
+ * Polls `check` until it holds, for at most 10 seconds. The resolver looks at the directory on
+ * disk, which on a busy machine answers after any fixed number of event loop turns. The deadline
+ * is not a `Date`, which a test may have mocked.
+ */
 async function until(check: () => Promise<boolean>) {
-  for (let attempt = 0; attempt < 200; attempt++) {
+  const deadline = performance.now() + 10_000;
+  while (performance.now() < deadline) {
     if (await check()) return;
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setTimeout(resolve, 2));
   }
   assert.fail('condition not reached');
 }
