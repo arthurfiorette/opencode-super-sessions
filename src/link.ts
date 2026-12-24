@@ -5,11 +5,16 @@ import { type Accessor, createComponent, type JSX, Show } from 'solid-js';
 import { canOpenBrowser, openUrl, webUrl } from './browser.js';
 
 /**
- * Copies a URL to the clipboard through the terminal (OSC 52) and says so in a toast. Terminals
- * that refuse OSC 52, or a renderer that cannot tell, get an error toast instead.
+ * Copies a link's {@link webUrl} to the clipboard through the terminal (OSC 52) and says so in a
+ * toast. Anything but an http(s) URL gets an error toast and is never copied.
  */
 export function copyLink(context: Plugin.Context, url: string): void {
-  const copied = context.renderer.copyToClipboardOSC52(url);
+  const href = webUrl(url);
+  if (href === undefined) {
+    context.ui.toast.show({ message: 'Could not copy the link.', variant: 'error' });
+    return;
+  }
+  const copied = context.renderer.copyToClipboardOSC52(href);
   context.ui.toast.show(
     copied
       ? { message: 'Copied link', variant: 'success' }
