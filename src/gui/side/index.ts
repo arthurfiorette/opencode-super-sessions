@@ -203,26 +203,22 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
       const dragged = prefs.shelves();
       // The app keeps one least height for both panes: what shows a row of each shelf, which
       // also suits Work, or half the tab when the tab is too short for that twice.
-      const least = Math.min(
-        Math.max(PANE_LEAST, pinned.fit(0) + working.fit(0)),
-        Math.floor(room / 2)
-      );
+      const rowEach = pinned.fit(0) + working.fit(0);
+      const least = Math.min(Math.max(PANE_LEAST, rowEach), Math.floor(room / 2));
       const within = (height: number) =>
         Math.max(least, Math.min(room - least, Math.round(height)));
-      const wanted = within(dragged ?? Math.min(natural, (room * 2) / 3));
-      // Each shelf takes what it lists up to its share of the pane (`shelfCaps`), in whole rows,
-      // scrolling the rest.
-      const [pinnedCap = 0, workingCap = 0] = shelfCaps(wanted, needs);
-      const fits = [pinned.fit(pinnedCap), working.fit(workingCap)] as const;
-      // A dragged pane keeps its height, and what the whole rows leave of it stays empty at its
-      // bottom. A pane never dragged gives that to Work: a size handed back different from the
-      // one a drag reported replaces the dragged size (`SPLIT_PANE`), so only a height no drag
-      // is setting can follow the rows.
-      const shelvesPane = dragged === undefined ? within(fits[0] + fits[1]) : wanted;
+      // A pane never dragged opens on whole rows.
+      const [pinnedShare = 0, workingShare = 0] = shelfCaps(
+        within(Math.min(natural, (room * 2) / 3)),
+        needs
+      );
+      const shelvesPane = within(dragged ?? pinned.fit(pinnedShare) + working.fit(workingShare));
+      // Each shelf fills its share of the pane, up to all it lists, and scrolls the rest.
+      const [pinnedHeight = 0, workingHeight = 0] = shelfCaps(shelvesPane, needs);
       const shelves: UiNode[] = [];
-      const pinnedNode = pinned.render(view, props, fits[0]);
+      const pinnedNode = pinned.render(view, props, pinnedHeight);
       if (pinnedNode !== null) shelves.push(pinnedNode);
-      const workingNode = working.render(view, props, fits[1]);
+      const workingNode = working.render(view, props, workingHeight);
       if (workingNode !== null) shelves.push(workingNode);
       return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
         ui.splitPane(
@@ -246,7 +242,7 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
                 h: 'full',
                 minH: 0,
                 // Only a tab too short for a row of each shelf: the pane scrolls them.
-                scrollY: fits[0] + fits[1] > shelvesPane
+                scrollY: rowEach > shelvesPane
               },
               shelves
             )

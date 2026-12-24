@@ -15,9 +15,9 @@ import {
   shelf,
   shelfFit,
   shelfHeight,
+  shelfList,
   shelfNote,
-  shelfRow,
-  shelfShown
+  shelfRow
 } from './shelf.js';
 import { type WorkingEntry, workingList } from './working.js';
 
@@ -60,9 +60,12 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
   /** The section's height in points, with its note line when no session needs the user. */
   const height = () => shelfHeight(prefs.collapsed('working'), entries().length, true);
 
+  /** See {@link Shelf.fit}. */
+  const fit = (cap: number) => shelfFit(cap, prefs.collapsed('working'), entries().length, true);
+
   return {
     height,
-    fit: (cap) => shelfFit(cap, prefs.collapsed('working'), entries().length, true),
+    fit,
     render(view, props, size) {
       const list = entries();
       // The first show asks each machine for its sessions; later ones only what changed meanwhile.
@@ -76,7 +79,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
         at === null ? undefined : `${at.serverId}\n${at.id}`,
         list.findIndex(isCurrent),
         list.length,
-        shelfShown(size ?? height())
+        shelfList(size)
       );
       const version = [
         machines.version(),
@@ -86,7 +89,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
         props.sessionId,
         routed,
         Math.floor(Date.now() / 60_000),
-        size ?? -1,
+        size,
         place.epoch,
         place.reveal ?? -1,
         view.dark
@@ -154,7 +157,7 @@ export function createWorkingSection(win: Win, deps: WorkingSectionDeps): Shelf 
             })
           },
           list.length > 0 ? rows : shelfNote('side:working:none', win.t('side.working.none')),
-          { height: size, natural: height() }
+          { least: fit(0), natural: height() }
         );
       });
     }

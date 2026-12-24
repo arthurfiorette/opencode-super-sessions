@@ -400,23 +400,6 @@ test('the tab sets the side region to 360 points once per session, and never ove
 
 // A shelf cut between two rows scrolled to its end with its first row cut through the title, which
 // read as a pinned row drawn without its first line.
-test('a shelf shorter than its rows shows whole rows at every tab height, so its scroll ends on whole rows', async () => {
-  start({ stores: { pins: { pins: [{ server: LOCAL, sessionID: 'ses_unread' }] } } });
-  show();
-  await until(() => rows('working').length === 4 && rows('pinned').length === 1, 'the rows');
-  await settle(10);
-  const working = (height) => all(app.panel(SIDE, { height }), { key: 'side:working' })[0];
-  const whole = working(4000);
-  const pitch = all(whole, { key: 'row' })[0].props.h + all(whole, isList)[0].props.gap;
-
-  for (let height = 260; height <= 900; height += 23) {
-    const shown = working(height).props.h;
-    const hidden = (whole.props.h - shown) / pitch;
-    assert.ok(Number.isInteger(hidden) && hidden >= 0 && hidden < 4, `${height}: ${shown}`);
-  }
-  assert.ok(working(400).props.h < whole.props.h);
-});
-
 // The app draws each session's tab with its lists at the top, so a session opened from a row far
 // down Pinned lost that row.
 test('a switch of session leaves Pinned where it was scrolled, moved only to show the row of the session opened', async () => {
@@ -428,7 +411,8 @@ test('a switch of session leaves Pinned where it was scrolled, moved only to sho
   const pinned = (height) => all(app.panel(SIDE, { height }), { key: 'side:pinned' })[0];
   const list = () => all(pinned(520), isList)[0].props;
   const pitch = all(pinned(4000), { key: 'row' })[0].props.h + list().gap;
-  const shown = pins.length - (pinned(4000).props.h - pinned(520).props.h) / pitch;
+  // A pane nobody dragged opens on whole rows, and its list names the last one it shows.
+  const shown = list().scrollToIndex + 1;
   assert.ok(shown >= 2 && shown <= pins.length - 2, `${shown} rows shown`);
 
   // Two rows down, the view starts at ses_parent, which the user opens from its row.

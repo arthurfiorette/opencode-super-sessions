@@ -16,8 +16,8 @@ import {
   shelf,
   shelfFit,
   shelfHeight,
-  shelfRow,
-  shelfShown
+  shelfList,
+  shelfRow
 } from './shelf.js';
 
 // The side tab's Pinned section, above Working: the window's pins in pin order, each with the
@@ -72,12 +72,15 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
       ? 0
       : shelfHeight(prefs.collapsed('pinned'), pins.shown().length, false);
 
+  /** See {@link Shelf.fit}. */
+  const fit = (cap: number) =>
+    pins.shown().length === 0
+      ? 0
+      : shelfFit(cap, prefs.collapsed('pinned'), pins.shown().length, false);
+
   return {
     height,
-    fit: (cap) =>
-      pins.shown().length === 0
-        ? 0
-        : shelfFit(cap, prefs.collapsed('pinned'), pins.shown().length, false),
+    fit,
     render(view, props, size) {
       const shown = pins.shown();
       if (shown.length === 0) return null;
@@ -90,7 +93,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
         at === null ? undefined : `${at.serverId}\n${at.id}`,
         shown.findIndex(isCurrent),
         shown.length,
-        shelfShown(size ?? height())
+        shelfList(size)
       );
       const minute = Math.floor(Date.now() / 60_000);
       // The user may rebind a slot's command at any time.
@@ -108,7 +111,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
         props.sessionId,
         routed,
         minute,
-        size ?? -1,
+        size,
         place.epoch,
         place.reveal ?? -1,
         mac,
@@ -158,7 +161,7 @@ export function createPinnedSection(win: Win, deps: PinnedSectionDeps): Shelf {
             ruled: false
           },
           rows,
-          { height: size, natural: height() }
+          { least: fit(0), natural: height() }
         );
       });
     }

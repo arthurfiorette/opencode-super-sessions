@@ -19,11 +19,11 @@ import { type ShelfEntry, shelfAge } from './working.js';
 // a 24-point header with the label, its count while collapsed and the triangle, then the rows,
 // 54 points each, scrolling on their own once the tab gives the section less than all of them.
 // The first shelf of the tab's lower pane draws no rule, since the divider's rule is above it.
-// A shelf shows whole rows: its scroll then also ends on whole rows, where a row cut through its
-// title would read as a row with only its second line.
+// The shelves fill their pane, so a shelf with more rows than fit ends on whatever part of a row
+// is there, as any scrolled list does.
 
 /** A section of the side tab under Work, as tall as the tab lets it be. */
-export interface Shelf extends Section {
+export interface Shelf extends Omit<Section, 'render'> {
   /**
    * The section's height with every row shown, in points, as of its last render's data; 0 while
    * it is left out.
@@ -31,8 +31,11 @@ export interface Shelf extends Section {
   height(): number;
   /** The section's height within `cap` points that shows whole rows; see {@link shelfFit}. */
   fit(cap: number): number;
-  /** Draws the section `height` points tall, a {@link fit}, or all of it; its rows scroll in it. */
-  render(view: View, props: PanelProps, height?: number): UiNode | null;
+  /**
+   * Draws the section, which grows with its pane up to its whole height and scrolls its rows
+   * below that. `height` is what it gets of the pane as last reported, for the place of its rows.
+   */
+  render(view: View, props: PanelProps, height: number): UiNode | null;
 }
 
 /** The rule's band above the header: the rule's point and the space under it. */
@@ -62,8 +65,8 @@ export function shelfHeight(collapsed: boolean, rows: number, note: boolean): nu
 
 /**
  * The tallest height of a shelf within `cap` points that shows a whole number of its rows, and at
- * least one row, else its whole height when it shows no rows. Its scroll then moves by whole rows
- * between its ends, so neither end cuts a row.
+ * least one row, else its whole height when it shows no rows. The pane opens at such a height
+ * until the user drags it.
  */
 export function shelfFit(cap: number, collapsed: boolean, rows: number, note: boolean): number {
   let shown = collapsed ? 0 : rows;
@@ -74,7 +77,8 @@ export function shelfFit(cap: number, collapsed: boolean, rows: number, note: bo
 /**
  * The most each shelf may take of a pane `height` points tall: the pane hands its height out in
  * equal shares until a shelf has all it needs, so a short shelf shows whole and the others share
- * what it leaves.
+ * what it leaves. The app's layout does the same with what {@link shelf} asks of it, and does it
+ * for every frame of a drag, where the plugin hears of the height every 32 points (`SPLIT_PANE`).
  */
 export function shelfCaps(height: number, needs: readonly number[]): number[] {
   const caps = needs.map(() => 0);
@@ -104,10 +108,9 @@ interface ShelfHeaderInput {
   readonly ruled: boolean;
 }
 
-/** How many whole rows a shelf `height` points tall shows; the inverse of {@link shelfHeight}. */
-export function shelfShown(height: number): number {
-  const rows = height - (RULE + RULE_PAD + HEAD) - HEAD_GAP - BOTTOM + ROW_GAP;
-  return Math.max(0, Math.floor(rows / (ROW + ROW_GAP)));
+/** The height of the list in a shelf `height` points tall; the inverse of {@link shelfHeight}. */
+export function shelfList(height: number): number {
+  return Math.max(0, height - (RULE + RULE_PAD + HEAD) - HEAD_GAP - BOTTOM);
 }
 
 /** Where a shelf's list stands for the routed session. */
@@ -128,9 +131,9 @@ export interface ShelfPlace {
 export interface ShelfScroll {
   /**
    * The list's place for the routed session `routed`, whose row is `current` of `count`, -1
-   * when it has none, in a list that shows `shown` rows.
+   * when it has none, in a list `height` points tall.
    */
-  place(routed: string | undefined, current: number, count: number, shown: number): ShelfPlace;
+  place(routed: string | undefined, current: number, count: number, height: number): ShelfPlace;
   /**
    * Hears how far the list is scrolled and how far it can be, in points, as the list reports
    * them (`event.y` and `event.maxY` of its `onScroll`).
@@ -147,22 +150,31 @@ export function createShelfScroll(): ShelfScroll {
   // Whether the list still keeps the session's own row in view: from the switch until the user
   // scrolls the list, which then stays where the user left it.
   let owed = false;
-  let made: { count: number; shown: number; reveal: number | undefined } | undefined;
+  let made: { count: number; height: number; reveal: number | undefined } | undefined;
   return {
-    place(routed, current, count, shown) {
-      if (routed !== session) {
+    place(routed, current, count, height) {
+      const switched = routed !== session;
+      if (switched) {
         session = routed;
         epoch++;
         owed = true;
         made = undefined;
       }
       // Worked out again as the list's height or rows change, not only on a switch: the app first
-      // draws a session's tab at a height that may not be the tab's.
-      if (made === undefined || made.count !== count || made.shown !== shown) {
+      // draws a session's tab at a height that may not be the tab's. Not once the user scrolled:
+      // a new row to show would then move the list under a drag of the divider.
+      if (made === undefined || (owed && (made.count !== count || made.height !== height))) {
+        // The rows that show whole at the list's top, and the last one that does where it stands.
+        const shown = Math.floor((height + ROW_GAP) / pitch);
+        const last = Math.floor((offset + height + ROW_GAP) / pitch) - 1;
+        // A list drawn anew goes to the nearest row; one that stands names a row it shows, which
+        // moves nothing. At its top, neither may move it off a row that is cut at its end.
+        const end =
+          switched && offset > 0 ? listEndRow({ offset, pitch, gap: ROW_GAP, height }) : last;
+        const kept = Math.max(shown - 1, Math.min(end, count - 1));
         const own = owed ? current : -1;
-        const kept = Math.max(shown - 1, Math.min(listEndRow({ offset, pitch, shown }), count - 1));
         const row = own === -1 ? kept : Math.max(own, Math.min(kept, own + shown - 1));
-        made = { count, shown, reveal: row >= 0 && row < count ? row : undefined };
+        made = { count, height, reveal: row >= 0 && row < count ? row : undefined };
       }
       return { epoch, reveal: made.reveal };
     },
@@ -172,8 +184,8 @@ export function createShelfScroll(): ShelfScroll {
       // The list's own move to the row it was handed lands the row on its bottom or its top edge;
       // any other offset is the user's. The list's height is the app's, which may be ahead of
       // the height the place was made for.
-      const shown = most === undefined ? made.shown : made.count - Math.round(most / pitch);
-      const edges = [(made.reveal + 1 - shown) * pitch, made.reveal * pitch];
+      const end = most ?? made.count * pitch - ROW_GAP - made.height;
+      const edges = [end - (made.count - 1 - made.reveal) * pitch, made.reveal * pitch];
       const limit = most ?? Number.POSITIVE_INFINITY;
       owed = edges.some((edge) => Math.abs(points - Math.max(0, Math.min(limit, edge))) <= 1);
     }
@@ -194,15 +206,15 @@ export interface ShelfRows {
 
 /**
  * A shelf: the rule across the tab when `ruled`, the header, whose press collapses or expands the
- * section, and under it the rows or a note, scrolling when `height` is less than the `natural`
- * height that shows them all. The rows are the app's virtual list, the one scroll a plugin can
+ * section, and under it the rows or a note. It grows with its pane from `least` to the `natural`
+ * height that shows them all, and scrolls them below that. The rows are the app's virtual list, the one scroll a plugin can
  * place (see {@link ShelfScroll}).
  */
 export function shelf(
   view: View,
   header: ShelfHeaderInput,
   body: ShelfRows | UiNode | undefined,
-  size: { readonly height: number | undefined; readonly natural: number }
+  size: { readonly least: number; readonly natural: number }
 ): UiNode {
   const head = ui.row({ key: `${header.key}:head`, w: 'full', gap: 6, align: 'center', px: 8 }, [
     ui.row(
@@ -298,8 +310,12 @@ export function shelf(
       label: header.label,
       direction: 'col',
       w: 'full',
-      h: size.height ?? size.natural,
+      // From nothing, in equal shares, each up to its whole height: what `shelfCaps` works out.
+      h: 0,
+      grow: 1,
       shrink: false,
+      minH: size.least,
+      maxH: size.natural,
       gap: HEAD_GAP,
       ...(header.ruled
         ? { pt: RULE_PAD, border: 'border-weak', borderSides: [RULE, 0, 0, 0] }

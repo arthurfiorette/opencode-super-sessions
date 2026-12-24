@@ -436,8 +436,10 @@ export interface ListScroll {
   readonly offset: number;
   /** A row and the gap after it. */
   readonly pitch: number;
-  /** The whole rows the list shows, with no padding of its own. */
-  readonly shown: number;
+  /** The gap between rows. */
+  readonly gap: number;
+  /** The list's height, with no padding of its own. */
+  readonly height: number;
 }
 
 /**
@@ -445,8 +447,8 @@ export interface ListScroll {
  * A plugin sets no scroll offset; it names a row, and the list moves the least that shows it
  * (`tx.scroll_into_view_in`, crates/rune-psychoscript/src/script.rs:728-736 of
  * github.com/anomalyco/rune at 0762f07). From its top that puts the row's bottom on the list's,
- * so the row that ends the view is `offset` in rows plus the rows shown; a row above the view
- * lands on the list's top. The list moves only when the row differs from the one last named under
+ * so that is the row whose bottom is nearest to where the view ends; a row above the view lands
+ * on the list's top. The list moves only when the row differs from the one last named under
  * its key (`should_scroll_to`, src/scroll.rs:231-233, called from src/ui/rows.rs:242-270), and
  * each session's side tab keeps its own scroll, so a caller that wants the move on a switch of
  * session draws the list under a new key. The list reports its moves, the app's and the user's
@@ -454,7 +456,7 @@ export interface ListScroll {
  * in tests, since only the desktop app runs a window half.
  */
 export function listEndRow(list: ListScroll): number {
-  return Math.round(list.offset / list.pitch) + list.shown - 1;
+  return Math.round((list.offset + list.height + list.gap) / list.pitch) - 1;
 }
 
 /** A project's icon as the server stores it (`ProjectIcon` of the HTTP API). */
