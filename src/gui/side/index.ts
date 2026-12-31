@@ -1,4 +1,3 @@
-import { SPLIT_PANE } from '../../host/gui.js';
 import type { Machines } from '../browser/machines.js';
 import { ui } from '../kit/host.js';
 import type { Win } from '../kit/window.js';
@@ -6,6 +5,8 @@ import { octicon } from '../octicons.js';
 import type { Pins } from '../pins.js';
 import type { RefsStore } from '../refs-store.js';
 import { createActivity } from './activity.js';
+import { DIVIDER, divider, edgeDrag } from './divider.js';
+import { addSideEdge } from './edge.js';
 import { createPinnedSection } from './pinned-section.js';
 import { sidePrefs } from './prefs.js';
 import type { OpenSession } from './section.js';
@@ -20,11 +21,8 @@ import { createWorkingSection } from './working-section.js';
 /** The panel's id, and its one tab's instance. */
 const SIDE = 'sessions';
 
-/**
- * The least the divider leaves each pane of the tab, in points: Work's summary line and a few
- * lines under it. The shelves ask for more once both list rows.
- */
-const PANE_LEAST = 120;
+/** The least the divider leaves Work, in points: its summary line and a few lines under it. */
+const WORK_LEAST = 120;
 
 /** What the session header and the pin keys read and do with the side tab. */
 export interface SideControls {
@@ -49,7 +47,7 @@ interface SideDeps {
   readonly machines: Machines;
   /** The window's pins, which the Pinned section lists. */
   readonly pins: Pins;
-  /** Opens the session browser, as `mod+shift+s` does. */
+  /** Opens the session browser, as its keys do. */
   readonly browse: () => void;
 }
 
@@ -167,6 +165,37 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     prefs
   });
 
+  // The divider's drag, in every session's tab at once: only one is on screen. `drawn` is the
+  // shelves' pane as last drawn and the most it may take, which a drag starts from.
+  let drawn = { height: 0, room: 0 };
+  let from = 0;
+  /** The height the pointer asks for during a drag, stored on its release. */
+  let pulled: number | undefined;
+  const changed = win.ctx.CreateSignal<[]>();
+  /**
+   * Stores the shelves' height, as far as the pointer went rather than as tall as the rows let the
+   * pane be, so a pane pulled over all it lists takes more once it lists more.
+   */
+  const keepShelves = (height: number) =>
+    prefs.setShelves(Math.round(Math.max(0, Math.min(drawn.room, height))));
+  const onDivider = edgeDrag({
+    down() {
+      from = drawn.height;
+    },
+    move(_dx, dy) {
+      pulled = from - dy;
+      changed.Fire();
+    },
+    up(_dx, dy, cancelled) {
+      pulled = undefined;
+      if (!cancelled) keepShelves(from - dy);
+      changed.Fire();
+    },
+    doubleClick: () => prefs.setShelves(undefined)
+  });
+
+  addSideEdge(win, shown);
+
   win.ctx.AddPanel({
     id: SIDE,
     title: title(),
@@ -186,33 +215,36 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
     render: (view, props) => {
       if (props.active) keepSelected(props.sessionId);
       width.fit(props);
-      // Two panes parted by the app's divider, as the app parts the side region's own split pane:
-      // Work above, the shelves under it. The shelves' pane is as tall as the user dragged the
-      // divider to, in every session and window. Until a first drag it is as tall as what the
-      // shelves list, up to two thirds of the tab, their shares of the old grid. Neither depends
-      // on the session's work, so the divider stays where it is from session to session.
+      changed.Version();
+      // Two panes parted by a divider: Work above, the shelves under it. The shelves' pane is as
+      // tall as the user dragged the divider to, in every session and window. Until a first drag,
+      // and again after a double click on the divider, it is as tall as what the shelves list, up
+      // to two thirds of the tab, their shares of the old grid. It is never taller than what they
+      // list, so collapsing a shelf gives its room to Work and expanding it takes the room back.
+      // None of it depends on the session's work, so the divider stays where it is from session
+      // to session.
       const needs = [pinned.height(), working.height()];
       const natural = needs.reduce((sum, need) => sum + need, 0);
-      const workPane = ui.col({ key: 'side:work-pane', w: 'full', h: 'full', minH: 0 }, [
+      const workPane = ui.col({ key: 'side:work-pane', w: 'full', h: 0, grow: 1, minH: 0 }, [
         work.render(view, props)
       ]);
-      const room = props.height - SPLIT_PANE.divider;
-      if (natural === 0 || room < 2 * PANE_LEAST) {
+      const room = props.height - DIVIDER;
+      if (natural === 0 || room < 2 * WORK_LEAST) {
         return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [workPane]);
       }
-      const dragged = prefs.shelves();
-      // The app keeps one least height for both panes: what shows a row of each shelf, which
-      // also suits Work, or half the tab when the tab is too short for that twice.
+      const dragged = pulled ?? prefs.shelves();
+      // At least a row of each shelf, or half the tab when it is too short for that.
       const rowEach = pinned.fit(0) + working.fit(0);
-      const least = Math.min(Math.max(PANE_LEAST, rowEach), Math.floor(room / 2));
-      const within = (height: number) =>
-        Math.max(least, Math.min(room - least, Math.round(height)));
+      const least = Math.min(rowEach, Math.floor(room / 2));
+      const most = Math.max(least, Math.min(natural, room - WORK_LEAST));
+      const within = (height: number) => Math.max(least, Math.min(most, Math.round(height)));
       // A pane never dragged opens on whole rows.
       const [pinnedShare = 0, workingShare = 0] = shelfCaps(
         within(Math.min(natural, (room * 2) / 3)),
         needs
       );
       const shelvesPane = within(dragged ?? pinned.fit(pinnedShare) + working.fit(workingShare));
+      drawn = { height: shelvesPane, room: room - WORK_LEAST };
       // Each shelf fills its share of the pane, up to all it lists, and scrolls the rest.
       const [pinnedHeight = 0, workingHeight = 0] = shelfCaps(shelvesPane, needs);
       const shelves: UiNode[] = [];
@@ -221,32 +253,24 @@ export function addSidePanel(win: Win, deps: SideDeps): SideControls {
       const workingNode = working.render(view, props, workingHeight);
       if (workingNode !== null) shelves.push(workingNode);
       return ui.col({ key: 'side', w: 'full', h: 'full', fill: 'bg-base' }, [
-        ui.splitPane(
+        workPane,
+        divider(view, {
+          key: 'side:divider',
+          dragging: pulled !== undefined,
+          onDrag: onDivider,
+          step: (points) => keepShelves(drawn.height - points)
+        }),
+        ui.col(
           {
-            key: 'side:split',
-            dir: 'vertical',
-            // The first pane's, which the app sizes; the shelves' pane takes the rest, and the
-            // app keeps the least for it too.
-            size: room - shelvesPane,
-            minSize: least,
-            onResize: (event: { size?: number }) => {
-              if (typeof event.size === 'number') prefs.setShelves(Math.round(room - event.size));
-            }
+            key: 'side:shelves',
+            w: 'full',
+            h: shelvesPane,
+            shrink: false,
+            minH: 0,
+            // Only a tab too short for a row of each shelf: the pane scrolls them.
+            scrollY: rowEach > shelvesPane
           },
-          [
-            workPane,
-            ui.col(
-              {
-                key: 'side:shelves',
-                w: 'full',
-                h: 'full',
-                minH: 0,
-                // Only a tab too short for a row of each shelf: the pane scrolls them.
-                scrollY: rowEach > shelvesPane
-              },
-              shelves
-            )
-          ]
+          shelves
         )
       ]);
     }

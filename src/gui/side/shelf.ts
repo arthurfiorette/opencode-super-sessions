@@ -77,8 +77,8 @@ export function shelfFit(cap: number, collapsed: boolean, rows: number, note: bo
 /**
  * The most each shelf may take of a pane `height` points tall: the pane hands its height out in
  * equal shares until a shelf has all it needs, so a short shelf shows whole and the others share
- * what it leaves. The app's layout does the same with what {@link shelf} asks of it, and does it
- * for every frame of a drag, where the plugin hears of the height every 32 points (`SPLIT_PANE`).
+ * what it leaves. The app's layout does the same with what {@link shelf} asks of it; these are for
+ * the rows' place in the scroll.
  */
 export function shelfCaps(height: number, needs: readonly number[]): number[] {
   const caps = needs.map(() => 0);

@@ -1,4 +1,4 @@
-import { BROWSE_CHORD, pinSlotChord } from '../host/gui.js';
+import { browseChord, pinSlotChord } from '../host/gui.js';
 import type { Win } from './kit/window.js';
 import type { Pins } from './pins.js';
 import type { SideControls } from './side/index.js';
@@ -26,7 +26,7 @@ export function addCommands(win: Win, deps: CommandDeps): void {
   win.ctx.AddCommand({
     id: 'browse',
     title: win.t('command.browse'),
-    bind: BROWSE_CHORD,
+    bind: browseChord(win.services.App.Platform),
     editable: true,
     run: () => deps.browse()
   });

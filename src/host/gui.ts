@@ -170,8 +170,13 @@ export function liveSession<T>(
  * first step skips (packages/desktop/crates/opencode-kernel/src/commands.rs:367-386), and runs
  * in the last (`Phase::AfterPlugins`, packages/desktop/apps/desktop/src/shell/input/
  * shortcuts.rs:134). So the plugin's command takes the keys while it is enabled.
+ *
+ * Windows gets `alt+shift+s`, which no command of the app has (keymap/mod.rs at v2.6.7), so "Hide
+ * until reply" keeps its keys there. macOS has no such choice: ⌥⇧S types a character.
  */
-export const BROWSE_CHORD = 'mod+shift+s';
+export function browseChord(platform: string): string {
+  return platform === 'windows' ? 'alt+shift+s' : 'mod+shift+s';
+}
 
 /**
  * The default keys of pin slot `slot` (1 to 9), `alt` and the digit. They match on macOS too,
@@ -400,20 +405,19 @@ export function timelineGap(above: TimelineRowKind, below: TimelineRowKind): num
 export const ROW_IMAGES = false;
 
 /**
- * What `ui.splitPane` keeps between its two panes and how it sizes them, in points
- * (packages/desktop/apps/desktop/src/plugin_host/ui/split_pane.rs at v2.6.4). The divider is a
- * 6-point band (`HANDLE_THICKNESS`, :26) with a 1-point rule in its middle, as the app parts the
- * side region's own split pane (packages/desktop/features/panels/src/view/region/frame.rs:
- * 720-729): the pointer drags it and Shift+Arrow moves it. `size` is the first pane's and the
- * second pane takes the rest. `minSize` holds for both panes: the first never grows past the
- * whole less `minSize` and the divider (`effective_bounds`, :258-268), so it cannot cap the second
- * pane alone. A dragged size holds until the `size` prop changes (`live_size`, :160-171), and
- * `onResize` runs every 32 points of a drag and on its release (:28-29), so a caller that stores
- * the size and hands it back owns it. A plugin cannot draw a second card in the region instead:
- * the card clips the tab and draws its ring outside it. Seen in OpenCode Desktop 2.6.4 on demo
- * data; not checked against a host in tests, since only the desktop app runs a window half.
+ * Where the app draws the handle of the side region's edge, in points: `width` wide in the gap
+ * between the chat and the region, starting `inset` left of where the region's width reaches from
+ * the window's right edge, from `top` under the top tabs to `bottom` above the window's end
+ * (`resize_handle` in packages/desktop/features/panels/src/view/mod.rs:168-233 at v2.6.7). A
+ * double press on it does nothing and no plugin hears of one. The `window.overlay` slot covers the
+ * window over it, takes the pointer only where the plugin draws something that wants it
+ * (`window_overlay_slots_impl`, packages/desktop/apps/desktop/src/plugin_host/ui/slots.rs:391-418),
+ * and is laid out in the same zoomed points, so a box there with an `onDrag` can stand in for the
+ * handle. With side tabs the handle starts higher than `top`, and that part stays the app's. Seen
+ * in OpenCode Desktop 2.6.7 on demo data at 100% and 80% zoom; not checked against a host in
+ * tests, since only the desktop app runs a window half.
  */
-export const SPLIT_PANE = { divider: 6 } as const;
+export const SIDE_EDGE = { inset: 16, width: 8, top: 44, bottom: 8 } as const;
 
 /**
  * A fully transparent color as a plugin's color theme writes it. The app resolves a scheme of a

@@ -434,17 +434,62 @@ test('a drag of the divider under Work holds in every session', async () => {
   show();
   await until(() => rows('working').length === 4 && rows('pinned').length === 1, 'the rows');
   await settle(10);
-  const height = 700;
-  const split = (sessionId) =>
-    all(app.panel(SIDE, { sessionId, height }), { key: 'side:split' })[0].props;
-  const before = split('ses_read').size;
-  assert.equal(split('ses_unread').size, before);
+  const node = (key, sessionId = 'ses_read') =>
+    all(app.panel(SIDE, { sessionId, height: 700 }), { key })[0].props;
+  const shelves = (sessionId) => node('side:shelves', sessionId).h;
+  const drag = (phase, dy = 0) => node('side:divider').onDrag({ phase, dx: 0, dy });
+  const before = shelves();
+  assert.equal(shelves('ses_unread'), before);
 
-  split('ses_read').onResize({ size: before + 60 });
-  assert.equal(split('ses_read').size, before + 60);
-  assert.equal(split('ses_unread').size, before + 60);
-  // What the shelves keep of the tab: its height less the app's 6-point divider and Work's pane.
-  assert.equal(app.stored('side').shelves, height - 6 - (before + 60));
+  drag('down');
+  drag('move', 60);
+  assert.equal(shelves(), before - 60, 'the pane follows the pointer');
+  drag('up', 60);
+  assert.equal(shelves(), before - 60);
+  assert.equal(shelves('ses_unread'), before - 60);
+  assert.equal(app.stored('side').shelves, before - 60);
+
+  // A collapsed shelf gives its room to Work, and takes it back once expanded.
+  const toggle = () => node('side:working:toggle').onPress({});
+  toggle();
+  const collapsed = shelves();
+  const pinnedOnly = node('side:pinned').maxH + node('side:working').maxH;
+  assert.equal(collapsed, pinnedOnly);
+  assert.ok(collapsed < before - 60);
+  toggle();
+  assert.equal(shelves(), before - 60);
+
+  // One click leaves the divider alone; two fit the pane to what it lists again.
+  const click = () => {
+    drag('down');
+    drag('up');
+  };
+  click();
+  assert.equal(shelves(), before - 60);
+  click();
+  assert.equal(shelves(), before);
+  assert.equal(app.stored('side').shelves, undefined);
+});
+
+// The app's own handle on that edge ignores a double click and tells the plugin nothing.
+test('the edge of the side panel resizes it, and a double click gives it the tab its width', async () => {
+  start({ sideWidth: 420 });
+  const strip = () => all(app.slot('window.overlay', { width: 1440 }), { key: 'side-edge' })[0];
+  assert.equal(strip(), undefined, 'the app keeps its handle while the tab is hidden');
+  show();
+  app.panel(SIDE);
+  await until(() => app.resized.length === 1, 'the first width');
+  assert.equal(strip().props.pin.left, 1440 - 360 - 16);
+
+  const drag = (phase, dx = 0) => strip().props.onDrag({ phase, dx, dy: 0 });
+  drag('down');
+  drag('move', -100);
+  drag('up', -120);
+  assert.deepEqual(app.resized, [360, 460, 480]);
+  assert.equal(strip().props.pin.left, 1440 - 480 - 16);
+
+  for (const phase of ['down', 'up', 'down', 'up']) drag(phase);
+  assert.deepEqual(app.resized, [360, 460, 480, 360]);
 });
 
 test('viewing a session elsewhere takes its unread row out of Working without asking the server', async () => {

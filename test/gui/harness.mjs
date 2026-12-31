@@ -270,7 +270,15 @@ function createUi(lists) {
   };
   return new Proxy(special, {
     get: (target, name) =>
-      name in target || typeof name !== 'string' ? target[name] : (...args) => build(name, args)
+      name in target || typeof name !== 'string'
+        ? target[name]
+        : (...args) => {
+            // The app takes the prop without a word and never runs it (OpenCode Desktop 2.6.7).
+            if (name === 'frame' && args[0]?.onDrag !== undefined) {
+              throw new Error('ui.frame never runs onDrag; put it on a ui.box');
+            }
+            return build(name, args);
+          }
   });
 }
 
@@ -906,7 +914,13 @@ export function createApp(options = {}) {
 
   let ids = 0;
   const services = {
-    App: { Version: '2.6.4', Channel: 'prod', Platform: options.platform ?? 'linux' },
+    App: {
+      Version: '2.6.4',
+      Channel: 'prod',
+      Platform: options.platform ?? 'linux',
+      Route: () =>
+        routed === undefined ? { kind: 'home' } : { kind: 'session', sessionId: routed.id }
+    },
     Commands,
     Sessions,
     Tabs,

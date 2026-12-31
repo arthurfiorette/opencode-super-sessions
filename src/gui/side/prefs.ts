@@ -42,8 +42,11 @@ export interface SidePrefsStore {
   markSized(sessionID: string): void;
   /** The height of the shelves' pane, in points; undefined until the user drags the divider. */
   shelves(): number | undefined;
-  /** Keeps the height of the shelves' pane, for every session and window. */
-  setShelves(points: number): void;
+  /**
+   * Keeps the height of the shelves' pane, for every session and window; undefined forgets the
+   * drag, so the pane fits what it lists again.
+   */
+  setShelves(points: number | undefined): void;
   /** The Working rows' keys in the user's order; none until a drag. */
   workingOrder(): readonly string[];
   /** Keeps the order of the Working rows, for every session and window. */
@@ -89,9 +92,9 @@ export function sidePrefs(win: Win): SidePrefsStore {
         : undefined;
     },
     setShelves(points) {
-      const current = store.Get();
-      if (current.shelves === points) return;
-      store.Set({ ...current, shelves: points });
+      const { shelves, ...rest } = store.Get();
+      if (shelves === points) return;
+      store.Set(points === undefined ? rest : { ...rest, shelves: points });
     },
     workingOrder: () => stringsOf(store.Get().workingOrder),
     setWorkingOrder: (keys) => store.Set({ ...store.Get(), workingOrder: [...keys] }),
