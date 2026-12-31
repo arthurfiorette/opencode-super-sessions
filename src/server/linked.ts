@@ -1,6 +1,6 @@
 import { type Ref, type RefSource, type RefStatus, refFromKey, refKey } from '../refs/ref.js';
 import { sidebarRefs, workLinks } from '../refs/summary.js';
-import { LINK_PROVIDER_NAMES, type LinkInfo, linkFromKey } from '../refs/work-link.js';
+import { LINK_PROVIDER_NAMES, type LinkInfo, lacksTitle, linkFromKey } from '../refs/work-link.js';
 import type { SessionRefView } from '../rpc.js';
 import { refLabel } from './links.js';
 
@@ -24,6 +24,23 @@ export interface LinkedItem {
   label: string;
   /** The label, then its state and origin in parentheses, then its title when known. */
   line: string;
+  /** The URL of a work link the user sees without a title of its own. */
+  untitled?: string;
+}
+
+/**
+ * Asks for the titles nothing can look up, or nothing when every item has one. An agent links a
+ * page by its URL alone, as it does a pull request, whose title the forge answers; a Slack thread
+ * then reads "Slack thread" beside every other one.
+ */
+export function titleRequest(items: readonly LinkedItem[]): string[] {
+  const urls = items.flatMap((item) => (item.untitled === undefined ? [] : [item.untitled]));
+  if (urls.length === 0) return [];
+  return [
+    `No title: ${urls.join(' , ')}`,
+    'Nothing can look these titles up, so the user cannot tell what they are. Call link_work ' +
+      'again with each url and a short title that says what the page is about, once you know it.'
+  ];
 }
 
 /**
@@ -74,7 +91,8 @@ export function linkedItems(view: SessionRefView): LinkedItem[] {
       key: link.key,
       label: describeLink(link),
       // The URL is what unlink_work takes for a page outside the forges.
-      line: `${describeLink(link)} ${link.url} (${ORIGIN[link.source]})${link.title ? `: ${link.title}` : ''}`
+      line: `${describeLink(link)} ${link.url} (${ORIGIN[link.source]})${link.title ? `: ${link.title}` : ''}`,
+      ...(lacksTitle(link) ? { untitled: link.url } : {})
     })
   );
   return [...refs, ...work];

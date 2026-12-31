@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recognizeLink, trackerLinks } from '../../src/refs/work-link.js';
+import { linkedItems, titleRequest } from '../../src/server/linked.js';
 
 // Keys are stored through dismissals and dedupe: a wrong key merges two pieces of work into one
 // link, or splits one into two that dismissal and dedupe then treat apart. A stored URL must fit
@@ -127,6 +128,30 @@ test('reads tracker URLs by what they name, and any other web page as a plain li
     recognizeLink('https://linear.app/kepler-crm/issue/cor-1466')?.key,
     recognizeLink('https://linear.app/kepler-crm/issue/COR-1466/other-slug')?.key
   );
+});
+
+// Two Slack threads linked by URL alone both read "Slack thread" on the rows, and the agent had
+// no way to know: a forge ref it links the same way gets its title from the forge.
+test('the agent is asked for the titles no URL carries, until one is given', () => {
+  const thread = 'https://acme.slack.com/archives/C024BE91L/p1712345678901234';
+  const jira = 'https://acme.atlassian.net/browse/OPS-9';
+  const page = 'https://docs.example.com/guide';
+  const slug = 'https://linear.app/acme/issue/ENG-1/fix-the-crash';
+  const asked = (...urls: Array<{ url: string; title?: string }>) =>
+    titleRequest(
+      linkedItems({
+        links: [],
+        branchRefs: [],
+        states: {},
+        urls: urls.map((link, index) => ({ ...link, source: 'prompt', linkedAt: index }))
+      })
+    ).join('\n');
+
+  const request = asked({ url: thread }, { url: jira }, { url: page }, { url: slug });
+  for (const url of [thread, jira, page]) assert.ok(request.includes(url), url);
+  assert.ok(!request.includes(slug), 'the URL says what the Linear issue is about');
+
+  assert.equal(asked({ url: thread, title: 'Rollout of the new checkout' }, { url: slug }), '');
 });
 
 // Prompts link only tracker pages; documentation and search results pasted in a prompt are not

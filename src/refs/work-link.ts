@@ -47,6 +47,16 @@ export interface LinkInfo {
   name?: string;
   /** Title read from the URL, such as a Linear slug. A title the agent or user gave wins. */
   title?: string;
+  /** `title` stands in for one the URL does not carry, such as `Slack thread` or a path. */
+  standIn?: true;
+}
+
+/**
+ * Whether nothing says what the page is about: its URL carries no title of its own and nobody
+ * gave one, so two Slack threads would read the same.
+ */
+export function lacksTitle(link: Pick<LinkInfo, 'title' | 'standIn'>): boolean {
+  return link.title === undefined || link.standIn === true;
 }
 
 /** How a work link reads in a toast: its provider and id, such as `Linear COR-1466`. */
@@ -103,7 +113,8 @@ export function recognizeLink(text: string): LinkInfo | undefined {
         key: `link:${found.provider}:${found.id}`,
         url,
         ...(found.name === undefined ? {} : { name: found.name }),
-        ...(title ? { title } : {})
+        ...(title ? { title } : {}),
+        ...(title && found.standIn ? { standIn: true as const } : {})
       };
     }
   }
@@ -113,7 +124,7 @@ export function recognizeLink(text: string): LinkInfo | undefined {
     key: plainKey(parsed),
     url,
     name: parsed.host.toLowerCase().replace(/^www\./u, ''),
-    ...(path === '/' || path === '' ? {} : { title: path })
+    ...(path === '/' || path === '' ? {} : { title: path, standIn: true as const })
   };
 }
 
@@ -180,6 +191,8 @@ interface Found {
   id: string;
   name?: string;
   title?: string;
+  /** See {@link LinkInfo.standIn}. */
+  standIn?: true;
 }
 
 type Recognizer = (host: string, segments: string[], query: URLSearchParams) => Found | undefined;
@@ -222,7 +235,7 @@ const RECOGNIZERS: Recognizer[] = [
     if (!org || !id || !DIGITS.test(id)) return undefined;
     // The project is all the URL says beyond the number; it reads better than a bare id.
     return withTitle(
-      { provider: 'azure-boards', id: `${org}/${id}`, name: id },
+      { provider: 'azure-boards', id: `${org}/${id}`, name: id, standIn: true },
       project?.startsWith('_') ? undefined : project
     );
   },
@@ -247,7 +260,10 @@ const RECOGNIZERS: Recognizer[] = [
     const id = NOTION_ID.exec(last.replace(/-/gu, ''))?.[1]?.toLowerCase();
     if (id === undefined) return undefined;
     const slug = peeked === null ? last.replace(NOTION_SUFFIX, '') : undefined;
-    return withTitle({ provider: 'notion', id }, slugTitle(slug) ?? 'Notion page');
+    const title = slugTitle(slug);
+    return title === undefined
+      ? { provider: 'notion', id, title: 'Notion page', standIn: true }
+      : { provider: 'notion', id, title };
   },
   // <team>.slack.com/archives/<channel>/p1712345678901234. A reply's link names its thread in
   // `thread_ts`, so the whole thread is one link.
@@ -260,7 +276,8 @@ const RECOGNIZERS: Recognizer[] = [
     return {
       provider: 'slack',
       id: `${team}/${channel.toUpperCase()}/${id}`,
-      title: 'Slack thread'
+      title: 'Slack thread',
+      standIn: true
     };
   },
   // trello.com/c/<short id>/12-card-title
@@ -293,7 +310,7 @@ const RECOGNIZERS: Recognizer[] = [
     const legacy = segments[0] === '0' && DIGITS.test(segments[1] ?? '');
     const id = task !== -1 ? segments[task + 1] : legacy ? segments[2] : undefined;
     if (!id || !DIGITS.test(id)) return undefined;
-    return { provider: 'asana', id, title: 'Asana task' };
+    return { provider: 'asana', id, title: 'Asana task', standIn: true };
   }
 ];
 

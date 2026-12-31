@@ -2,7 +2,7 @@ import type { Plugin } from '@opencode/plugin';
 import { latestRunStart, postNotice, sendsNow } from '../host/session-api.js';
 import { type RefSource, readSessionRefs, type SessionRefs } from '../refs/ref.js';
 import { storedLinks } from '../refs/store.js';
-import { linkedItems } from './linked.js';
+import { linkedItems, titleRequest } from './linked.js';
 import { type Runtime, warn } from './runtime.js';
 import { storedView } from './views.js';
 
@@ -71,7 +71,8 @@ async function notice(
     text: [
       'Linked to this session without link_work:',
       ...shown.map((item) => `- ${item.line}`),
-      "Unlink with unlink_work any that are not part of this session's work, such as one the user only asked about."
+      "Unlink with unlink_work any that are not part of this session's work, such as one the user only asked about.",
+      ...titleRequest(shown)
     ].join('\n')
   });
 }

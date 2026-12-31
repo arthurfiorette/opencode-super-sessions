@@ -18,7 +18,8 @@ import {
   storedLinks
 } from '../refs/store.js';
 import { cleanTitle, type LinkInfo, recognizeLink } from '../refs/work-link.js';
-import { describeLink, describeRef, linkedList } from './linked.js';
+import type { SessionRefView } from '../rpc.js';
+import { describeLink, describeRef, linkedItems, linkedList, titleRequest } from './linked.js';
 import {
   linksOf,
   parseReference,
@@ -129,9 +130,15 @@ export function instructionText(forges: boolean, prompts: boolean): string {
   const rule =
     `You MUST call link_work when you start on ${automatic.length > 0 ? 'any other' : 'an'} ` +
     `issue, pull request, ticket, error report or thread${cases.length > 0 ? `, including ${joined(cases)}` : ''}.`;
+  // Links from user messages start without a title too, and the agent never sees a result for
+  // those that would ask for one.
+  const titles =
+    'Only GitHub and GitLab titles are looked up: for any other page, such as a Slack thread, ' +
+    'call link_work with its url and a short title once you know what it is about, even if it ' +
+    'is already linked.';
   return automatic.length > 0
-    ? `Linked to this session automatically: ${automatic.join('; ')}. ${rule}`
-    : rule;
+    ? `Linked to this session automatically: ${automatic.join('; ')}. ${rule} ${titles}`
+    : `${rule} ${titles}`;
 }
 
 /** `a`, `a and b`, or `a, b and c`. */
@@ -258,10 +265,11 @@ async function currentList(
   runtime: Runtime,
   context: Plugin.Context,
   sessionID: string
-): Promise<string> {
+): Promise<{ text: string; view: SessionRefView | undefined }> {
   const views = await buildViews(runtime, context.session, [sessionID], { wait: true });
   const info = await context.session.get({ sessionID });
-  return linkedList(views[sessionID], readSessionRefs(info.metadata).dismissed);
+  const view = views[sessionID];
+  return { text: linkedList(view, readSessionRefs(info.metadata).dismissed), view };
 }
 
 /** Implements `link_work`: explicit agent links, which also undo an earlier dismissal. */
@@ -315,7 +323,10 @@ async function linkWork(
     ...work.flatMap(({ info }) => (tracked(info.key) ? [] : [`Linked ${describeLink(info)}.`])),
     ...errors
   ];
-  return [...changes, await currentList(runtime, context, sessionID)].join('\n');
+  const { text, view } = await currentList(runtime, context, sessionID);
+  // Last, where the agent reads what is left to do.
+  const missing = view === undefined ? [] : titleRequest(linkedItems(view));
+  return [...changes, text, ...missing].join('\n');
 }
 
 /** Whether a stored ref is the one a candidate names; kind only counts when the candidate has one. */
@@ -391,7 +402,7 @@ async function unlinkWork(
   if (keys.length > 0) {
     await runtime.writes.update(context.session, sessionID, (refs) => dismissAll(refs, keys));
   }
-  return [...lines, await currentList(runtime, context, sessionID)].join('\n');
+  return [...lines, (await currentList(runtime, context, sessionID)).text].join('\n');
 }
 
 /** Dismisses several keys in one update. */

@@ -190,16 +190,11 @@ export function workLinks(view: SessionRefView): ShownLink[] {
     .flatMap((link): ShownLink[] => {
       const info = recognizeLink(link.url);
       if (info === undefined) return [];
-      return [
-        {
-          ...info,
-          ...(link.title === undefined
-            ? {}
-            : { title: titleWithoutId(cleanTitle(link.title), info.name) }),
-          source: link.source,
-          linkedAt: link.linkedAt
-        }
-      ];
+      const { source, linkedAt } = link;
+      if (link.title === undefined) return [{ ...info, source, linkedAt }];
+      const { standIn: _replaced, ...known } = info;
+      const title = titleWithoutId(cleanTitle(link.title), info.name);
+      return [{ ...known, title, source, linkedAt }];
     })
     .sort((a, b) => b.linkedAt - a.linkedAt);
 }
