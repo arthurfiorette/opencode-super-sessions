@@ -5,6 +5,7 @@ import { type ActivityInfo, activityTime } from '../host/session-api.js';
 import { type Runner, run } from '../process.js';
 import { refKey } from '../refs/ref.js';
 import { trackedRefs } from '../refs/summary.js';
+import type { RepoInfo } from '../repo.js';
 import type { CleanupRule, ServerSettings, SessionRefView, WorktreeDecision } from '../rpc.js';
 
 // Worktree cleanup decides from facts gathered per sweep. Removing a worktree has no undo, so the
@@ -370,17 +371,21 @@ export async function readGitFacts(
 /**
  * The ref of the default branch to compare a worktree with: the remote's default branch when the
  * clone recorded it, else the branch checked out in the main checkout. Undefined when neither
- * resolves, which leaves `ahead` and `merged` unknown.
+ * resolves or a read failed, which leaves `ahead` and `contained` unknown.
  */
 export async function defaultBranchRef(
   root: string,
-  remote: { remote?: string | undefined; defaultBranch?: string | undefined },
+  remote: RepoInfo,
   runner: Runner = run
 ): Promise<string | undefined> {
+  if (remote.defaultBranchUnknown) return undefined;
   const git = gitIn(runner, root, GIT_TIMEOUT_MS);
   if (remote.remote !== undefined && remote.defaultBranch !== undefined) {
     const ref = `refs/remotes/${remote.remote}/${remote.defaultBranch}`;
-    if ((await git('rev-parse', '--verify', '--quiet', ref)).code === 0) return ref;
+    const { code, failure } = await git('rev-parse', '--verify', '--quiet', ref);
+    // A ref that does not exist exits 1.
+    if (failure || (code !== 0 && code !== 1)) return undefined;
+    if (code === 0) return ref;
   }
   const head = await git('symbolic-ref', '--quiet', 'HEAD');
   return head.code === 0 && head.stdout.trim() ? head.stdout.trim() : undefined;

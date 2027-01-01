@@ -11,6 +11,8 @@ export interface RepoInfo {
   remote?: string;
   /** From `refs/remotes/<remote>/HEAD`; unset when the clone never recorded it. */
   defaultBranch?: string;
+  /** Git failed while reading `remote` or `defaultBranch`, so neither is known, even if set. */
+  defaultBranchUnknown?: boolean;
   /** Current branch; unset when HEAD is detached or the directory is not a checkout. */
   branch?: string;
   /** Whether `branch` has an upstream, i.e. was pushed or tracks a remote branch. */
@@ -27,7 +29,7 @@ export interface RepoResolver {
   resolve(directory: string, options?: { force?: boolean }): Promise<RepoInfo>;
 }
 
-type RemoteInfo = Pick<RepoInfo, 'repo' | 'remote' | 'defaultBranch'> & {
+type RemoteInfo = Pick<RepoInfo, 'repo' | 'remote' | 'defaultBranch' | 'defaultBranchUnknown'> & {
   /** Every recognized remote by name, to map the branch's upstream to its repository. */
   remotes?: Map<string, RepoRef>;
 };
@@ -142,9 +144,12 @@ export function createRepoResolver(options: {
   const runner = options.git ?? run;
   const limit = createLimiter(MAX_CONCURRENT);
 
+  const read = (directory: string, args: string[]) =>
+    limit(() => gitIn(runner, directory, TIMEOUT_MS)(...args));
+
   /** Runs git against `directory`; returns trimmed stdout on success. */
   const git = async (directory: string, args: string[]) => {
-    const result = await limit(() => gitIn(runner, directory, TIMEOUT_MS)(...args));
+    const result = await read(directory, args);
     return result.code === 0 ? result.stdout.trim() : undefined;
   };
 
@@ -183,16 +188,22 @@ export function createRepoResolver(options: {
   const remoteInfo = memo(
     () => REMOTE_TTL_MS,
     async (directory): Promise<RemoteInfo> => {
-      const output = await git(directory, ['remote', '-v']);
-      const remotes = output ? recognize(output) : new Map<string, RepoRef>();
+      const list = await read(directory, ['remote', '-v']);
+      let failed: RemoteInfo =
+        list.code !== 0 || list.failure ? { defaultBranchUnknown: true } : {};
+      const remotes = recognize(list.code === 0 ? list.stdout.trim() : '');
       const chosen = chooseRemote(remotes);
-      if (!chosen) return {};
+      if (!chosen) return failed;
       const [remote, repo] = chosen;
-      const head = await git(directory, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]);
+      const ref = await read(directory, ['symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`]);
+      // A clone that recorded none exits 128.
+      if (ref.failure || (ref.code !== 0 && ref.code !== 128))
+        failed = { defaultBranchUnknown: true };
+      const head = ref.code === 0 ? ref.stdout.trim() : undefined;
       const defaultBranch = head?.startsWith(`${remote}/`)
         ? head.slice(remote.length + 1)
         : undefined;
-      return { repo, remote, remotes, ...(defaultBranch ? { defaultBranch } : {}) };
+      return { repo, remote, remotes, ...(defaultBranch ? { defaultBranch } : {}), ...failed };
     }
   );
 
@@ -214,7 +225,7 @@ export function createRepoResolver(options: {
   );
 
   return {
-    /** Resolves a directory; a non-git directory resolves to an empty object. */
+    /** Resolves a directory; a non-git directory has only `defaultBranchUnknown`. */
     async resolve(directory, options = {}) {
       const key = path.resolve(directory);
       const force = options.force === true;
