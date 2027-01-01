@@ -346,7 +346,8 @@ function backdate(sessions) {
 /** Wipes `.state` and builds it again: repositories, shims, sessions and pins. */
 async function seed() {
   const started = Date.now();
-  rmSync(state, { recursive: true, force: true });
+  // The processes of the run before may still write here while they exit.
+  rmSync(state, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   mkdirSync(path.join(state, 'tmp'), { recursive: true });
   const seededAt = Date.now();
   createRepositories();
