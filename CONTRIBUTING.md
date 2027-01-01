@@ -170,7 +170,7 @@ Concurrent requests for one key share a fetch. A rate limit sets `retryAt`, whic
 
 ### Child processes
 
-`src/process.ts` runs every child without a shell, from the home directory (Windows resolves bare names in the working directory first), with the environment `src/environment.ts` allows (`GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` only for a `gh` call to a host other than github.com), a timeout, an 8 MiB cap per stream, and SIGKILL 2 seconds after SIGTERM. It always resolves, so callers classify results instead of catching.
+`src/process.ts` runs every child without a shell, from the home directory (Windows resolves bare names in the working directory first), with the environment `src/environment.ts` allows (`GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` only for a `gh` call to a host other than github.com), a timeout, an 8 MiB cap per stream, and SIGKILL 2 seconds after SIGTERM. It resolves except on `EMFILE` and `ENFILE`, so callers classify results instead of catching.
 
 | Runner | Timeout                                | Concurrency            | Notes                                                                                                                                   |
 | ------ | -------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
