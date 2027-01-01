@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { childEnvironment } from '../../src/environment.js';
 import type { Runner } from '../../src/process.js';
 import { definitions } from '../../src/providers/registry.js';
 import { createRepoResolver, type RepoInfo } from '../../src/repo.js';
@@ -13,7 +14,7 @@ function git(directory: string, ...args: string[]) {
   execFileSync(
     'git',
     ['-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=', '-C', directory, ...args],
-    { stdio: 'pipe' }
+    { env: childEnvironment(), stdio: 'pipe' }
   );
 }
 
