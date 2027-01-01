@@ -1,10 +1,12 @@
 import type { OpenCodeEvent } from '@opencode/client';
 
-// Permission requests waiting on the user, seen from the server plugin. `context.permission.list`
-// answers only for the plugin's own Location: each Location keeps its pending requests in memory
-// (`pending` in packages/core/src/permission.ts:204 at v2.6.4), and the HTTP route for another
-// Location boots it, which loads its plugins, MCP servers and file watchers (0.4 s to 1.4 s). The
-// events reach every Location's subscriber, so the server follows them instead, as it does forms
+// Permission requests waiting on the user, seen from the server plugin. Before OpenCode 2.7.0
+// `context.permission.list` answers only for the plugin's own Location (since then for the
+// session's, `sessionPermissions` in packages/core/src/plugin/host.ts:127 at v2.7.0): each
+// Location keeps its pending requests in memory (`pending` in
+// packages/core/src/permission.ts:204 at v2.6.4), and the HTTP route for another Location boots
+// it, which loads its plugins, MCP servers and file watchers (0.4 s to 1.4 s). The events reach
+// every Location's subscriber, so the server follows them instead, as it does forms
 // (src/host/forms.ts). A request lives in its Location's memory, so none outlives the daemon.
 
 /** The permission events: a request, then its reply (packages/schema/src/permission.ts:45 at v2.6.4). */

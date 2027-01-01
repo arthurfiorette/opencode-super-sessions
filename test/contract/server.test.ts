@@ -460,23 +460,35 @@ test('a plugin metadata write leaves activityTime alone, and a prompt moves it',
   await prompt(fresh.id, activityTime(stamped.after));
 });
 
+/** Activates a Location and returns its plugin context. */
+async function activate(name: string) {
+  const location = { directory: directory(name) };
+  await until(
+    () => host.plugin.list({ location }),
+    (plugins) => plugins.data.length > 0
+  );
+  const resolved = realpathSync.native(location.directory);
+  const context = await until(
+    async () => contexts.get(resolved),
+    (found) => found !== undefined
+  );
+  assert.ok(context);
+  return { location, context };
+}
+
 // Done and auto-archive leave a session that waits on the user alone. The server reads pending
-// permissions from the events, since `context.permission.list` sees only its own Location's.
+// permissions from the events, since asking the host about another Location's session can boot it.
 test('permission events open a request for its session, and its reply closes it', async () => {
-  const location = { directory: directory('permission') };
+  // Asked from the session's own Location, as a tool call is. Since 2.7.0 a reply is looked up
+  // there, whichever Location replies.
+  const { location, context } = await activate('permission');
   // A session rule that asks, since the default agent allows everything.
   const session = await host.sessions.create({
     location,
     permissions: [{ action: 'contract-permission', resource: '*', effect: 'ask' }]
   });
-  // Listing the Location's plugins activates it, which sets the probe up.
-  await until(
-    () => host.plugin.list({ location }),
-    (plugins) => plugins.data.length > 0
-  );
-  assert.ok(probe);
   const pending = createPendingPermissions();
-  const asking = probe.permission.assert({
+  const asking = context.permission.assert({
     sessionID: session.id as never,
     action: 'contract-permission',
     resources: ['contract']
@@ -486,8 +498,7 @@ test('permission events open a request for its session, and its reply closes it'
   pending.apply(asked);
   assert.equal(pending.has(session.id), true);
 
-  // The request lives in the probe's Location, which may not be the session's.
-  await probe.permission.reply({
+  await context.permission.reply({
     sessionID: session.id as never,
     requestID: asked.data.id,
     decision: 'once'
@@ -504,21 +515,6 @@ test('permission events open a request for its session, and its reply closes it'
 // The server's tracker is fed by one subscriber on one Location, so a request asked in another
 // Location must reach it, or Done and auto-archive would miss a session that waits.
 test("one Location's subscriber sees the permission events of another Location", async () => {
-  /** Activates a Location and returns its plugin context. */
-  const activate = async (name: string) => {
-    const location = { directory: directory(name) };
-    await until(
-      () => host.plugin.list({ location }),
-      (plugins) => plugins.data.length > 0
-    );
-    const resolved = realpathSync.native(location.directory);
-    const context = await until(
-      async () => contexts.get(resolved),
-      (found) => found !== undefined
-    );
-    assert.ok(context);
-    return { location, context };
-  };
   const listener = await activate('permission-listener');
   const asker = await activate('permission-asker');
   assert.notEqual(listener.context, asker.context);

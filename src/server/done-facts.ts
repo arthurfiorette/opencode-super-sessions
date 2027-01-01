@@ -58,8 +58,8 @@ export async function doneFacts(
 /**
  * Whether a permission request or a question waits on the session, like the TUI's recheck before
  * it archives. The trackers cover every Location; `context.permission.list` lists only the
- * handler's own Location's requests, so it confirms them there and a request the tracker missed
- * still counts. Without `info` the list is asked for any session, as the sweep does. A failed
+ * handler's own Location's requests before OpenCode 2.7.0, so it confirms them there and a
+ * request the tracker missed still counts. Without `info` the list is asked for any session, as the sweep does. A failed
  * read counts as waiting.
  */
 export async function hasPending(

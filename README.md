@@ -273,7 +273,7 @@ The first removal asks for confirmation. "Run cleanup now" in the settings shows
 
 ## Compatibility
 
-The plugin needs OpenCode 2.6 or later and is tested with OpenCode 2.6 and OpenCode Desktop 2.6. On an older release it turns itself off: the terminal, the server and Desktop get none of it, and the terminal shows a message that asks you to upgrade OpenCode. Versions of the plugin before 1.0 run on OpenCode 2.4 and 2.5. On a newer minor or major release the terminal part works as usual and shows a warning once, and the Desktop part may break (see [OpenCode Desktop](#opencode-desktop)). If the terminal browser crashes, the built-in list opens instead.
+The plugin needs OpenCode 2.6 or later and is tested with OpenCode 2.7 and OpenCode Desktop 2.7. On an older release it turns itself off: the terminal, the server and Desktop get none of it, and the terminal shows a message that asks you to upgrade OpenCode. Versions of the plugin before 1.0 run on OpenCode 2.4 and 2.5. On a newer minor or major release the terminal part works as usual and shows a warning once, and the Desktop part may break (see [OpenCode Desktop](#opencode-desktop)). If the terminal browser crashes, the built-in list opens instead.
 
 ## Limitations
 
